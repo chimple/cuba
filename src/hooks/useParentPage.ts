@@ -313,6 +313,7 @@ export function useParentPage() {
     localStorage.removeItem(SCHOOL);
     localStorage.removeItem(CLASS);
     localStorage.removeItem(CURRENT_MODE);
+    schoolUtil.clearStartupMode();
     localStorage.removeItem(SCHOOL_LOGIN);
     await ClearCacheData();
     logAuthDebug('Navigating to login after parent logout.', {

@@ -39,7 +39,10 @@ const SWITCH_TO_KIDS_APP_SOURCE_SCREEN = {
 type SwitchToKidsAppSourceScreen =
   (typeof SWITCH_TO_KIDS_APP_SOURCE_SCREEN)[keyof typeof SWITCH_TO_KIDS_APP_SOURCE_SCREEN];
 
-export const useSideMenu = ({ handleManageSchoolClick, handleManageClassClick }: {
+export const useSideMenu = ({
+  handleManageSchoolClick,
+  handleManageClassClick,
+}: {
   handleManageSchoolClick: () => void;
   handleManageClassClick: () => void;
 }) => {
@@ -331,6 +334,7 @@ export const useSideMenu = ({ handleManageSchoolClick, handleManageClassClick }:
     await auth.logOut();
     Util.unSubscribeToClassTopicForAllStudents();
     localStorage.removeItem(CURRENT_MODE);
+    schoolUtil.clearStartupMode();
     await ClearCacheData();
     logAuthDebug('Navigating to login after teacher side-menu logout.', {
       source: 'TeacherSideMenu.onSignOut',

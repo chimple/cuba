@@ -20,6 +20,13 @@ import { getAppPathname, replaceAppUrl } from './routerLocation';
 import { Util } from './util';
 
 export class schoolUtil {
+  public static clearStartupMode = (): void => {
+    if (!Capacitor.isNativePlatform()) return;
+    void Preferences.remove({ key: 'startupMode' }).catch((error) =>
+      logger.warn('Unable to clear startup mode', error),
+    );
+  };
+
   //   public static port: PortPlugin;
 
   public static getCurrentClass(): TableTypes<'class'> | undefined {

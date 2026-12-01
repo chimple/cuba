@@ -9,6 +9,7 @@ import {
   BUNDLED_IMPORT_APP_VERSION_KEY,
 } from '../../common/constants';
 import { ServiceConfig } from '../../services/ServiceConfig';
+import { schoolUtil } from '../../utility/schoolUtil';
 
 const KEYS_TO_CLEAR = [
   SCHOOL,
@@ -32,6 +33,7 @@ export async function clearCacheStorageJS() {
 }
 
 export async function clearLocalAndSession() {
+  schoolUtil.clearStartupMode();
   try {
     for (const k of KEYS_TO_CLEAR) localStorage.removeItem(k);
     for (let i = localStorage.length - 1; i >= 0; i--) {
