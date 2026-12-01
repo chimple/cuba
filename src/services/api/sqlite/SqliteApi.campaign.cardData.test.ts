@@ -7,7 +7,11 @@ jest.mock('./SqliteApi.assignment.assessments', () => ({
 }));
 jest.mock('../../../utility/logger', () => ({
   __esModule: true,
-  default: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
+  default: {
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+  },
 }));
 jest.mock('../../../components/campaignCertificate', () => ({
   showCampaignCertificate: jest.fn(),
@@ -34,7 +38,7 @@ beforeEach(async () => {
   db.run(`
     CREATE TABLE local_campaigns (id TEXT PRIMARY KEY, name TEXT, rules_json TEXT,
       start_date TEXT, end_date TEXT, status TEXT, objective TEXT, target_type TEXT,
-      target_value INTEGER, updated_at TEXT, is_deleted INTEGER);
+      target_value INTEGER, title_translations TEXT, updated_at TEXT, is_deleted INTEGER);
     CREATE TABLE assignment (id TEXT, lesson_id TEXT, campaign_id TEXT, is_deleted INTEGER,
       source TEXT, starts_at TEXT, class_id TEXT, is_class_wise INTEGER);
     CREATE TABLE class_user (class_id TEXT, user_id TEXT, is_deleted INTEGER);
@@ -53,7 +57,7 @@ beforeEach(async () => {
       ('a3','l3','campaign',0), ('a4','l4','campaign',0);
   `);
   db.run(
-    'INSERT INTO local_campaigns VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO local_campaigns VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
       'campaign',
       'Reward Test 7.1',
@@ -71,6 +75,7 @@ beforeEach(async () => {
       'homework_campaign',
       'percentage_completion',
       999,
+      null,
       '',
       0,
     ],

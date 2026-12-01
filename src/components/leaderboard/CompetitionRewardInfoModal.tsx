@@ -1,23 +1,13 @@
 import { FC } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CompetitionReward } from './CompetitionRewardCards';
+import {
+  formatCampaignMonthYear,
+  resolveCampaignTitle,
+} from '../../utility/stickerBookTitle';
 
 const toNumber = (value: number | string | null | undefined) =>
   Number(value ?? 0);
-
-const formatDate = (value?: string | null, language = 'en') => {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  const locale = language.toLowerCase().split('-')[0];
-  const parts = new Intl.DateTimeFormat(locale, {
-    month: locale === 'en' ? 'short' : 'long',
-    year: 'numeric',
-  }).formatToParts(date);
-  const month = parts.find((part) => part.type === 'month')?.value;
-  const year = parts.find((part) => part.type === 'year')?.value;
-  return month && year ? `${month} ${year}` : value;
-};
 
 const CompetitionRewardInfoModal: FC<{
   reward: CompetitionReward;
@@ -73,10 +63,16 @@ const CompetitionRewardInfoModal: FC<{
             aria-hidden="true"
           />
         </button>
-        <h2>{reward.campaign_name}</h2>
+        <h2>
+          {resolveCampaignTitle(
+            reward.campaign_name ?? '',
+            reward.title_translations,
+            i18n.language,
+          )}
+        </h2>
         <p className="competition-modal-date">
           {reward.start_date && reward.end_date
-            ? `${formatDate(reward.start_date, i18n.language)} - ${formatDate(reward.end_date, i18n.language)}`
+            ? `${formatCampaignMonthYear(reward.start_date, i18n.language)} - ${formatCampaignMonthYear(reward.end_date, i18n.language)}`
             : ''}
         </p>
         <p className="competition-modal-progress-heading">

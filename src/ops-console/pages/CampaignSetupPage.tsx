@@ -94,6 +94,9 @@ const CampaignSetupPage: React.FC = () => {
                 form={campaignSetup.form}
                 managers={campaignSetup.managers}
                 onTextChange={campaignSetup.updateForm}
+                onCertificateTitleTranslationChange={
+                  campaignSetup.updateCertificateTitleTranslation
+                }
                 onSelectChange={campaignSetup.handleSelectChange}
                 fieldError={campaignSetup.fieldError}
               />

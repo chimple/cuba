@@ -260,6 +260,7 @@ export type CampaignAudiencePayload = {
 
 export type CreateCampaignSetupPayload = CampaignAudiencePayload & {
   campaignName: string;
+  titleTranslations: Record<string, { heading: string; subheading: string }>;
   frequency: CampaignFrequency;
   objective: CampaignObjective;
   targetType?: CampaignTargetType;
@@ -293,6 +294,7 @@ export type CampaignActiveChange =
     objective?: string | null;
     target_value?: number | null;
     rewards?: Json;
+    title_translations?: Json;
   };
 
 /** Assignment counts for one active campaign in the currently played subject. */

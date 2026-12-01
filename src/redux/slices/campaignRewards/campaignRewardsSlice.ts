@@ -7,7 +7,7 @@ type CampaignRewardsState = {
   studentId: string | null;
   hasUnseenCertificate: boolean;
   isProfileSelectionInProgress: boolean;
-  pendingCertificates: Record<string, CampaignCertificateData>;
+  pendingCertificates: Record<string, CampaignCertificateData[]>;
 };
 
 const initialState: CampaignRewardsState = {
@@ -48,16 +48,31 @@ export const campaignRewardsSlice = createSlice({
       const certificate = action.payload;
       const studentKey =
         certificate.studentId ?? CURRENT_STUDENT_CERTIFICATE_KEY;
-      state.pendingCertificates[studentKey] = certificate;
+      const queue = state.pendingCertificates[studentKey] ?? [];
+      // Avoid duplicate entries if the same result sync is replayed.
+      if (!queue.some((item) => item.campaignId === certificate.campaignId)) {
+        queue.push(certificate);
+      }
+      state.pendingCertificates[studentKey] = queue;
     },
     clearPendingCampaignCertificate: (state, action: PayloadAction<string>) => {
       delete state.pendingCertificates[action.payload];
+    },
+    dequeuePendingCampaignCertificate: (
+      state,
+      action: PayloadAction<string>,
+    ) => {
+      const queue = state.pendingCertificates[action.payload];
+      if (!queue?.length) return;
+      queue.shift();
+      if (!queue.length) delete state.pendingCertificates[action.payload];
     },
   },
 });
 
 export const {
   clearPendingCampaignCertificate,
+  dequeuePendingCampaignCertificate,
   clearUnseenCertificate,
   queueCampaignCertificate,
   setCertificateProfileSelectionInProgress,

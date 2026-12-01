@@ -308,5 +308,11 @@
     "statements": [
       "CREATE UNIQUE INDEX IF NOT EXISTS idx_user_campaign_rewards_id ON user_campaign_rewards(id);"
     ]
+  },
+  "26": {
+    "toVersion": 26,
+    "statements": [
+      "ALTER TABLE local_campaigns ADD COLUMN title_translations TEXT;"
+    ]
   }
 }

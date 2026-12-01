@@ -1,6 +1,6 @@
 {
   "database": "db_issue10",
-  "version": 25,
+  "version": 26,
   "encrypted": false,
   "mode": "full",
   "tables": [
@@ -533470,6 +533470,10 @@
         {
           "column": "target_value",
           "value": "REAL"
+        },
+        {
+          "column": "title_translations",
+          "value": "TEXT"
         },
         {
           "column": "updated_at",

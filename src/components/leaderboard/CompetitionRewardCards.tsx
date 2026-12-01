@@ -7,12 +7,17 @@ import CompetitionCertificateModal, {
   toCompetitionCertificateRank,
 } from './CompetitionCertificateModal';
 import CompetitionRewardInfoModal from './CompetitionRewardInfoModal';
+import {
+  formatCampaignMonthYear,
+  resolveCampaignTitle,
+} from '../../utility/stickerBookTitle';
 import './CompetitionRewardCards.css';
 
 export type CompetitionReward = {
   campaign_id: string;
   student_id?: string | null;
   campaign_name?: string | null;
+  title_translations?: unknown;
   objective?: string | null;
   target_value?: number | string | null;
   start_date?: string | null;
@@ -86,23 +91,6 @@ const canShareCertificate = (reward: CompetitionReward) =>
   !isOngoingReward(reward) &&
   hasCompletedLessons(reward) &&
   getCertificateType(reward) !== null;
-const formatDate = (value?: string | null, language = 'en') => {
-  if (!value) return '';
-  const normalizedLanguage = language.toLowerCase().replace(/_/g, '-');
-  const locale =
-    normalizedLanguage === 'sl-en'
-      ? 'en-SL'
-      : normalizedLanguage.split('-')[0] || 'en';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  const parts = new Intl.DateTimeFormat(locale, {
-    month: locale.startsWith('en') ? 'short' : 'long',
-    year: 'numeric',
-  }).formatToParts(date);
-  const month = parts.find((part) => part.type === 'month')?.value;
-  const year = parts.find((part) => part.type === 'year')?.value;
-  return month && year ? `${month} ${year}` : value;
-};
 const getArtwork = (reward: CompetitionReward) => {
   if (isOngoingReward(reward)) {
     return '/assets/campaignCompetition/Campaign progress t.svg';
@@ -152,13 +140,19 @@ const CompetitionRewardCards: FC<CompetitionRewardCardsProps> = ({
   const ongoingRewards = rewards.filter(isOngoingReward);
   const completedRewards = rewards.filter(isCompletedReward);
   const selectedCertificateRank = getCertificateType(selectedCertificate);
+  const getCampaignTitle = (reward: CompetitionReward) =>
+    resolveCampaignTitle(
+      reward.campaign_name ?? '',
+      reward.title_translations,
+      i18n?.language,
+    );
 
   const renderCard = (reward: CompetitionReward) => (
     <article className={getCardClass(reward)} key={reward.campaign_id}>
-      <h2>{reward.campaign_name}</h2>
+      <h2>{getCampaignTitle(reward)}</h2>
       <p className="competition-reward-date">
         {reward.start_date && reward.end_date
-          ? `${formatDate(reward.start_date, i18n?.language)} - ${formatDate(reward.end_date, i18n?.language)}`
+          ? `${formatCampaignMonthYear(reward.start_date, i18n?.language)} - ${formatCampaignMonthYear(reward.end_date, i18n?.language)}`
           : ''}
       </p>
       {isOngoingReward(reward) && (
@@ -279,7 +273,7 @@ const CompetitionRewardCards: FC<CompetitionRewardCardsProps> = ({
           <CompetitionCertificateModal
             certificate={{
               campaignId: selectedCertificate.campaign_id,
-              campaignName: selectedCertificate.campaign_name ?? '',
+              campaignName: getCampaignTitle(selectedCertificate),
               studentName: student?.name ?? '',
               studentId: selectedCertificate.student_id ?? undefined,
               rank: selectedCertificateRank,

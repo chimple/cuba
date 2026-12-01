@@ -15,6 +15,7 @@ export type LocalCampaignRow = {
   objective?: string | null;
   target_type?: string | null;
   target_value?: number | null;
+  title_translations?: string | null;
   updated_at: string;
   is_deleted: number;
 };
@@ -57,6 +58,22 @@ type Dependencies = {
   ) => Promise<{ code?: string | null } | null | undefined>;
   studentName: string;
   schoolId?: string;
+};
+
+const getCertificateTitle = (
+  value: string | null | undefined,
+  language: string,
+) => {
+  try {
+    const translations = JSON.parse(value ?? '{}') as Record<
+      string,
+      { heading?: string; subheading?: string }
+    >;
+    const normalizedLanguage = language.toLowerCase().split('-')[0];
+    return translations[normalizedLanguage] ?? translations.en ?? {};
+  } catch {
+    return {};
+  }
 };
 
 export const parseCampaignRules = (value: string): CampaignRewardRule[] => {
@@ -237,9 +254,15 @@ export const evaluateCampaignReward = async (
     setCampaignRewardsState({ studentId, hasUnseenCertificate: true }),
   );
   localStorage.setItem(certificateShownKey, evaluatedAt);
+  const certificateTitle = getCertificateTitle(
+    campaign.title_translations,
+    languageCode,
+  );
   showCampaignCertificate({
     campaignId: campaign.id,
     campaignName: campaign.name,
+    certificateHeading: certificateTitle.heading,
+    certificateSubheading: certificateTitle.subheading,
     studentName,
     schoolId: dependencies.schoolId,
     rank: certificateRank!,

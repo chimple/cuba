@@ -344,8 +344,8 @@ export class SqliteApiCampaignManagement extends SqliteApiAssignmentAssessments 
           eligibleCampaignIds.add(change.campaign_id);
           await this.executeQuery(
             `INSERT OR REPLACE INTO local_campaigns
-              (id, name, rules_json, start_date, end_date, status, objective, target_type, target_value, updated_at, is_deleted)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+              (id, name, rules_json, start_date, end_date, status, objective, target_type, target_value, title_translations, updated_at, is_deleted)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
             [
               change.campaign_id,
               change.campaign_name,
@@ -356,6 +356,7 @@ export class SqliteApiCampaignManagement extends SqliteApiAssignmentAssessments 
               change.objective ?? null,
               change.target_type ?? null,
               change.target_value ?? null,
+              JSON.stringify(change.title_translations ?? {}),
               change.updated_at ??
                 change.created_at ??
                 new Date().toISOString(),
@@ -372,8 +373,13 @@ export class SqliteApiCampaignManagement extends SqliteApiAssignmentAssessments 
   async hydrateCampaignRewards(studentId = this.currentStudent?.id) {
     if (!studentId) return;
     await this.ensureInitialized();
+    const today = new Date().toISOString().slice(0, 10);
     const result = await this.executeQuery(
-      'SELECT * FROM local_campaigns WHERE is_deleted = 0',
+      `SELECT * FROM local_campaigns
+       WHERE is_deleted = 0
+       ORDER BY CASE WHEN date(end_date) < date(?) THEN 0 ELSE 1 END,
+                date(end_date) DESC`,
+      [today],
     );
     const eligibleCampaignIds = getEligibleCampaignIds(studentId);
     for (const campaign of (result?.values ?? []) as LocalCampaignRow[]) {
@@ -407,7 +413,8 @@ export class SqliteApiCampaignManagement extends SqliteApiAssignmentAssessments 
     if (!studentId) return [];
     await this.ensureInitialized();
     const result = await this.executeQuery(
-      `SELECT r.*, c.name AS campaign_name, c.objective, c.target_value,
+      `SELECT r.*, c.name AS campaign_name, c.title_translations,
+              c.objective, c.target_value,
               c.start_date, c.end_date
        FROM user_campaign_rewards r
        LEFT JOIN local_campaigns c ON c.id = r.campaign_id

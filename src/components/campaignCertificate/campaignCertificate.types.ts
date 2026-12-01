@@ -3,6 +3,8 @@ export type CampaignCertificateRank = 1 | 2 | 3 | 'progress' | 'participation';
 export type CampaignCertificateData = {
   campaignId: string;
   campaignName: string;
+  certificateHeading?: string;
+  certificateSubheading?: string;
   studentName: string;
   rank: CampaignCertificateRank;
   campaignEndDate: string | Date;

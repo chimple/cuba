@@ -14,6 +14,14 @@ export const initialCampaignSetupForm: CampaignSetupFormState = {
   targetValue: '',
   learningPathCount: '',
   campaignName: '',
+  campaignNameLanguage: 'en',
+  titleTranslations: {
+    en: { heading: '', subheading: '' },
+    hi: { heading: '', subheading: '' },
+    kn: { heading: '', subheading: '' },
+    mr: { heading: '', subheading: '' },
+    pt: { heading: '', subheading: '' },
+  },
   managerId: '',
   startDate: '',
   endDate: '',
@@ -29,6 +37,37 @@ export const getTodayDateValue = (date = new Date()): string => {
   const day = String(date.getDate()).padStart(2, '0');
 
   return `${year}-${month}-${day}`;
+};
+
+export const formatCampaignDateDisplay = (value: string) => {
+  if (!value) return '';
+
+  const [year, month, day] = value.split('-');
+  if (!year || !month || !day) return value;
+
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  if (Number.isNaN(date.getTime())) return value;
+
+  return new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+    .format(date)
+    .replace(/ /g, '-');
+};
+
+export const openCampaignDatePicker = (input: HTMLInputElement | null) => {
+  if (!input) return;
+
+  input.focus();
+  try {
+    if (typeof input.showPicker === 'function') input.showPicker();
+    else input.click();
+  } catch {
+    input.click();
+  }
 };
 
 export const normalizeSavedGroupName = (name: string) =>
@@ -97,7 +136,23 @@ export const getCampaignSetupValidationErrors = (
   }
   if (!form.campaignName.trim()) {
     errors.campaignName = 'Campaign name is required.';
+  } else if (Array.from(form.campaignName).length > 31) {
+    errors.campaignName = 'Campaign name cannot exceed 31 characters.';
   }
+  (
+    Object.entries(form.titleTranslations ?? {}) as Array<
+      [string, { heading: string; subheading: string }]
+    >
+  ).forEach(([language, title]) => {
+    if (title.heading.length > 31) {
+      errors[`titleTranslations.${language}.heading`] =
+        'Heading cannot exceed 31 characters.';
+    }
+    if (title.subheading.length > 27) {
+      errors[`titleTranslations.${language}.subheading`] =
+        'Subheading cannot exceed 27 characters.';
+    }
+  });
   if (!form.managerId) errors.managerId = 'Campaign manager is required.';
   if (!form.startDate) {
     errors.startDate = 'Start date is required.';
