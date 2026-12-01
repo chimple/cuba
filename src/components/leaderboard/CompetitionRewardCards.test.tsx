@@ -3,7 +3,11 @@ import CompetitionRewardCards from './CompetitionRewardCards';
 import type { CompetitionReward } from './CompetitionRewardCards';
 
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  initReactI18next: { type: '3rdParty', init: jest.fn() },
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: 'en' },
+  }),
 }));
 jest.mock('../../utility/util', () => ({
   Util: {
