@@ -58,6 +58,18 @@
   border-color: #217292;
 }
 
+.competition-reward-card.ongoing h2 {
+  color: #004f6e;
+}
+
+.competition-reward-card.ongoing .competition-reward-date {
+  color: #217292;
+}
+
+.competition-reward-card.ongoing .competition-reward-description {
+  color: #217292;
+}
+
 .competition-reward-card.rank-1 {
   background: #fff6d7;
   border-color: #7b5f07;
@@ -69,6 +81,10 @@
   color: #7b5f07;
 }
 
+.competition-reward-card.rank-1 h2 {
+  color: #674f00;
+}
+
 .competition-reward-card.rank-2 {
   background: #f3fcff;
   border-color: #808080;
@@ -78,6 +94,15 @@
 .competition-reward-card.rank-2 .competition-reward-date,
 .competition-reward-card.rank-2 .competition-reward-completion-message {
   color: #555555;
+}
+
+.competition-reward-card.rank-2 h2 {
+  color: #4c4c4c;
+}
+
+.competition-reward-card.rank-2 .competition-reward-date,
+.competition-reward-card.rank-2 .competition-reward-completion-message {
+  color: #505050;
 }
 
 .competition-reward-card.participation h2,
@@ -100,6 +125,15 @@
 .competition-reward-card.rank-3 .competition-reward-date,
 .competition-reward-card.rank-3 .competition-reward-completion-message {
   color: #9a5b22;
+}
+
+.competition-reward-card.rank-3 h2 {
+  color: #834a17;
+}
+
+.competition-reward-card.rank-3 .competition-reward-date,
+.competition-reward-card.rank-3 .competition-reward-completion-message {
+  color: #915c2d;
 }
 
 .competition-reward-card h2 {
@@ -168,6 +202,11 @@
   background: transparent;
   color: #f34d08;
   cursor: pointer;
+}
+
+button[aria-label='Competition information'],
+button[aria-label='Share competition reward'] {
+  background: #ffffff;
 }
 
 .competition-reward-action-button img {
