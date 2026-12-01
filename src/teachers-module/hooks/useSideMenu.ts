@@ -26,6 +26,7 @@ import { ServiceConfig } from '../../services/ServiceConfig';
 import { logAuthDebug } from '../../utility/authDebug';
 import logger from '../../utility/logger';
 import { getAppPathname } from '../../utility/routerLocation';
+import { schoolUtil } from '../../utility/schoolUtil';
 import { Util } from '../../utility/util';
 import ClassSection from '../components/homePage/ClassSection';
 import ProfileSection from '../components/homePage/ProfileDetail';
