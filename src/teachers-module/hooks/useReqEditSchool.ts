@@ -130,6 +130,7 @@ export const useReqEditSchool = () => {
     await auth.logOut();
     Util.unSubscribeToClassTopicForAllStudents();
     localStorage.removeItem(CURRENT_MODE);
+    schoolUtil.clearStartupMode();
     logAuthDebug('Navigating to login after teacher school-request logout.', {
       source: 'ReqEditSchool.onSignOut',
       reason: 'logout_complete_navigate_login',

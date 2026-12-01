@@ -38,7 +38,7 @@ import '@ionic/react/css/display.css';
 import './theme/variables.css';
 import './App.css';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 
 import { useGlobalBrowserEffects } from './hooks/useGlobalBrowserEffects';
 import { useGrowthBookFeatureCache } from './hooks/useGrowthBookFeatureCache';
@@ -46,6 +46,11 @@ import { useHotUpdate } from './hooks/useHotUpdate';
 import { useNativeAppListeners } from './hooks/useNativeAppListeners';
 import { useRemoteAssetFlags } from './hooks/useRemoteAssetFlags';
 import { useRespectLessonLaunch } from './hooks/useRespectLessonLaunch';
+import {
+  hideNativeSplashScreen,
+  isNativePlatform,
+} from './startup/nativeRuntime';
+import { wasRespectLessonLaunchReceived } from './services/respect/RespectLessonLaunchService';
 import { normalizeInitialHashRouteEntry } from './utility/routerLocation';
 
 import AppContent from './app/AppContent';
@@ -58,7 +63,26 @@ const AppRouteEffects = () => {
   // RESPECT navigation must run below the router so a native launch can
   // replace the restored route before the normal auth routes mount.
   const isRespectLaunchPreparing = useRespectLessonLaunch();
-  return isRespectLaunchPreparing ? <Loading isLoading /> : <AppContent />;
+  useEffect(() => {
+    if (
+      !isNativePlatform ||
+      isRespectLaunchPreparing ||
+      wasRespectLessonLaunchReceived()
+    ) {
+      return;
+    }
+
+    // Keep the native artwork up while RESPECT is being classified, then
+    // hand off only after the normal application shell has committed.
+    const frame = window.requestAnimationFrame(hideNativeSplashScreen);
+    return () => window.cancelAnimationFrame(frame);
+  }, [isRespectLaunchPreparing]);
+  // Keep a loading screen behind the native artwork if RESPECT preparation
+  // outlasts the splash fallback.
+  if (isRespectLaunchPreparing) {
+    return <Loading isLoading />;
+  }
+  return <AppContent />;
 };
 
 const App: React.FC = () => {

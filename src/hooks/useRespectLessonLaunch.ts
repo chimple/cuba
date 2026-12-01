@@ -63,7 +63,9 @@ export const useRespectLessonLaunch = (): boolean => {
           launch = await prepareRespectLessonLaunch();
         }
       } finally {
-        hideNativeSplashScreen();
+        // Normal launches use the app shell's first-screen handoff.
+        // Respect launches keep this hook's dedicated hide path.
+        if (wasRespectLessonLaunchReceived()) hideNativeSplashScreen();
         isLaunchingRef.current = false;
         setIsPreparing(false);
       }

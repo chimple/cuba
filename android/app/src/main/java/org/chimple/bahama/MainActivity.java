@@ -4,9 +4,17 @@ package org.chimple.bahama;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.WebView;
 import android.content.Intent;
 
 import com.getcapacitor.BridgeActivity;
@@ -22,6 +30,7 @@ import android.app.Activity;
 
 import android.util.Log;
 import android.widget.Toast;
+import android.widget.ImageView;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.IntentSenderRequest;
@@ -40,6 +49,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
     private static final String APP_PREFERENCES = "AppPreferences";
     private static final String INSTALL_REFERRER_CONSUMED_KEY =
             "respectInstallReferrerConsumed";
+    private static final long STARTUP_SPLASH_MAX_DURATION_MS = 6000L;
 
     private static String phoneNumber;
     private static ActivityResultLauncher activityResultLauncher;
@@ -47,8 +57,14 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
     public static MainActivity instance;
     static String activity_id = "";
     static JSONObject deepLinkData = new JSONObject();
+    private View startupSplash;
+    private long startupStartedAt;
+    private final Handler startupHandler = new Handler(Looper.getMainLooper());
+    private final Runnable startupSplashTimeout = this::removeStartupSplash;
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        StartupOrientation.apply(this, getIntent());
+        startupStartedAt = SystemClock.uptimeMillis();
         Thread.setDefaultUncaughtExceptionHandler((thread, throwable) ->{
             SharedPreferences sharedPreferences = getSharedPreferences(
                     APP_PREFERENCES,
@@ -70,6 +86,15 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
 
         registerPlugin(LessonBundlePlugin.class);
         super.onCreate(savedInstanceState);
+        // BridgeActivity switches to its normal theme during onCreate; retain
+        // the launch artwork behind the overlay until the WebView takes over.
+        getWindow().setBackgroundDrawableResource(R.drawable.new_splash);
+        // A view overlay lets WebView draw underneath, unlike a pre-draw gate.
+        startupSplash = getLayoutInflater().inflate(R.layout.activity_splash, null);
+        startupSplash.setClickable(true);
+        addContentView(startupSplash, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        startupHandler.postDelayed(startupSplashTimeout, STARTUP_SPLASH_MAX_DURATION_MS);
         this.bridge.setWebViewClient(new MyCustomWebViewClient(this.bridge, this));
         appContext = this;
         if (shouldCheckInstallReferrer(getIntent())) {
@@ -83,6 +108,56 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         handleDeepLink(getIntent());
         FirebaseApp.initializeApp(/*context=*/ this);
         initializeActivityLauncher();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // The launch window can be inflated while Android is still portrait.
+        // Reload the drawable after the saved kids-mode orientation is applied
+        // so the landscape resource replaces the portrait artwork immediately.
+        if (startupSplash instanceof ImageView) {
+            ((ImageView) startupSplash).setImageResource(R.drawable.new_splash);
+        }
+    }
+
+    @Override
+    protected void load() {
+        // Append after Capacitor's generated plugins so existing SplashScreen.hide()
+        // calls (including older live-update bundles) dismiss our startup artwork.
+        registerPlugin(StartupSplashPlugin.class);
+        super.load();
+    }
+
+    private void removeStartupSplash() {
+        if (startupSplash == null) return;
+        ((ViewGroup) startupSplash.getParent()).removeView(startupSplash);
+        startupSplash = null;
+        getWindow().setBackgroundDrawable(new ColorDrawable(Color.WHITE));
+        startupHandler.removeCallbacks(startupSplashTimeout);
+    }
+
+    /** Called on the UI thread after the web app requests the splash handoff. */
+    void hideStartupSplash(Runnable onHidden) {
+        if (startupSplash == null) {
+            onHidden.run();
+            return;
+        }
+        long minimumDuration = getResources().getInteger(R.integer.splash_screen_duration_ms);
+        long remaining = startupStartedAt + minimumDuration - SystemClock.uptimeMillis();
+        if (remaining > 0) {
+            new Handler(Looper.getMainLooper()).postDelayed(
+                    () -> hideStartupSplash(onHidden), remaining);
+            return;
+        }
+        // The web app has requested the handoff after its landing content is ready.
+        bridge.getWebView().postVisualStateCallback(0, new WebView.VisualStateCallback() {
+            @Override
+            public void onComplete(long requestId) {
+                removeStartupSplash();
+                onHidden.run();
+            }
+        });
     }
 
     public void initializeActivityLauncher() {
@@ -135,6 +210,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
 
     @Override
     public void onDestroy() {
+        startupHandler.removeCallbacks(startupSplashTimeout);
         super.onDestroy();
     }
 
