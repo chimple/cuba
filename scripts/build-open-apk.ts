@@ -581,6 +581,9 @@ const fetchSupabaseRows = async (
     const { data, error } = await client
       .from(tableName)
       .select('*')
+      // Keep offset-based pages deterministic. Without a stable order,
+      // Supabase/PostgREST may return a different row order between pages.
+      .order('id', { ascending: true })
       .range(offset, offset + pageSize - 1);
     if (error) {
       const rawError = error as unknown as Record<string, unknown>;
@@ -707,6 +710,13 @@ const syncImportJsonFromProduction = async (
   if (canonicalImportJson(existing) === canonicalImportJson(generated)) {
     console.log(
       '[OPEN_APK][SUPABASE] Metadata unchanged; import.json was not rewritten.',
+    );
+    return generated;
+  }
+
+  if (options.dryRun) {
+    console.log(
+      '[OPEN_APK][SUPABASE] Metadata changed, but --dry-run is enabled; import.json was not rewritten.',
     );
     return generated;
   }
