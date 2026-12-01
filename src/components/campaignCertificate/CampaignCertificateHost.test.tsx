@@ -1,10 +1,11 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import CampaignCertificateHost, {
   showCampaignCertificate,
 } from './CampaignCertificateHost';
 import { Util } from '../../utility/util';
 import { store } from '../../redux/store';
 import { setCertificateProfileSelectionInProgress } from '../../redux/slices/campaignRewards/campaignRewardsSlice';
+import { PAGES } from '../../common/constants';
 
 jest.mock('../../utility/util', () => ({
   Util: {
@@ -100,6 +101,54 @@ describe('CampaignCertificateHost', () => {
     expect(screen.getByText(/QUEUED LEAGUE/)).toBeInTheDocument();
   });
 
+  it('shows queued certificates one at a time', () => {
+    render(<CampaignCertificateHost />);
+
+    act(() => {
+      showCampaignCertificate({
+        campaignId: 'campaign-first',
+        campaignName: 'First League',
+        studentName: 'Madhavi',
+        rank: 1,
+        campaignEndDate: '2026-06-28T00:00:00.000Z',
+      });
+      showCampaignCertificate({
+        campaignId: 'campaign-second',
+        campaignName: 'Second League',
+        studentName: 'Madhavi',
+        rank: 2,
+        campaignEndDate: '2026-06-28T00:00:00.000Z',
+      });
+    });
+
+    expect(screen.getByText(/FIRST LEAGUE/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    act(() => jest.runOnlyPendingTimers());
+    expect(screen.getByText(/SECOND LEAGUE/)).toBeInTheDocument();
+  });
+
+  it('keeps certificates hidden and queued on the selection screen', () => {
+    window.history.pushState({}, '', PAGES.SELECT_MODE);
+    render(<CampaignCertificateHost />);
+
+    act(() => {
+      showCampaignCertificate({
+        campaignId: 'campaign-school-select',
+        campaignName: 'School League',
+        studentName: 'Madhavi',
+        rank: 1,
+        campaignEndDate: '2026-06-28T00:00:00.000Z',
+      });
+    });
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(
+      store.getState().campaignRewards.pendingCertificates[
+        '__current_student__'
+      ],
+    ).toBeDefined();
+  });
+
   it('keeps another student certificate pending without showing it', () => {
     (Util.getCurrentStudent as jest.Mock).mockReturnValue({ id: 'student-b' });
     render(<CampaignCertificateHost />);
@@ -117,7 +166,7 @@ describe('CampaignCertificateHost', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(
-      store.getState().campaignRewards.pendingCertificates['student-a']
+      store.getState().campaignRewards.pendingCertificates['student-a']?.[0]
         ?.campaignId,
     ).toBe('campaign-student-a');
   });
@@ -166,7 +215,7 @@ describe('CampaignCertificateHost', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(
-      store.getState().campaignRewards.pendingCertificates['student-b']
+      store.getState().campaignRewards.pendingCertificates['student-b']?.[0]
         ?.campaignId,
     ).toBe('campaign-student-b');
 
@@ -197,7 +246,7 @@ describe('CampaignCertificateHost', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(
-      store.getState().campaignRewards.pendingCertificates['student-b']
+      store.getState().campaignRewards.pendingCertificates['student-b']?.[0]
         ?.campaignId,
     ).toBe('campaign-student-b');
   });
@@ -220,7 +269,7 @@ describe('CampaignCertificateHost', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(
-      store.getState().campaignRewards.pendingCertificates['student-b']
+      store.getState().campaignRewards.pendingCertificates['student-b']?.[0]
         ?.campaignId,
     ).toBe('campaign-student-b');
   });
@@ -243,7 +292,7 @@ describe('CampaignCertificateHost', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(
-      store.getState().campaignRewards.pendingCertificates['student-b']
+      store.getState().campaignRewards.pendingCertificates['student-b']?.[0]
         ?.campaignId,
     ).toBe('campaign-student-b');
   });
@@ -267,7 +316,7 @@ describe('CampaignCertificateHost', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(
-      store.getState().campaignRewards.pendingCertificates['student-b']
+      store.getState().campaignRewards.pendingCertificates['student-b']?.[0]
         ?.campaignId,
     ).toBe('campaign-student-b');
   });
@@ -290,7 +339,7 @@ describe('CampaignCertificateHost', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(
-      store.getState().campaignRewards.pendingCertificates['student-b']
+      store.getState().campaignRewards.pendingCertificates['student-b']?.[0]
         ?.campaignId,
     ).toBe('campaign-student-b');
   });

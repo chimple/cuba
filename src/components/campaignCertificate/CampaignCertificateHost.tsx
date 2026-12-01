@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CURRENT_STUDENT_CHANGED_EVENT, PAGES } from '../../common/constants';
 import {
-  clearPendingCampaignCertificate,
   CURRENT_STUDENT_CERTIFICATE_KEY,
+  dequeuePendingCampaignCertificate,
   queueCampaignCertificate,
 } from '../../redux/slices/campaignRewards/campaignRewardsSlice';
 import { store } from '../../redux/store';
@@ -27,15 +27,21 @@ const getCurrentRoutePathname = () => {
   return hashRoute || window.location.pathname;
 };
 
-const canDisplayCertificate = () =>
-  Boolean(Util.getCurrentStudent()?.id) &&
-  !store.getState().campaignRewards.isProfileSelectionInProgress &&
-  ![
-    PAGES.PARENT,
-    PAGES.DISPLAY_STUDENT,
-    PAGES.EDIT_STUDENT,
-    PAGES.STUDENT_PROGRESS,
-  ].includes(getCurrentRoutePathname() as PAGES);
+const canDisplayCertificate = () => {
+  const currentRoute = getCurrentRoutePathname() as PAGES;
+
+  return (
+    Boolean(Util.getCurrentStudent()?.id) &&
+    !store.getState().campaignRewards.isProfileSelectionInProgress &&
+    currentRoute !== PAGES.SELECT_MODE &&
+    ![
+      PAGES.PARENT,
+      PAGES.DISPLAY_STUDENT,
+      PAGES.EDIT_STUDENT,
+      PAGES.STUDENT_PROGRESS,
+    ].includes(currentRoute)
+  );
+};
 
 export const showCampaignCertificate = (
   certificate: CampaignCertificateData,
@@ -61,9 +67,11 @@ export const showCampaignCertificate = (
 const CampaignCertificateHost = () => {
   const [certificate, setCertificate] =
     useState<CampaignCertificateData | null>(null);
+  const activeCertificateRef = useRef<CampaignCertificateData | null>(null);
 
   useEffect(() => {
     const displayCertificate = (detail: CampaignCertificateData) => {
+      activeCertificateRef.current = detail;
       setCertificate({
         ...detail,
         isNewlyEarned: detail.isNewlyEarned ?? true,
@@ -72,20 +80,25 @@ const CampaignCertificateHost = () => {
 
     const displayPendingCertificate = () => {
       if (!canDisplayCertificate()) {
+        activeCertificateRef.current = null;
         setCertificate(null);
         return;
       }
+      if (activeCertificateRef.current) {
+        return;
+      }
       const studentId = Util.getCurrentStudent()?.id;
-      const detail =
+      const queue =
         store.getState().campaignRewards.pendingCertificates[
           getStudentCertificateKey(studentId)
         ] ??
         store.getState().campaignRewards.pendingCertificates[
           CURRENT_STUDENT_CERTIFICATE_KEY
         ];
+      const detail = queue?.[0];
       if (!detail || !isForCurrentStudent(detail)) return;
       store.dispatch(
-        clearPendingCampaignCertificate(
+        dequeuePendingCampaignCertificate(
           getStudentCertificateKey(detail.studentId),
         ),
       );
@@ -96,9 +109,10 @@ const CampaignCertificateHost = () => {
       const detail = (event as CustomEvent<CampaignCertificateData>).detail;
       if (!detail) return;
       if (!canDisplayCertificate()) return;
+      if (activeCertificateRef.current) return;
       if (!isForCurrentStudent(detail)) return;
       store.dispatch(
-        clearPendingCampaignCertificate(
+        dequeuePendingCampaignCertificate(
           getStudentCertificateKey(detail.studentId),
         ),
       );
@@ -108,7 +122,7 @@ const CampaignCertificateHost = () => {
     const handleStudentChange = () => {
       setCertificate((current) =>
         current && (!canDisplayCertificate() || !isForCurrentStudent(current))
-          ? null
+          ? ((activeCertificateRef.current = null), null)
           : current,
       );
       displayPendingCertificate();
@@ -184,7 +198,14 @@ const CampaignCertificateHost = () => {
   return (
     <CampaignCertificateModal
       certificate={certificate}
-      onClose={() => setCertificate(null)}
+      onClose={() => {
+        activeCertificateRef.current = null;
+        setCertificate(null);
+        window.setTimeout(
+          () => window.dispatchEvent(new Event('ionRouteDidChange')),
+          0,
+        );
+      }}
       onCollected={async ({ campaignId, studentId }) => {
         if (!studentId) return;
         const api = ServiceConfig.getI()?.apiHandler;

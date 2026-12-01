@@ -596,6 +596,7 @@ export type Database = {
             | null;
           cancelled_by: string | null;
           comments: string | null;
+          title_translations: Json | null;
           created_at: string | null;
           end_date: string;
           frequency: 'daily' | 'alternate_days' | 'alternate_week';
@@ -618,6 +619,7 @@ export type Database = {
             | null;
           cancelled_by?: string | null;
           comments?: string | null;
+          title_translations?: Json | null;
           created_at?: string | null;
           end_date: string;
           frequency?: 'daily' | 'alternate_days' | 'alternate_week';
@@ -640,6 +642,7 @@ export type Database = {
             | null;
           cancelled_by?: string | null;
           comments?: string | null;
+          title_translations?: Json | null;
           created_at?: string | null;
           end_date?: string;
           frequency?: 'daily' | 'alternate_days' | 'alternate_week';
@@ -6593,6 +6596,7 @@ export type Database = {
           change_type: string;
           campaign_id: string;
           campaign_name: string;
+          title_translations: Json | null;
           objective: string | null;
           target_type: string | null;
           target_value: number | null;

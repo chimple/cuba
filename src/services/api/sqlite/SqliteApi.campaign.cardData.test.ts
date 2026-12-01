@@ -1,13 +1,18 @@
 import { SqliteApiCampaignManagement } from './SqliteApi.campaign.management';
 import { showCampaignCertificate } from '../../../components/campaignCertificate';
 import { saveEligibleCampaignIds } from './campaignRewardEligibility';
+import { getCertificateTitle } from './campaignRewardEvaluation';
 
 jest.mock('./SqliteApi.assignment.assessments', () => ({
   SqliteApiAssignmentAssessments: class {},
 }));
 jest.mock('../../../utility/logger', () => ({
   __esModule: true,
-  default: { info: jest.fn(), warn: jest.fn(), error: jest.fn() },
+  default: {
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+  },
 }));
 jest.mock('../../../components/campaignCertificate', () => ({
   showCampaignCertificate: jest.fn(),
@@ -15,6 +20,19 @@ jest.mock('../../../components/campaignCertificate', () => ({
 jest.mock('../../../redux/store', () => ({ store: { dispatch: jest.fn() } }));
 
 const initSqlJs = require('sql.js/dist/sql-asm.js');
+
+it('reads certificate translations from object and encoded JSON values', () => {
+  const translations = {
+    en: { heading: 'Camp Test' },
+    kn: { heading: 'ಕ್ಯಾಂಪ್ ಪರೀಕ್ಷೆ', subheading: 'bb' },
+  };
+
+  expect(getCertificateTitle(translations, 'kn-IN')).toEqual(translations.kn);
+  expect(
+    getCertificateTitle(JSON.stringify(JSON.stringify(translations)), 'kn'),
+  ).toEqual(translations.kn);
+});
+
 type SqlDatabase = {
   run: (sql: string, values?: unknown[]) => void;
   exec: (
@@ -34,7 +52,7 @@ beforeEach(async () => {
   db.run(`
     CREATE TABLE local_campaigns (id TEXT PRIMARY KEY, name TEXT, rules_json TEXT,
       start_date TEXT, end_date TEXT, status TEXT, objective TEXT, target_type TEXT,
-      target_value INTEGER, updated_at TEXT, is_deleted INTEGER);
+      target_value INTEGER, title_translations TEXT, updated_at TEXT, is_deleted INTEGER);
     CREATE TABLE assignment (id TEXT, lesson_id TEXT, campaign_id TEXT, is_deleted INTEGER,
       source TEXT, starts_at TEXT, class_id TEXT, is_class_wise INTEGER);
     CREATE TABLE class_user (class_id TEXT, user_id TEXT, is_deleted INTEGER);
@@ -53,7 +71,7 @@ beforeEach(async () => {
       ('a3','l3','campaign',0), ('a4','l4','campaign',0);
   `);
   db.run(
-    'INSERT INTO local_campaigns VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO local_campaigns VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
       'campaign',
       'Reward Test 7.1',
@@ -71,6 +89,7 @@ beforeEach(async () => {
       'homework_campaign',
       'percentage_completion',
       999,
+      null,
       '',
       0,
     ],

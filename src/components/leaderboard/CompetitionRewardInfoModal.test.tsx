@@ -2,7 +2,11 @@ import { render, screen } from '@testing-library/react';
 import CompetitionRewardInfoModal from './CompetitionRewardInfoModal';
 
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  initReactI18next: { type: '3rdParty', init: jest.fn() },
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { language: 'en' },
+  }),
 }));
 
 it.each([

@@ -37,22 +37,6 @@ const formatCampaignEndDate = (value: string | Date) => {
   return `${day}-${month}-${date.getFullYear()}`;
 };
 
-const getDateLocale = (language: string) => {
-  const normalized = language.toLowerCase().replace(/_/g, '-');
-  if (normalized === 'sl-en') return 'en-SL';
-  return normalized.split('-')[0] || 'en';
-};
-
-const formatCampaignMonthYear = (value: string | Date, language = 'en') => {
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  const locale = getDateLocale(language);
-  return new Intl.DateTimeFormat(locale, {
-    month: locale.startsWith('en') ? 'short' : 'long',
-    year: 'numeric',
-  }).format(date);
-};
-
 const translated = (
   translate: (key: string, options?: Record<string, unknown>) => string,
   key: string,
@@ -115,16 +99,9 @@ const CampaignCertificateArtwork = forwardRef<HTMLDivElement, Props>(
           : 'Certificate of Recognition',
       )
     ).toUpperCase();
-    const campaignMonthYear = formatCampaignMonthYear(
-      certificate.campaignEndDate,
-      certificateLanguage,
-    ).toUpperCase();
-    const campaignTitle = /\d{4}\s*$/.test(certificate.campaignName)
-      ? certificate.campaignName.toUpperCase()
-      : [certificate.campaignName, campaignMonthYear]
-          .filter(Boolean)
-          .join(', ')
-          .toUpperCase();
+    const campaignTitle =
+      certificate.certificateHeading ?? certificate.campaignName;
+    const campaignSubtitle = certificate.certificateSubheading;
 
     return (
       <div
@@ -187,10 +164,21 @@ const CampaignCertificateArtwork = forwardRef<HTMLDivElement, Props>(
               y="73"
               fontSize="16.667"
               fontWeight="600"
-              {...textFit(campaignTitle, 48)}
+              {...textFit(campaignTitle, 31)}
             >
-              {compactText(campaignTitle, 54)}
+              {compactText(campaignTitle.toUpperCase(), 31)}
             </text>
+            {campaignSubtitle && (
+              <text
+                x="233"
+                y="91"
+                fontSize="13"
+                fontWeight="600"
+                {...textFit(campaignSubtitle, 27)}
+              >
+                {compactText(campaignSubtitle.toUpperCase(), 27)}
+              </text>
+            )}
             {showStudentName && certificate.studentName && (
               <text
                 x="233"
@@ -206,7 +194,7 @@ const CampaignCertificateArtwork = forwardRef<HTMLDivElement, Props>(
               data-testid="campaign-certificate-rank"
               href={rankAssets[certificate.rank]}
               x="177"
-              y={showStudentName ? '95' : '82'}
+              y={showStudentName || campaignSubtitle ? '96' : '82'}
               width="112"
               height="112"
             />

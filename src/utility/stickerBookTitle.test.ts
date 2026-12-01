@@ -1,5 +1,8 @@
 import i18n from '../i18n';
-import { resolveStickerBookTitle } from './stickerBookTitle';
+import {
+  resolveCampaignTitle,
+  resolveStickerBookTitle,
+} from './stickerBookTitle';
 
 jest.mock('../i18n', () => ({
   __esModule: true,
@@ -55,5 +58,28 @@ describe('resolveStickerBookTitle', () => {
 
   it('falls back to the English title for missing or invalid translations', () => {
     expect(resolveStickerBookTitle('Book 4', '{invalid}', 'hi')).toBe('Book 4');
+  });
+});
+
+describe('resolveCampaignTitle', () => {
+  const translations = {
+    en: { heading: 'English Campaign' },
+    kn: { heading: 'Kannada Campaign' },
+  };
+
+  it('uses the child language title when available', () => {
+    expect(resolveCampaignTitle('Campaign', translations, 'kn-IN')).toBe(
+      'Kannada Campaign',
+    );
+  });
+
+  it('falls back to English when the child language title is unavailable', () => {
+    expect(resolveCampaignTitle('Campaign', translations, 'mr')).toBe(
+      'English Campaign',
+    );
+  });
+
+  it('falls back to the original campaign name when no translations exist', () => {
+    expect(resolveCampaignTitle('Campaign', null, 'kn')).toBe('Campaign');
   });
 });

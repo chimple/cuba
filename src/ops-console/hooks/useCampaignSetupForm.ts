@@ -271,6 +271,30 @@ export const useCampaignSetupForm = () => {
       setForm((current) => ({ ...current, [field]: event.target.value }));
     };
 
+  const updateCertificateTitleTranslation =
+    (
+      language: 'en' | 'hi' | 'kn' | 'mr' | 'pt',
+      field: 'heading' | 'subheading',
+    ) =>
+    (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const value = event.target.value;
+      setForm((current) => {
+        const translations =
+          current.titleTranslations ??
+          initialCampaignSetupForm.titleTranslations!;
+        return {
+          ...current,
+          titleTranslations: {
+            ...translations,
+            [language]: {
+              ...translations[language],
+              [field]: value,
+            },
+          },
+        };
+      });
+    };
+
   const updateNumericForm =
     (
       field: keyof Pick<
@@ -477,6 +501,7 @@ export const useCampaignSetupForm = () => {
     setSaveGroup,
     submitting,
     updateForm,
+    updateCertificateTitleTranslation,
     updateNumericForm,
     updateRewardRank,
     rewardFieldError,

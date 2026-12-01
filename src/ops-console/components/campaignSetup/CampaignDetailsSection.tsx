@@ -1,4 +1,5 @@
 import React, { useMemo, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Box,
   FormControl,
@@ -11,46 +12,33 @@ import {
   Typography,
 } from '@mui/material';
 import { CalendarToday } from '@mui/icons-material';
-import { getTodayDateValue } from '../../hooks/campaignSetupFormHelpers';
+import {
+  formatCampaignDateDisplay,
+  getTodayDateValue,
+  openCampaignDatePicker,
+} from '../../hooks/campaignSetupFormHelpers';
 import { CampaignSelectPlaceholder } from './CampaignPlaceholder';
 import { requiredLabel } from './constants';
 import { CampaignDetailsSectionProps } from './types';
 import './CampaignDetailsSection.css';
 
-const formatCampaignDateDisplay = (value: string) => {
-  if (!value) {
-    return '';
-  }
-
-  const [year, month, day] = value.split('-');
-
-  if (!year || !month || !day) {
-    return value;
-  }
-
-  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-
-  if (Number.isNaN(date.getTime())) {
-    return value;
-  }
-
-  return new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
-    .format(date)
-    .replace(/ /g, '-');
-};
+const certificateLanguages = [
+  ['en', 'English'],
+  ['hi', 'Hindi'],
+  ['kn', 'Kannada'],
+  ['mr', 'Marathi'],
+  ['pt', 'Portuguese'],
+] as const;
 
 export const CampaignDetailsSection: React.FC<CampaignDetailsSectionProps> = ({
   form,
   managers,
   onTextChange,
+  onCertificateTitleTranslationChange,
   onSelectChange,
   fieldError,
 }) => {
+  const { t } = useTranslation();
   const startDateInputRef = useRef<HTMLInputElement | null>(null);
   const endDateInputRef = useRef<HTMLInputElement | null>(null);
   const today = getTodayDateValue();
@@ -60,22 +48,6 @@ export const CampaignDetailsSection: React.FC<CampaignDetailsSectionProps> = ({
     () => new Map(managers.map((manager) => [manager.id, manager.name])),
     [managers],
   );
-  const openDatePicker = (input: HTMLInputElement | null) => {
-    if (!input) return;
-
-    input.focus();
-
-    try {
-      if (typeof input.showPicker === 'function') {
-        input.showPicker();
-      } else {
-        input.click();
-      }
-    } catch {
-      input.click();
-    }
-  };
-
   return (
     <Box className="campaign-setup-section">
       <Typography variant="h6" className="campaign-setup-section-title">
@@ -97,6 +69,94 @@ export const CampaignDetailsSection: React.FC<CampaignDetailsSectionProps> = ({
             inputProps={{ 'aria-label': 'Campaign Name' }}
             size="small"
           />
+        </Box>
+        <Box className="campaign-setup-field campaign-details-section-half-width">
+          <Typography className="campaign-setup-label">
+            {requiredLabel(t('Campaign Name Language'))}
+          </Typography>
+          <FormControl fullWidth>
+            <Select
+              value={form.campaignNameLanguage ?? 'en'}
+              onChange={onSelectChange('campaignNameLanguage')}
+              size="small"
+              inputProps={{ 'aria-label': 'Campaign Name Language' }}
+            >
+              <MenuItem value="en">English</MenuItem>
+              <MenuItem value="hi">Hindi</MenuItem>
+              <MenuItem value="kn">Kannada</MenuItem>
+              <MenuItem value="mr">Marathi</MenuItem>
+              <MenuItem value="pt">Portuguese</MenuItem>
+            </Select>
+          </FormControl>
+        </Box>
+        <Box className="campaign-setup-field campaign-setup-full-width">
+          <Typography className="campaign-setup-label">
+            {t('Certificate title translations')}
+          </Typography>
+          <Typography className="campaign-setup-section-copy">
+            {t(
+              'Campaign Name is used as the certificate heading for the selected language. Add optional headings and subheadings for the remaining languages.',
+            )}
+          </Typography>
+          {certificateLanguages
+            .filter(
+              ([language]) => language !== (form.campaignNameLanguage ?? 'en'),
+            )
+            .map(([language, languageLabel]) => (
+              <Box
+                key={language}
+                className="campaign-setup-grid campaign-details-section-grid"
+              >
+                <Box className="campaign-setup-field">
+                  <Typography className="campaign-setup-label">
+                    {language === 'en'
+                      ? t('English Heading')
+                      : `${languageLabel} ${t('Heading')}`}
+                  </Typography>
+                  <TextField
+                    value={form.titleTranslations?.[language]?.heading ?? ''}
+                    onChange={onCertificateTitleTranslationChange(
+                      language,
+                      'heading',
+                    )}
+                    error={
+                      !!fieldError(`titleTranslations.${language}.heading`)
+                    }
+                    inputProps={{
+                      'aria-label': `${languageLabel} certificate heading`,
+                    }}
+                    helperText={
+                      fieldError(`titleTranslations.${language}.heading`) ??
+                      `${Array.from(form.titleTranslations?.[language]?.heading ?? '').length}/31`
+                    }
+                    size="small"
+                  />
+                </Box>
+                <Box className="campaign-setup-field">
+                  <Typography className="campaign-setup-label">
+                    {`${languageLabel} ${t('Subheading')} (${t('Optional')})`}
+                  </Typography>
+                  <TextField
+                    value={form.titleTranslations?.[language]?.subheading ?? ''}
+                    onChange={onCertificateTitleTranslationChange(
+                      language,
+                      'subheading',
+                    )}
+                    error={
+                      !!fieldError(`titleTranslations.${language}.subheading`)
+                    }
+                    inputProps={{
+                      'aria-label': `${languageLabel} certificate subheading`,
+                    }}
+                    helperText={
+                      fieldError(`titleTranslations.${language}.subheading`) ??
+                      `${Array.from(form.titleTranslations?.[language]?.subheading ?? '').length}/27`
+                    }
+                    size="small"
+                  />
+                </Box>
+              </Box>
+            ))}
         </Box>
         <Box className="campaign-setup-field campaign-details-section-half-width">
           <Typography className="campaign-setup-label">
@@ -159,8 +219,11 @@ export const CampaignDetailsSection: React.FC<CampaignDetailsSectionProps> = ({
                     <IconButton
                       type="button"
                       aria-label="Open start date picker"
-                      className="campaign-setup-date-button"
-                      onClick={() => openDatePicker(startDateInputRef.current)}
+                      id="campaign-setup-start-date-button"
+                      className="campaign-setup-start-date-button"
+                      onClick={() =>
+                        openCampaignDatePicker(startDateInputRef.current)
+                      }
                       edge="end"
                       size="small"
                     >
@@ -206,8 +269,11 @@ export const CampaignDetailsSection: React.FC<CampaignDetailsSectionProps> = ({
                     <IconButton
                       type="button"
                       aria-label="Open end date picker"
-                      className="campaign-setup-date-button"
-                      onClick={() => openDatePicker(endDateInputRef.current)}
+                      id="campaign-setup-end-date-button"
+                      className="campaign-setup-end-date-button"
+                      onClick={() =>
+                        openCampaignDatePicker(endDateInputRef.current)
+                      }
                       edge="end"
                       size="small"
                     >
