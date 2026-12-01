@@ -12,6 +12,8 @@ import {
 import { setAuthUser, setUser } from '../redux/slices/auth/authSlice';
 import { store } from '../redux/store';
 import { ServiceConfig } from '../services/ServiceConfig';
+import { Capacitor } from '@capacitor/core';
+import { Preferences } from '@capacitor/preferences';
 import { logAuthDebug } from './authDebug';
 import logger from './logger';
 import { getAppPathname, replaceAppUrl } from './routerLocation';
@@ -102,6 +104,13 @@ export class schoolUtil {
       localStorage.setItem(LAST_MODE, previousMode);
     }
     localStorage.setItem(CURRENT_MODE, currMode);
+    // Android reads Preferences before JavaScript starts to choose the saved
+    // mode's orientation and avoid rotating the splash during startup.
+    if (Capacitor.isNativePlatform()) {
+      void Preferences.set({ key: 'startupMode', value: currMode }).catch(
+        (error) => logger.warn('Unable to save startup mode', error),
+      );
+    }
     if (modeChanged) {
       reinitializeHardwareBackButton();
     }
