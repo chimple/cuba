@@ -176,18 +176,10 @@ const importJsonPath = path.join(
 );
 const importJsonTempPath = `${importJsonPath}.tmp`;
 const liveMetadataTables = [
-  'language',
-  'subject',
   'course',
   'chapter',
   'chapter_lesson',
   'lesson',
-  'framework',
-  'domain',
-  'competency',
-  'outcome',
-  'skill',
-  'skill_relation',
   'skill_lesson',
   'subject_lesson',
 ] as const;
