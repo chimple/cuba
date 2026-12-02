@@ -555,6 +555,9 @@ const canonicalImportJson = (value: ImportJson): string =>
 
 const toImportValue = (value: unknown, column: string): unknown => {
   if (typeof value === 'boolean') return value ? 1 : 0;
+  if (typeof value === 'string' && value.trim().toLowerCase() === 'null') {
+    return null;
+  }
   if (value && typeof value === 'object') return JSON.stringify(value);
   if (column === 'is_deleted' && typeof value === 'string') {
     if (value.toLowerCase() === 'true') return 1;
