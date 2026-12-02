@@ -1,0 +1,42 @@
+@font-face {
+  font-family: 'Baloo Bhai 2';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/offline-assets/fonts/Baloo-Bhai-2/Baloo-Bhai-2-Variable.woff2')
+    format('woff2');
+  unicode-range: U+0000-024F;
+}
+
+
+@font-face {
+  font-family: 'Baloo Bhai 2';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/offline-assets/fonts/Baloo-Bhai-2/Baloo-Devanagari.woff2')
+    format('woff2');
+  unicode-range: U+0900-097F, U+200C-200D;
+}
+
+
+@font-face {
+  font-family: 'Baloo Bhai 2';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/offline-assets/fonts/Baloo-Bhai-2/Baloo-Kannada.woff2')
+    format('woff2');
+  unicode-range: U+0C80-0CFF, U+200C-200D;
+}
+
+
+@font-face {
+  font-family: 'Baloo Bhai 2';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/offline-assets/fonts/Baloo-Bhai-2/Baloo-Tamil.woff2')
+    format('woff2');
+  unicode-range: U+0B80-0BFF, U+200C-200D;
+}
