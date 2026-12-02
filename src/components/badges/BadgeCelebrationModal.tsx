@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { toPng } from 'html-to-image';
 import Confetti from 'react-confetti';
 import { t } from 'i18next';
 import AudioButton from '../common/AudioButton';
@@ -12,6 +11,7 @@ import CelebrationBadgeArtwork from './CelebrationBadgeArtwork';
 import BadgeSharePreview from './BadgeSharePreview';
 import './BadgeCelebrationModal.css';
 import { TRACKABLE_IDS, getTrackableProps } from '../../analytics/trackable';
+import { createShareFile } from './badgeShareUtils';
 
 export { default as SharedBadgeArtwork } from './SharedBadgeArtwork';
 
@@ -42,14 +42,6 @@ type BadgeCelebrationModalProps = {
   progress?: BadgeAnalyticsProgress;
   languageCode?: string;
   onClose: () => void;
-};
-
-const dataUrlToFile = (dataUrl: string, milestone: number): File => {
-  const [header, encoded] = dataUrl.split(',');
-  const mime = header.match(/:(.*?);/)?.[1] ?? 'image/png';
-  const binary = window.atob(encoded);
-  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  return new File([bytes], `chimple-badge-${milestone}.png`, { type: mime });
 };
 
 const getVoiceoverUrl = (languageCode: string, milestone: number) => {
@@ -175,15 +167,11 @@ const BadgeCelebrationModal = ({
     logPopupButtonClick('share_button');
     setIsSharing(true);
     try {
-      const dataUrl = await toPng(captureRef.current, {
-        cacheBust: true,
-        pixelRatio: 2,
-      });
       await Util.sendContentToAndroidOrWebShare(
         `${heading} ${shareCompletedText}`,
         'My Chimple Badge',
         undefined,
-        [dataUrlToFile(dataUrl, milestone)],
+        [await createShareFile(captureRef.current, milestone)],
         { rethrowOnError: true },
       );
       void logBadgeEvent(

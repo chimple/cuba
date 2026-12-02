@@ -115,6 +115,36 @@ describe('LessonCompletionRewards', () => {
     );
   });
 
+  it('opens earned badge details and closes without affecting the list', () => {
+    render(
+      <LessonCompletionRewards studentId="student-1" progress={progress} />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'View 100 lesson badge details' }),
+    );
+
+    expect(
+      screen.getByRole('dialog', { name: 'Lesson Completion Badge Received' }),
+    ).toHaveTextContent('You completed 100 lessons!');
+    expect(screen.getByAltText('Flower pathway element')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('badge-100')).toBeInTheDocument();
+  });
+
+  it('does not make locked badges interactive', () => {
+    render(
+      <LessonCompletionRewards studentId="student-1" progress={progress} />,
+    );
+
+    expect(
+      screen.queryByRole('button', { name: 'View 200 lesson badge details' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('does not render a milestone beyond the maximum', () => {
     render(
       <LessonCompletionRewards

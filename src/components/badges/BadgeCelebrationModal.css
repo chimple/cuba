@@ -202,6 +202,52 @@
   pointer-events: none;
 }
 
+.BadgeCelebrationModal-copy-content {
+  position: absolute;
+  top: 185px;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  width: calc(196.112px / var(--lesson-completion-share-scale, 1));
+  flex-direction: column;
+  align-items: center;
+  color: #182a4f;
+  font-family: 'Baloo 2', 'BalooRegular', sans-serif;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 21px;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+.BadgeCelebrationModal-copy-completed {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.BadgeCelebrationModal-copy-divider {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 0;
+  border-top: 0.604px solid #dadada;
+}
+
+.BadgeCelebrationModal-copy-divider--first {
+  top: 20.396px;
+}
+
+.BadgeCelebrationModal-copy-divider--second {
+  top: 41.396px;
+  display: none;
+}
+
+.BadgeCelebrationModal-badge-art--multiline
+  .BadgeCelebrationModal-copy-divider--second {
+  display: block;
+}
+
 .BadgeCelebrationModal-copy-art text {
   color: #182a4f;
   fill: #182a4f;
@@ -490,18 +536,23 @@
 
 .BadgeCelebrationModal-generated-badge [class^='badges-item-'],
 .BadgeCelebrationModal-generated-badge > .lesson-completion-badge {
-  transform: scale(0.734, 0.631);
+  transform: scale(0.68);
   transform-origin: top left;
 }
 
 .BadgeCelebrationModal-logo {
   position: absolute;
-  top: 214.59px;
-  left: 114.18px;
-  z-index: 3;
+  top: 219.59px;
+  left: 50%;
   width: 114.64px;
   height: 18px;
+  margin: 0;
   object-fit: contain;
+  transform: translateX(-50%);
+}
+
+.BadgeCelebrationModal-badge-art--multiline .BadgeCelebrationModal-logo {
+  top: 231px;
 }
 
 .BadgeCelebrationModal-share-preview-overlay {
@@ -514,9 +565,15 @@
 }
 
 .BadgeCelebrationModal-share-preview-trigger {
+  --lesson-completion-share-scale: clamp(
+    0.7,
+    min(calc((100vw - 32px) / 343px), calc((100dvh - 32px) / 309px)),
+    1.15
+  );
   display: grid;
   place-items: center;
-  width: min(343px, calc(100vw - 2rem));
+  width: calc(343px * var(--lesson-completion-share-scale));
+  height: calc(309px * var(--lesson-completion-share-scale));
   padding: 0;
   border: 0;
   background: transparent;
@@ -534,4 +591,6 @@
   width: 343px;
   height: 309px;
   flex: 0 0 309px;
+  scale: var(--lesson-completion-share-scale);
+  transform-origin: center;
 }
