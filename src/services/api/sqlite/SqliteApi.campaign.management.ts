@@ -419,7 +419,8 @@ export class SqliteApiCampaignManagement extends SqliteApiAssignmentAssessments 
               c.objective, c.target_value,
               c.start_date, c.end_date
        FROM user_campaign_rewards r
-       LEFT JOIN local_campaigns c ON c.id = r.campaign_id
+       JOIN local_campaigns c
+         ON c.id = r.campaign_id AND c.is_deleted = 0
        WHERE r.student_id = ? AND r.is_deleted = 0
        ORDER BY r.evaluated_at DESC`,
       [studentId],
