@@ -539,6 +539,11 @@ const validateOfflineGraphTables = (importJson: ImportJson): void => {
 
 type SupabaseRow = Record<string, unknown>;
 
+type PullSyncInfoRow = {
+  table_name: string;
+  last_pulled: string;
+};
+
 const sortedRows = (rows: unknown[][]): unknown[][] =>
   [...rows].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 
@@ -569,17 +574,24 @@ const toImportValue = (value: unknown, column: string): unknown => {
 const fetchSupabaseRows = async (
   client: SupabaseClient,
   tableName: string,
+  lastPulled: string | undefined,
+  syncStartedAt: string,
 ): Promise<SupabaseRow[]> => {
   const pageSize = 1000;
   const rows: SupabaseRow[] = [];
   for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await client
+    let query = client
       .from(tableName)
       .select('*')
       // Keep offset-based pages deterministic. Without a stable order,
       // Supabase/PostgREST may return a different row order between pages.
-      .order('id', { ascending: true })
-      .range(offset, offset + pageSize - 1);
+      .order('id', { ascending: true });
+    if (lastPulled) {
+      query = query
+        .gt('updated_at', lastPulled)
+        .lte('updated_at', syncStartedAt);
+    }
+    const { data, error } = await query.range(offset, offset + pageSize - 1);
     if (error) {
       const rawError = error as unknown as Record<string, unknown>;
       const details = [
@@ -601,6 +613,80 @@ const fetchSupabaseRows = async (
     if (page.length < pageSize) break;
   }
   return rows;
+};
+
+const mergeSupabaseRows = (
+  table: ImportJsonTable,
+  rows: SupabaseRow[],
+): void => {
+  const columns = table.schema.map((column) => column.column);
+  const idIndex = columns.indexOf('id');
+  if (idIndex < 0) {
+    throw new Error(
+      `Incremental Supabase sync requires an id column: ${table.name}`,
+    );
+  }
+
+  const rowsById = new Map<string, unknown[]>();
+  for (const row of table.values ?? []) {
+    const id = row[idIndex];
+    if (id != null) rowsById.set(String(id), row);
+  }
+
+  for (const row of rows) {
+    const values = columns.map((column) => toImportValue(row[column], column));
+    const id = values[idIndex];
+    if (id == null) continue;
+    rowsById.set(String(id), values);
+  }
+
+  table.values = sortedRows([...rowsById.values()]);
+};
+
+const updatePullSyncInfo = (
+  importJson: ImportJson,
+  tableNames: readonly string[],
+  syncStartedAt: string,
+): void => {
+  const table = importJson.tables.find(
+    (candidate) => candidate.name === 'pull_sync_info',
+  );
+  if (!table) {
+    throw new Error('import.json is missing table schema: pull_sync_info');
+  }
+
+  const tableNameIndex = table.schema.findIndex(
+    (column) => column.column === 'table_name',
+  );
+  const lastPulledIndex = table.schema.findIndex(
+    (column) => column.column === 'last_pulled',
+  );
+  if (tableNameIndex < 0 || lastPulledIndex < 0) {
+    throw new Error(
+      'import.json pull_sync_info table must contain table_name and last_pulled columns',
+    );
+  }
+
+  const rowsByTable = new Map<string, unknown[]>();
+  for (const row of table.values ?? []) {
+    const tableName = row[tableNameIndex];
+    if (typeof tableName === 'string') rowsByTable.set(tableName, row);
+  }
+  for (const tableName of tableNames) {
+    const row = rowsByTable.get(tableName);
+    if (row) {
+      row[lastPulledIndex] = syncStartedAt;
+      continue;
+    }
+    const newRow: unknown[] = Array.from(
+      { length: table.schema.length },
+      () => null,
+    );
+    newRow[tableNameIndex] = tableName;
+    newRow[lastPulledIndex] = syncStartedAt;
+    rowsByTable.set(tableName, newRow);
+  }
+  table.values = sortedRows([...rowsByTable.values()]);
 };
 
 const validateGeneratedImportJson = (importJson: ImportJson): void => {
@@ -657,21 +743,49 @@ const syncImportJsonFromProduction = async (
   console.log(
     `[OPEN_APK][SUPABASE] Fetching production metadata for language=${options.language} subjects=${options.subjectIds.join(',') || '(none)'} courses=${options.courseIds.join(',') || '(none)'}`,
   );
+  const syncStartedAt = new Date().toISOString();
+  const pullSyncRows = readRows<PullSyncInfoRow>(generated, 'pull_sync_info');
+  const lastPulledByTable = new Map(
+    pullSyncRows.map((row) => [row.table_name, row.last_pulled]),
+  );
   for (const tableName of liveMetadataTables) {
     const table = generated.tables.find(
       (candidate) => candidate.name === tableName,
     );
     if (!table)
       throw new Error(`import.json is missing table schema: ${tableName}`);
-    const rows = await fetchSupabaseRows(client, tableName);
-    const columns = table.schema.map((column) => column.column);
-    table.values = sortedRows(
-      rows.map((row) =>
-        columns.map((column) => toImportValue(row[column], column)),
-      ),
+    const candidateLastPulled = lastPulledByTable.get(tableName);
+    const lastPulled =
+      candidateLastPulled && !Number.isNaN(Date.parse(candidateLastPulled))
+        ? candidateLastPulled
+        : undefined;
+    const hasExistingRows = (table.values?.length ?? 0) > 0;
+    const changedRows = await fetchSupabaseRows(
+      client,
+      tableName,
+      hasExistingRows ? lastPulled : undefined,
+      syncStartedAt,
     );
-    console.log(`[OPEN_APK][SUPABASE] ${tableName}: ${rows.length} rows`);
+    if (lastPulled && hasExistingRows) {
+      mergeSupabaseRows(table, changedRows);
+      console.log(
+        `[OPEN_APK][SUPABASE] ${tableName}: ${changedRows.length} changed rows since ${lastPulled}`,
+      );
+    } else {
+      // A missing/invalid watermark or empty local table requires a full
+      // refresh so the APK cannot silently omit existing Production rows.
+      const columns = table.schema.map((column) => column.column);
+      table.values = sortedRows(
+        changedRows.map((row) =>
+          columns.map((column) => toImportValue(row[column], column)),
+        ),
+      );
+      console.log(
+        `[OPEN_APK][SUPABASE] ${tableName}: ${changedRows.length} rows (full refresh)`,
+      );
+    }
   }
+  updatePullSyncInfo(generated, liveMetadataTables, syncStartedAt);
 
   const language = readRows<LanguageRow & { is_deleted?: unknown }>(
     generated,
