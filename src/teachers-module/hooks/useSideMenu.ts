@@ -13,6 +13,8 @@ import {
   PAGES,
 } from '../../common/constants';
 import { ClearCacheData } from '../../components/parent/DataClear';
+import { logClickAnalytics } from '../../analytics/clickUtil';
+import { TRACKABLE_IDS } from '../../analytics/trackable';
 import DialogBoxButtons from '../../components/parent/DialogBoxButtons';
 import {
   updateLocalAttributes,
@@ -218,6 +220,12 @@ export const useSideMenu = ({
         logger.warn('Invalid ID or no ID provided for school selection');
         return;
       }
+      void logClickAnalytics(
+        TRACKABLE_IDS.TEACHER_MENU_SELECT_SCHOOL,
+        'click',
+        undefined,
+        name,
+      );
       const school = await api.getSchoolById(String(id));
       if (!school?.id) {
         logger.warn('School not found');
@@ -276,6 +284,12 @@ export const useSideMenu = ({
         logger.warn('Invalid ID or duplicate selection');
         return;
       }
+      void logClickAnalytics(
+        TRACKABLE_IDS.TEACHER_MENU_SELECT_CLASS,
+        'click',
+        undefined,
+        name,
+      );
 
       const classIdStr = String(id).trim();
       if (!classIdStr) {
