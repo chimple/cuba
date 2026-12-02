@@ -37,22 +37,6 @@ const formatCampaignEndDate = (value: string | Date) => {
   return `${day}-${month}-${date.getFullYear()}`;
 };
 
-const getDateLocale = (language: string) => {
-  const normalized = language.toLowerCase().replace(/_/g, '-');
-  if (normalized === 'sl-en') return 'en-SL';
-  return normalized.split('-')[0] || 'en';
-};
-
-const formatCampaignMonthYear = (value: string | Date, language = 'en') => {
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  const locale = getDateLocale(language);
-  return new Intl.DateTimeFormat(locale, {
-    month: locale.startsWith('en') ? 'short' : 'long',
-    year: 'numeric',
-  }).format(date);
-};
-
 const translated = (
   translate: (key: string, options?: Record<string, unknown>) => string,
   key: string,
@@ -115,14 +99,9 @@ const CampaignCertificateArtwork = forwardRef<HTMLDivElement, Props>(
           : 'Certificate of Recognition',
       )
     ).toUpperCase();
-    const campaignMonthYear = formatCampaignMonthYear(
-      certificate.campaignEndDate,
-      certificateLanguage,
-    ).toUpperCase();
     const campaignTitle =
       certificate.certificateHeading ?? certificate.campaignName;
-    const campaignSubtitle =
-      certificate.certificateSubheading || campaignMonthYear;
+    const campaignSubtitle = certificate.certificateSubheading;
 
     return (
       <div

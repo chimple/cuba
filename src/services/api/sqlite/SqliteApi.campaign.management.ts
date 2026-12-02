@@ -356,7 +356,9 @@ export class SqliteApiCampaignManagement extends SqliteApiAssignmentAssessments 
               change.objective ?? null,
               change.target_type ?? null,
               change.target_value ?? null,
-              JSON.stringify(change.title_translations ?? {}),
+              typeof change.title_translations === 'string'
+                ? change.title_translations
+                : JSON.stringify(change.title_translations ?? {}),
               change.updated_at ??
                 change.created_at ??
                 new Date().toISOString(),

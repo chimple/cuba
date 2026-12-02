@@ -1,6 +1,7 @@
 import { SqliteApiCampaignManagement } from './SqliteApi.campaign.management';
 import { showCampaignCertificate } from '../../../components/campaignCertificate';
 import { saveEligibleCampaignIds } from './campaignRewardEligibility';
+import { getCertificateTitle } from './campaignRewardEvaluation';
 
 jest.mock('./SqliteApi.assignment.assessments', () => ({
   SqliteApiAssignmentAssessments: class {},
@@ -19,6 +20,19 @@ jest.mock('../../../components/campaignCertificate', () => ({
 jest.mock('../../../redux/store', () => ({ store: { dispatch: jest.fn() } }));
 
 const initSqlJs = require('sql.js/dist/sql-asm.js');
+
+it('reads certificate translations from object and encoded JSON values', () => {
+  const translations = {
+    en: { heading: 'Camp Test' },
+    kn: { heading: 'ಕ್ಯಾಂಪ್ ಪರೀಕ್ಷೆ', subheading: 'bb' },
+  };
+
+  expect(getCertificateTitle(translations, 'kn-IN')).toEqual(translations.kn);
+  expect(
+    getCertificateTitle(JSON.stringify(JSON.stringify(translations)), 'kn'),
+  ).toEqual(translations.kn);
+});
+
 type SqlDatabase = {
   run: (sql: string, values?: unknown[]) => void;
   exec: (

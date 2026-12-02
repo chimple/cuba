@@ -60,12 +60,17 @@ type Dependencies = {
   schoolId?: string;
 };
 
-const getCertificateTitle = (
-  value: string | null | undefined,
-  language: string,
-) => {
+export const getCertificateTitle = (value: unknown, language: string) => {
   try {
-    const translations = JSON.parse(value ?? '{}') as Record<
+    let parsed: unknown = value ?? {};
+    for (
+      let attempt = 0;
+      attempt < 2 && typeof parsed === 'string';
+      attempt++
+    ) {
+      parsed = JSON.parse(parsed);
+    }
+    const translations = parsed as Record<
       string,
       { heading?: string; subheading?: string }
     >;
