@@ -214,6 +214,7 @@ const BadgeCelebrationModal = ({
         milestone={badgeMilestone}
         heading={heading}
         completedText={shareCompletedText}
+        languageCode={languageCode}
         onShare={() => void shareBadge()}
       />
     );

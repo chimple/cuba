@@ -8,14 +8,19 @@ type SharedBadgeArtworkProps = {
   milestone: number;
   heading: string;
   completedText: string;
+  languageCode?: string;
   badge?: ReactNode;
 };
 
 const SharedBadgeArtwork = forwardRef<HTMLDivElement, SharedBadgeArtworkProps>(
-  ({ milestone, heading: _heading, completedText, badge }, ref) => {
+  (
+    { milestone, heading: _heading, completedText, languageCode = 'en', badge },
+    ref,
+  ) => {
     const completedTextRef = useRef<HTMLDivElement>(null);
     const [isCompletedTextMultiline, setIsCompletedTextMultiline] =
       useState(false);
+    const isKannada = languageCode.toLowerCase().split('-')[0] === 'kn';
 
     useLayoutEffect(() => {
       const textElement = completedTextRef.current;
@@ -46,7 +51,14 @@ const SharedBadgeArtwork = forwardRef<HTMLDivElement, SharedBadgeArtworkProps>(
           <div className="BadgeCelebrationModal-copy-content">
             <div
               ref={completedTextRef}
-              className="BadgeCelebrationModal-copy-completed"
+              className={[
+                'BadgeCelebrationModal-copy-completed',
+                isKannada
+                  ? 'BadgeCelebrationModal-copy-completed--kannada'
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
             >
               {completedText}
             </div>
