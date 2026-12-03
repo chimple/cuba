@@ -2,6 +2,7 @@ export const TRACKABLE_SELECTOR = '[data-trackable-id]';
 export const CLICKABLE_SELECTOR =
   'button, a, ion-button, ion-fab-button, [role="button"]';
 export const TRACKABLE_ID_ATTRIBUTE = 'data-trackable-id';
+export const TRACKABLE_MANUAL_ATTRIBUTE = 'data-trackable-manual';
 export const TRACKABLE_PARENT_IGNORE_SELECTOR =
   '[data-trackable-ignore-parent="true"]';
 export const TRACKABLE_PARENT_IGNORE_ATTRIBUTE = 'data-trackable-ignore-parent';
@@ -178,6 +179,10 @@ export const getTrackableIdForItem = (
 
 export const getTrackableProps = (id: TrackableId) => ({
   [TRACKABLE_ID_ATTRIBUTE]: id,
+});
+
+export const getManualTrackableProps = () => ({
+  [TRACKABLE_MANUAL_ATTRIBUTE]: 'true',
 });
 
 export const getTrackableParentIgnoreProps = () => ({
