@@ -94,7 +94,7 @@ export const logClickAnalytics = async (
     user_gender: storedStudent.gender,
     user_type: storedStudent.type,
     button_id: buttonId,
-    click_identifier: buttonLabel || buttonId,
+    ...(buttonLabel ? { click_identifier: buttonLabel } : {}),
     ...(buttonLabel ? { button_label: buttonLabel } : {}),
     page_name: getAppPathname().replace('/', ''),
     page_path: getAppPathname(),
