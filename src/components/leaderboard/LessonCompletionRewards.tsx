@@ -24,6 +24,7 @@ const LessonCompletionRewards = ({ studentId, progress }: Props) => {
     milestone: number;
     filePromise: Promise<File>;
   } | null>(null);
+  const languageCode = localStorage.getItem('language') ?? 'en';
   const earnedBadges = Array.from(
     { length: Math.max(0, Math.floor(progress.latest_badge_milestone / 50)) },
     (_, index) => (index + 1) * 50,
@@ -278,6 +279,7 @@ const LessonCompletionRewards = ({ studentId, progress }: Props) => {
                   defaultValue: `I have completed ${shareMilestone} lessons!`,
                 }),
               )}
+              languageCode={languageCode}
               badge={
                 <LessonCompletionBadge
                   number={shareMilestone}
