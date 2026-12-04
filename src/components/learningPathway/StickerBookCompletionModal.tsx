@@ -4,6 +4,7 @@ import '../stickerBook/StickerBookActions.css';
 import StickerBookCompletionFooter from './StickerBookCompletionFooter';
 import { t } from 'i18next';
 import AudioButton from '../common/AudioButton';
+import { TRACKABLE_IDS } from '../../analytics/trackable';
 
 interface Props {
   svgMarkup: string | null;
@@ -44,7 +45,9 @@ export default function StickerBookCompletionModal({
       onClick={onBackdropClose ?? onClose}
     >
       <div
-        className="StickerBookCompletionModal-wrapper"
+        id="sticker-book-completion-modal"
+        className="StickerBookCompletionModal-wrapper sticker-book-completion-modal"
+        data-trackable-id={TRACKABLE_IDS.STICKER_BOOK_COMPLETION_MODAL}
         onClick={(e: React.MouseEvent<HTMLDivElement>) => e.stopPropagation()}
       >
         <div className="StickerBookCompletionModal-container">
