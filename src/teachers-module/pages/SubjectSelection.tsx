@@ -1,5 +1,6 @@
 import './SubjectSelection.css';
 import { useSubjectSelection } from '../hooks/useSubjectSelection';
+import { TRACKABLE_IDS } from '../../analytics/trackable';
 
 const SubjectSelection = () => {
   const {
@@ -87,7 +88,10 @@ const SubjectSelection = () => {
         cssClass="custom-alert-in-subject-selection-page"
       />
       {!isSelecting && canModify && !isExternalUser && (
-        <AddButton onClick={() => setIsSelecting(true)} />
+        <AddButton
+          onClick={() => setIsSelecting(true)}
+          trackableId={TRACKABLE_IDS.TEACHER_SUBJECTS_ADD}
+        />
       )}
     </div>
   );

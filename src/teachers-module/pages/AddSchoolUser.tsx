@@ -16,6 +16,7 @@ import { RoleType } from '../../interface/modelInterfaces';
 import CommonDialogBox from '../../common/CommonDialogBox';
 import logger from '../../utility/logger';
 import { parsePath } from 'history';
+import { getTrackableProps, TRACKABLE_IDS } from '../../analytics/trackable';
 
 const AddSchoolUser: React.FC = () => {
   const history = useHistory();
@@ -150,6 +151,12 @@ const AddSchoolUser: React.FC = () => {
           toggleInputMethod={toggleInputMethod}
           resetUserNotFound={resetUserNotFound}
           className={'add-school-user-input'}
+          trackableIds={{
+            input: TRACKABLE_IDS.TEACHER_SCHOOL_USER_SEARCH_INPUT,
+            search: TRACKABLE_IDS.TEACHER_SCHOOL_USER_SEARCH,
+            useEmail: TRACKABLE_IDS.TEACHER_SCHOOL_USER_TOGGLE_TO_EMAIL,
+            usePhone: TRACKABLE_IDS.TEACHER_SCHOOL_USER_TOGGLE_TO_PHONE,
+          }}
         />
 
         {user && (
@@ -170,7 +177,11 @@ const AddSchoolUser: React.FC = () => {
                 color="#7C5DB0"
                 onClick={handleAddSchoolUser}
                 disabled={isLoading}
-                className="add-user-btn"
+                id={TRACKABLE_IDS.TEACHER_SCHOOL_USER_ADD_CONFIRM}
+                className={`add-user-btn ${TRACKABLE_IDS.TEACHER_SCHOOL_USER_ADD_CONFIRM}`}
+                {...getTrackableProps(
+                  TRACKABLE_IDS.TEACHER_SCHOOL_USER_ADD_CONFIRM,
+                )}
               >
                 {isLoading ? t('Adding') + '...' : t('Add')}
               </IonButton>

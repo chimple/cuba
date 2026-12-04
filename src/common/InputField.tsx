@@ -3,6 +3,14 @@ import { IonIcon, IonButton } from '@ionic/react';
 import { searchOutline } from 'ionicons/icons';
 import './InputField.css';
 import { t } from 'i18next';
+import { getTrackableProps, type TrackableId } from '../analytics/trackable';
+
+type InputFieldTrackingIds = {
+  input: TrackableId;
+  search: TrackableId;
+  useEmail: TrackableId;
+  usePhone: TrackableId;
+};
 
 interface Props {
   useEmail: boolean;
@@ -12,6 +20,7 @@ interface Props {
   toggleInputMethod: () => void;
   resetUserNotFound: () => void;
   className?: string;
+  trackableIds?: InputFieldTrackingIds;
 }
 
 const InputField: React.FC<Props> = ({
@@ -22,8 +31,12 @@ const InputField: React.FC<Props> = ({
   toggleInputMethod,
   resetUserNotFound,
   className = '',
+  trackableIds,
 }) => {
   const [showError, setShowError] = useState(false);
+  const toggleTrackableId = useEmail
+    ? trackableIds?.usePhone
+    : trackableIds?.useEmail;
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newVal = e.target.value;
@@ -64,7 +77,12 @@ const InputField: React.FC<Props> = ({
     <>
       <div className={`custom-search-bar ${className}`}>
         <input
-          className="plain-input"
+          id={trackableIds?.input}
+          className={`plain-input ${trackableIds?.input ?? ''}`.trim()}
+          aria-label={String(t(useEmail ? 'Email' : 'Phone'))}
+          {...(trackableIds?.input
+            ? getTrackableProps(trackableIds.input)
+            : {})}
           type={useEmail ? 'email' : 'number'}
           inputMode={useEmail ? 'email' : 'tel'}
           placeholder={useEmail ? t('Email') || '' : t('Phone') || ''}
@@ -73,9 +91,14 @@ const InputField: React.FC<Props> = ({
           onKeyDown={handleKeyDown}
         />
         <div
+          id={trackableIds?.search}
           className={`search-icon-container ${
             !inputValue.trim() ? 'disabled-icon' : ''
-          }`}
+          } ${trackableIds?.search ?? ''}`.trim()}
+          aria-label={String(t('Search'))}
+          {...(trackableIds?.search
+            ? getTrackableProps(trackableIds.search)
+            : {})}
           onClick={handleIconClick}
         >
           <IonIcon icon={searchOutline} />
@@ -90,7 +113,9 @@ const InputField: React.FC<Props> = ({
         <IonButton
           fill="clear"
           onClick={handleToggleInputMethod}
-          className="inputField-toggle-text"
+          id={toggleTrackableId}
+          className={`inputField-toggle-text ${toggleTrackableId ?? ''}`.trim()}
+          {...(toggleTrackableId ? getTrackableProps(toggleTrackableId) : {})}
         >
           {useEmail ? t('Use phone number instead') : t('Use email instead')}
         </IonButton>

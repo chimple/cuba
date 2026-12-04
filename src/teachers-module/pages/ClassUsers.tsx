@@ -114,6 +114,12 @@ const ClassUsers: React.FC = () => {
               tabs={tabLabels}
               selectedTab={selectedTab}
               onSelectTab={handleTabSelect}
+              trackableIds={{
+                [CLASS_USERS.STUDENTS]:
+                  TRACKABLE_IDS.TEACHER_CLASS_USERS_STUDENTS_TAB,
+                [CLASS_USERS.TEACHERS]:
+                  TRACKABLE_IDS.TEACHER_CLASS_USERS_TEACHERS_TAB,
+              }}
             />
           </div>
 

@@ -150,7 +150,10 @@ const Header = (props: Parameters<typeof useHeader>[0]) => {
                 />
                 <input
                   type="text"
-                  className="header-search-input"
+                  id={TRACKABLE_IDS.TEACHER_MANAGE_SCHOOLS_SEARCH}
+                  className={`header-search-input ${TRACKABLE_IDS.TEACHER_MANAGE_SCHOOLS_SEARCH}`}
+                  {...trackProps(TRACKABLE_IDS.TEACHER_MANAGE_SCHOOLS_SEARCH)}
+                  aria-label={String(t('Search School'))}
                   placeholder={String(t('Search School'))}
                   onChange={(e) => onSearchChange(e.target.value)}
                 />

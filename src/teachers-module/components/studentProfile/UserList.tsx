@@ -11,6 +11,11 @@ import { RootState } from '../../../redux/store';
 import { ServiceConfig } from '../../../services/ServiceConfig';
 import logger from '../../../utility/logger';
 import { schoolUtil } from '../../../utility/schoolUtil';
+import {
+  getTrackableIdForItem,
+  getTrackableProps,
+  TRACKABLE_IDS,
+} from '../../../analytics/trackable';
 import UserDetail from './UserDetail';
 import './UserList.css';
 
@@ -37,6 +42,18 @@ const UserList: React.FC<{
   const isExternalUser = userRoles.includes(RoleType.EXTERNAL_USER);
   const currentUserRoles = roles || [];
   const isTeacherSchoolMode = schoolUtil.isTeacherSchoolMode();
+  const getDeleteButtonProps = (user: TableTypes<'user'>) => {
+    const id = getTrackableIdForItem(
+      TRACKABLE_IDS.TEACHER_CLASS_USER_DELETE,
+      user.id,
+    );
+    return {
+      id,
+      className: `delete-button ${id}`,
+      'aria-label': `${String(t('Delete'))} ${user.name ?? ''}`,
+      ...getTrackableProps(TRACKABLE_IDS.TEACHER_CLASS_USER_DELETE),
+    };
+  };
 
   useEffect(() => {
     init();
@@ -129,7 +146,7 @@ const UserList: React.FC<{
 
                 {!isExternalUser && !isTeacherSchoolMode && (
                   <div
-                    className="delete-button"
+                    {...getDeleteButtonProps(student)}
                     onClick={() => handleDeleteClick(student)}
                   >
                     <IonIcon icon={trashOutline} className="trash-icon" />
@@ -159,7 +176,7 @@ const UserList: React.FC<{
 
                 {canDelete && !isExternalUser && !isTeacherSchoolMode && (
                   <div
-                    className="delete-button"
+                    {...getDeleteButtonProps(teacher)}
                     onClick={() => handleDeleteClick(teacher)}
                   >
                     <IonIcon icon={trashOutline} className="trash-icon" />
@@ -180,12 +197,26 @@ const UserList: React.FC<{
         buttons={[
           {
             text: t('Delete'),
-            cssClass: 'alert-delete-button',
+            id: TRACKABLE_IDS.TEACHER_CLASS_USER_DELETE_CONFIRM,
+            cssClass: [
+              'alert-delete-button',
+              TRACKABLE_IDS.TEACHER_CLASS_USER_DELETE_CONFIRM,
+            ],
+            htmlAttributes: getTrackableProps(
+              TRACKABLE_IDS.TEACHER_CLASS_USER_DELETE_CONFIRM,
+            ),
             handler: confirmDelete,
           },
           {
             text: t('Cancel') || '',
-            cssClass: 'alert-cancel-button',
+            id: TRACKABLE_IDS.TEACHER_CLASS_USER_DELETE_CANCEL,
+            cssClass: [
+              'alert-cancel-button',
+              TRACKABLE_IDS.TEACHER_CLASS_USER_DELETE_CANCEL,
+            ],
+            htmlAttributes: getTrackableProps(
+              TRACKABLE_IDS.TEACHER_CLASS_USER_DELETE_CANCEL,
+            ),
             handler: () => setShowConfirm(false),
           },
         ]}
