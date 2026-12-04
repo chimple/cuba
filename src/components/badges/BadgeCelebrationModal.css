@@ -223,7 +223,12 @@
 
 .BadgeCelebrationModal-copy-completed {
   width: 100%;
+  white-space: nowrap;
   overflow-wrap: anywhere;
+}
+
+.BadgeCelebrationModal-copy-completed--kannada {
+  white-space: normal;
 }
 
 .BadgeCelebrationModal-copy-divider {
@@ -551,8 +556,13 @@
   transform: translateX(-50%);
 }
 
+.BadgeCelebrationModal-badge-art--multiline
+  .BadgeCelebrationModal-copy-content {
+  top: 176px;
+}
+
 .BadgeCelebrationModal-badge-art--multiline .BadgeCelebrationModal-logo {
-  top: 231px;
+  top: 224px;
 }
 
 .BadgeCelebrationModal-share-preview-overlay {

@@ -7,6 +7,7 @@ type BadgeSharePreviewProps = {
   milestone: number;
   heading: string;
   completedText: string;
+  languageCode?: string;
   onShare: () => void;
 };
 
@@ -15,6 +16,7 @@ const BadgeSharePreview = ({
   milestone,
   heading,
   completedText,
+  languageCode,
   onShare,
 }: BadgeSharePreviewProps) => (
   <div
@@ -42,6 +44,7 @@ const BadgeSharePreview = ({
         milestone={milestone}
         heading={heading}
         completedText={completedText}
+        languageCode={languageCode}
       />
     </div>
   </div>

@@ -133,13 +133,15 @@
 
 .lesson-completion-rewards-details-modal h2 {
   max-width: 100%;
-  font-size: clamp(14px, 5.1vw, 18px);
-  white-space: nowrap;
+  font-size: 18px;
+  white-space: normal;
+  overflow-wrap: normal;
+  text-wrap: balance;
 }
 
 .lesson-completion-rewards-details-modal p {
   margin-top: 15px;
-  font-size: clamp(14px, 4.54vw, 16px);
+  font-size: 16px;
 }
 
 .lesson-completion-rewards-pathway-elements {
@@ -211,12 +213,16 @@
   }
 
   .lesson-completion-rewards-details-modal h2 {
-    max-width: calc(100% - 8px);
-    font-size: clamp(15px, 4.1vw, 18px);
-    letter-spacing: -0.15px;
+    max-width: 100%;
+    font-size: 18px;
     white-space: normal;
-    line-height: 1.15;
-    overflow-wrap: anywhere;
+    line-height: normal;
+    overflow-wrap: normal;
+    text-wrap: balance;
+  }
+
+  .lesson-completion-rewards-details-modal p {
+    font-size: 16px;
   }
 
   .lesson-completion-rewards-pathway-elements {
@@ -247,14 +253,14 @@
 
   .lesson-completion-rewards-details-modal h2 {
     max-width: 100%;
-    font-size: clamp(14px, 4.1vw, 15px);
+    font-size: 18px;
     white-space: normal;
-    line-height: 1.1;
+    line-height: normal;
   }
 
   .lesson-completion-rewards-details-modal p {
     margin-top: 12px;
-    font-size: 14px;
+    font-size: 16px;
   }
 
   .lesson-completion-rewards-pathway-elements {
