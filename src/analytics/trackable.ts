@@ -23,6 +23,7 @@ export const TRACKABLE_IDS = {
   PATHWAY_PLAY_LESSON: 'start_pathway_lesson',
   PATHWAY_STICKER_REWARD: 'open_sticker_reward',
   PATHWAY_MYSTERY_REWARD: 'open_mystery_reward',
+  STICKER_BOOK_COMPLETION_MODAL: 'sticker-book-completion-modal',
   PROFILE_MENU_STICKER_BOOK: 'open_sticker_book',
   PROFILE_MENU_LEADERBOARD: 'open_leaderboard',
   PROFILE_MENU_REWARDS: 'open_rewards',
