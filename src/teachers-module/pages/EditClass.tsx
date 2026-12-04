@@ -19,6 +19,7 @@ import {
   getStandardFromClassName,
 } from '../../utility/classGradeMapper';
 import { parsePath } from 'history';
+import { getTrackableProps, TRACKABLE_IDS } from '../../analytics/trackable';
 
 type LocationState = {
   school?: TableTypes<'school'>;
@@ -185,9 +186,14 @@ const EditClass: FC = () => {
         <button
           color="#7C5DB0"
           onClick={isEditMode ? handleUpdateClass : handleCreateClass}
-          className="view-progress-btn-2"
+          className={`view-progress-btn-2 create-class-btn ${
+            isEditMode ? TRACKABLE_IDS.TEACHER_CLASS_EDIT_SAVE : ''
+          }`.trim()}
           disabled={isButtonDisabled || isSaving}
           id="create-class-btn"
+          {...(isEditMode
+            ? getTrackableProps(TRACKABLE_IDS.TEACHER_CLASS_EDIT_SAVE)
+            : {})}
         >
           {isSaving
             ? t('Creating') + '...'

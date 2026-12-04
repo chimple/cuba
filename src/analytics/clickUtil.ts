@@ -7,6 +7,7 @@ import { store } from '../redux/store';
 import { getAppHref, getAppPathname } from '../utility/routerLocation';
 import {
   TRACKABLE_ID_ATTRIBUTE,
+  TRACKABLE_MANUAL_ATTRIBUTE,
   type TrackableId,
   CLICKABLE_SELECTOR,
   TRACKABLE_PARENT_IGNORE_SELECTOR,
@@ -93,6 +94,7 @@ export const logClickAnalytics = async (
     user_gender: storedStudent.gender,
     user_type: storedStudent.type,
     button_id: buttonId,
+    ...(buttonLabel ? { click_identifier: buttonLabel } : {}),
     ...(buttonLabel ? { button_label: buttonLabel } : {}),
     page_name: getAppPathname().replace('/', ''),
     page_path: getAppPathname(),
@@ -112,6 +114,10 @@ const handleClick = async (
   }
 
   const trackableElement = event.target.closest(TRACKABLE_SELECTOR);
+  if (trackableElement?.getAttribute(TRACKABLE_MANUAL_ATTRIBUTE) === 'true') {
+    return;
+  }
+
   const clickableElement = event.target.closest(CLICKABLE_SELECTOR);
   const analyticsElement = trackableElement ?? clickableElement;
   if (!analyticsElement) return;
@@ -134,9 +140,11 @@ const handleClick = async (
     return;
   }
 
-  const buttonLabel = (clickableElement ?? analyticsElement).textContent
-    ?.replace(/\s+/g, ' ')
-    .trim();
+  const buttonElement = clickableElement ?? analyticsElement;
+  const buttonLabel =
+    buttonElement.textContent?.replace(/\s+/g, ' ').trim() ||
+    buttonElement.getAttribute('aria-label')?.trim() ||
+    undefined;
   await logClickAnalytics(buttonId, event.type, growthbook, buttonLabel);
 };
 

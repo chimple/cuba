@@ -2,6 +2,7 @@ import { FC } from 'react';
 import { IonAlert, AlertButton } from '@ionic/react';
 import { t } from 'i18next';
 import './CommonDialogBox.css';
+import { getTrackableProps, type TrackableId } from '../analytics/trackable';
 
 const CommonDialogBox: FC<{
   message: string;
@@ -12,6 +13,8 @@ const CommonDialogBox: FC<{
   onDidDismiss: () => void;
   rightButtonText?: string;
   rightButtonHandler?: () => void;
+  leftButtonTrackableId?: TrackableId;
+  rightButtonTrackableId?: TrackableId;
 }> = ({
   message,
   showConfirmFlag,
@@ -21,22 +24,40 @@ const CommonDialogBox: FC<{
   onDidDismiss,
   rightButtonText,
   rightButtonHandler,
+  leftButtonTrackableId,
+  rightButtonTrackableId,
 }) => {
   const buttons: AlertButton[] = [];
 
   if (leftButtonText) {
     buttons.push({
       text: t(leftButtonText),
-      cssClass: 'custom-dailog-alert-delete-button',
+      cssClass: leftButtonTrackableId
+        ? ['custom-dailog-alert-delete-button', leftButtonTrackableId]
+        : 'custom-dailog-alert-delete-button',
       handler: leftButtonHandler,
+      ...(leftButtonTrackableId
+        ? {
+            id: leftButtonTrackableId,
+            htmlAttributes: getTrackableProps(leftButtonTrackableId),
+          }
+        : {}),
     });
   }
 
   if (rightButtonText) {
     buttons.push({
       text: t(rightButtonText),
-      cssClass: 'custom-dailog-alert-cancel-button',
+      cssClass: rightButtonTrackableId
+        ? ['custom-dailog-alert-cancel-button', rightButtonTrackableId]
+        : 'custom-dailog-alert-cancel-button',
       handler: rightButtonHandler,
+      ...(rightButtonTrackableId
+        ? {
+            id: rightButtonTrackableId,
+            htmlAttributes: getTrackableProps(rightButtonTrackableId),
+          }
+        : {}),
     });
   }
 

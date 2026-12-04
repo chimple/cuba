@@ -1,12 +1,14 @@
 import React from 'react';
 import { AppBar, Tabs as MuiTabs, Tab } from '@mui/material';
 import { t } from 'i18next';
+import { getTrackableProps, type TrackableId } from '../analytics/trackable';
 
 const Tabs: React.FC<{
   tabs: string[];
   selectedTab: string;
   onSelectTab: (tab: string) => void;
-}> = ({ tabs, selectedTab, onSelectTab }) => {
+  trackableIds?: Record<string, TrackableId>;
+}> = ({ tabs, selectedTab, onSelectTab, trackableIds }) => {
   const selectedTabIndex = tabs.indexOf(selectedTab);
 
   const handleTabChange = (event: React.SyntheticEvent, newValue: number) => {
@@ -45,9 +47,18 @@ const Tabs: React.FC<{
           },
         }}
       >
-        {tabs.map((tab, index) => (
-          <Tab key={index} label={t(tab)} id="school-user-tabs" />
-        ))}
+        {tabs.map((tab, index) => {
+          const trackableId = trackableIds?.[tab];
+          return (
+            <Tab
+              key={index}
+              label={t(tab)}
+              id={trackableId ?? 'school-user-tabs'}
+              className={trackableId}
+              {...(trackableId ? getTrackableProps(trackableId) : {})}
+            />
+          );
+        })}
       </MuiTabs>
     </AppBar>
   );

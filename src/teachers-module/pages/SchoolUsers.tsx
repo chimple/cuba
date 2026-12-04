@@ -10,6 +10,7 @@ import { RoleType } from '../../interface/modelInterfaces';
 import SchoolUserList from '../components/schoolUsers/SchoolUserList';
 import { IonPage } from '@ionic/react';
 import { parsePath } from 'history';
+import { TRACKABLE_IDS } from '../../analytics/trackable';
 
 const SchoolUsers: React.FC = () => {
   const history = useHistory();
@@ -105,6 +106,14 @@ const SchoolUsers: React.FC = () => {
               tabs={tabLabels}
               selectedTab={selectedTab}
               onSelectTab={handleTabSelect}
+              trackableIds={{
+                [SCHOOL_USERS.PRINCIPALS]:
+                  TRACKABLE_IDS.TEACHER_SCHOOL_USERS_PRINCIPALS_TAB,
+                [SCHOOL_USERS.COORDINATORS]:
+                  TRACKABLE_IDS.TEACHER_SCHOOL_USERS_COORDINATORS_TAB,
+                [SCHOOL_USERS.SPONSORS]:
+                  TRACKABLE_IDS.TEACHER_SCHOOL_USERS_SPONSORS_TAB,
+              }}
             />
           </div>
 
@@ -134,14 +143,25 @@ const SchoolUsers: React.FC = () => {
           <>
             {selectedTab === SCHOOL_USERS.PRINCIPALS &&
               canAddPrincipalOrCoordinator && (
-                <AddButton onClick={addPrincipal} />
+                <AddButton
+                  onClick={addPrincipal}
+                  trackableId={TRACKABLE_IDS.TEACHER_SCHOOL_USER_ADD_PRINCIPAL}
+                />
               )}
             {selectedTab === SCHOOL_USERS.COORDINATORS &&
               canAddPrincipalOrCoordinator && (
-                <AddButton onClick={addCoordinator} />
+                <AddButton
+                  onClick={addCoordinator}
+                  trackableId={
+                    TRACKABLE_IDS.TEACHER_SCHOOL_USER_ADD_COORDINATOR
+                  }
+                />
               )}
             {selectedTab === SCHOOL_USERS.SPONSORS && canAddSponsor && (
-              <AddButton onClick={addSponsor} />
+              <AddButton
+                onClick={addSponsor}
+                trackableId={TRACKABLE_IDS.TEACHER_SCHOOL_USER_ADD_SPONSOR}
+              />
             )}
           </>
         </IonPage>

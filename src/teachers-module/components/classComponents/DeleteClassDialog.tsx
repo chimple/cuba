@@ -12,6 +12,7 @@ import { t } from 'i18next';
 import './DeleteClassDialog.css';
 import { Util } from '../../../utility/util';
 import logger from '../../../utility/logger';
+import { getTrackableProps, TRACKABLE_IDS } from '../../../analytics/trackable';
 
 const CLASS_HAS_CONNECTED_USERS_MESSAGE =
   'Cannot delete this class because students or teachers are still connected to it. Please remove or migrate them to a different class before deleting the class.';
@@ -83,7 +84,12 @@ const DeleteClassDialog: FC<{ classId: string }> = ({ classId }) => {
 
   return (
     <div>
-      <div onClick={handleDeleteClass} className="del-class-dialog">
+      <div
+        id={TRACKABLE_IDS.TEACHER_CLASS_PROFILE_DELETE}
+        className={`del-class-dialog ${TRACKABLE_IDS.TEACHER_CLASS_PROFILE_DELETE}`}
+        {...getTrackableProps(TRACKABLE_IDS.TEACHER_CLASS_PROFILE_DELETE)}
+        onClick={handleDeleteClass}
+      >
         {t('Delete')}
       </div>
 
@@ -118,12 +124,23 @@ const DeleteClassDialog: FC<{ classId: string }> = ({ classId }) => {
             </div>
             <div className="modal-buttons">
               <button
-                className="modal-button-cancel"
+                id={TRACKABLE_IDS.TEACHER_CLASS_DELETE_CANCEL}
+                className={`modal-button-cancel ${TRACKABLE_IDS.TEACHER_CLASS_DELETE_CANCEL}`}
+                {...getTrackableProps(
+                  TRACKABLE_IDS.TEACHER_CLASS_DELETE_CANCEL,
+                )}
                 onClick={() => setShowConfirm(false)}
               >
                 {t('Cancel')}
               </button>
-              <button className="modal-button-confirm" onClick={confirmDelete}>
+              <button
+                id={TRACKABLE_IDS.TEACHER_CLASS_DELETE_CONFIRM}
+                className={`modal-button-confirm ${TRACKABLE_IDS.TEACHER_CLASS_DELETE_CONFIRM}`}
+                {...getTrackableProps(
+                  TRACKABLE_IDS.TEACHER_CLASS_DELETE_CONFIRM,
+                )}
+                onClick={confirmDelete}
+              >
                 {t('Delete')}
               </button>
             </div>
