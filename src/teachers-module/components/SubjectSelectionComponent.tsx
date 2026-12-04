@@ -5,6 +5,7 @@ import './SubjectSelectionComponent.css';
 import { t } from 'i18next';
 import logger from '../../utility/logger';
 import CachedImage from '../../components/common/CachedImage';
+import { getTrackableProps, TRACKABLE_IDS } from '../../analytics/trackable';
 
 const DEFAULT_SUBJECT_ICON = '/assets/icons/DefaultIcon.png';
 
@@ -94,11 +95,13 @@ const SubjectSelectionComponent: React.FC<SubjectSelectionProps> = ({
       ))}
       <div className="subject-selection-actions">
         <IonButton
+          id={TRACKABLE_IDS.TEACHER_SUBJECTS_CONFIRM}
           className={`confirm-button-in-subject-page ${
             loading || selectedSubjects.length === 0
               ? 'disabled-confirm-button'
               : ''
-          }`}
+          } ${TRACKABLE_IDS.TEACHER_SUBJECTS_CONFIRM}`.trim()}
+          {...getTrackableProps(TRACKABLE_IDS.TEACHER_SUBJECTS_CONFIRM)}
           onClick={handleConfirmClick}
           disabled={loading || selectedSubjects.length === 0}
         >

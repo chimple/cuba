@@ -2,6 +2,7 @@ export const TRACKABLE_SELECTOR = '[data-trackable-id]';
 export const CLICKABLE_SELECTOR =
   'button, a, ion-button, ion-fab-button, [role="button"]';
 export const TRACKABLE_ID_ATTRIBUTE = 'data-trackable-id';
+export const TRACKABLE_MANUAL_ATTRIBUTE = 'data-trackable-manual';
 export const TRACKABLE_PARENT_IGNORE_SELECTOR =
   '[data-trackable-ignore-parent="true"]';
 export const TRACKABLE_PARENT_IGNORE_ATTRIBUTE = 'data-trackable-ignore-parent';
@@ -22,6 +23,7 @@ export const TRACKABLE_IDS = {
   PATHWAY_PLAY_LESSON: 'start_pathway_lesson',
   PATHWAY_STICKER_REWARD: 'open_sticker_reward',
   PATHWAY_MYSTERY_REWARD: 'open_mystery_reward',
+  STICKER_BOOK_COMPLETION_MODAL: 'sticker-book-completion-modal',
   PROFILE_MENU_STICKER_BOOK: 'open_sticker_book',
   PROFILE_MENU_LEADERBOARD: 'open_leaderboard',
   PROFILE_MENU_REWARDS: 'open_rewards',
@@ -135,6 +137,26 @@ export const TRACKABLE_IDS = {
   TEACHER_REPORT_SORT_LOW_TO_HIGH: 'teacher_report_sort_low_to_high',
   TEACHER_LEADERBOARD_ASSIGN_BUTTON: 'teacher_leaderboard_assign_button',
   TEACHER_MANAGE_SCHOOL_BUTTON: 'teacher_manage_school_button',
+  TEACHER_MANAGE_SCHOOL_NAME: 'teacher_manage_school_name',
+  TEACHER_MANAGE_SCHOOL_ICON: 'teacher_manage_school_icon',
+  TEACHER_MANAGE_SCHOOL_USERS: 'teacher_manage_school_users',
+  TEACHER_MANAGE_SCHOOL_SUBJECTS: 'teacher_manage_school_subjects',
+  TEACHER_MANAGE_SCHOOLS_SEARCH: 'teacher_manage_schools_search',
+  TEACHER_SCHOOL_USERS_PRINCIPALS_TAB: 'teacher_school_users_principals_tab',
+  TEACHER_SCHOOL_USERS_COORDINATORS_TAB:
+    'teacher_school_users_coordinators_tab',
+  TEACHER_SCHOOL_USERS_SPONSORS_TAB: 'teacher_school_users_sponsors_tab',
+  TEACHER_SCHOOL_USER_DELETE: 'teacher_school_user_delete',
+  TEACHER_SCHOOL_USER_ADD_PRINCIPAL: 'teacher_school_user_add_principal',
+  TEACHER_SCHOOL_USER_ADD_COORDINATOR: 'teacher_school_user_add_coordinator',
+  TEACHER_SCHOOL_USER_ADD_SPONSOR: 'teacher_school_user_add_sponsor',
+  TEACHER_SCHOOL_USER_SEARCH_INPUT: 'teacher_school_user_search_input',
+  TEACHER_SCHOOL_USER_SEARCH: 'teacher_school_user_search',
+  TEACHER_SCHOOL_USER_TOGGLE_TO_EMAIL: 'teacher_school_user_toggle_to_email',
+  TEACHER_SCHOOL_USER_TOGGLE_TO_PHONE: 'teacher_school_user_toggle_to_phone',
+  TEACHER_SCHOOL_USER_ADD_CONFIRM: 'teacher_school_user_add_confirm',
+  TEACHER_SUBJECTS_ADD: 'teacher_subjects_add',
+  TEACHER_SUBJECTS_CONFIRM: 'teacher_subjects_confirm',
   TEACHER_MANAGE_CLASS_BUTTON: 'teacher_manage_class_button',
   TEACHER_SWITCH_TO_KIDS_APP: 'teacher_switch_to_kids_app',
   TEACHER_SWITCH_TO_OPS_MODE: 'teacher_switch_to_ops_mode',
@@ -148,6 +170,23 @@ export const TRACKABLE_IDS = {
   TEACHER_PROFILE_IMAGE_SELECT: 'teacher_profile_image_select',
   TEACHER_PROFILE_UPDATE_BUTTON: 'teacher_profile_update_button',
   TEACHER_CLASS_CODE_GENERATE_BUTTON: 'teacher_class_code_generate_button',
+  TEACHER_CLASS_CODE_SHARE_BUTTON: 'teacher_class_code_share_button',
+  TEACHER_MANAGE_CLASS_NAME: 'teacher_manage_class_name',
+  TEACHER_MANAGE_CLASS_USERS: 'teacher_manage_class_users',
+  TEACHER_MANAGE_CLASS_SUBJECTS: 'teacher_manage_class_subjects',
+  TEACHER_CLASS_USERS_STUDENTS_TAB: 'teacher_class_users_students_tab',
+  TEACHER_CLASS_USERS_TEACHERS_TAB: 'teacher_class_users_teachers_tab',
+  TEACHER_CLASS_USER_DELETE: 'teacher_class_user_delete',
+  TEACHER_CLASS_USER_DELETE_CONFIRM: 'teacher_class_user_delete_confirm',
+  TEACHER_CLASS_USER_DELETE_CANCEL: 'teacher_class_user_delete_cancel',
+  TEACHER_SCHOOL_USER_DELETE_CONFIRM: 'teacher_school_user_delete_confirm',
+  TEACHER_SCHOOL_USER_DELETE_CANCEL: 'teacher_school_user_delete_cancel',
+  TEACHER_CLASS_PROFILE_EDIT: 'teacher_class_profile_edit',
+  TEACHER_CLASS_PROFILE_DELETE: 'teacher_class_profile_delete',
+  TEACHER_CLASS_EDIT_SAVE: 'teacher_class_edit_save',
+  TEACHER_CLASS_DELETE_CONFIRM: 'teacher_class_delete_confirm',
+  TEACHER_CLASS_DELETE_CANCEL: 'teacher_class_delete_cancel',
+  TEACHER_ADD_TEACHER_CONFIRM: 'teacher_add_teacher_confirm',
   TEACHER_ASSIGNMENT_COUNT_NEXT_BUTTON: 'teacher_assignment_count_next_button',
   TEACHER_ASSIGNMENTS_NEXT_BUTTON: 'teacher_assignments_next_button',
   TEACHER_ASSIGNMENT_SECTION_SELECT_ALL:
@@ -178,6 +217,10 @@ export const getTrackableIdForItem = (
 
 export const getTrackableProps = (id: TrackableId) => ({
   [TRACKABLE_ID_ATTRIBUTE]: id,
+});
+
+export const getManualTrackableProps = () => ({
+  [TRACKABLE_MANUAL_ATTRIBUTE]: 'true',
 });
 
 export const getTrackableParentIgnoreProps = () => ({

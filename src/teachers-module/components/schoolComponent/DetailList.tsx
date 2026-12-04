@@ -13,6 +13,11 @@ import { useAppSelector } from '../../../redux/hooks';
 import { AuthState } from '../../../redux/slices/auth/authSlice';
 import { RootState } from '../../../redux/store';
 import { schoolUtil } from '../../../utility/schoolUtil';
+import {
+  getTrackableIdForItem,
+  getTrackableProps,
+  TRACKABLE_IDS,
+} from '../../../analytics/trackable';
 import './DetailList.css';
 import { parsePath } from 'history';
 
@@ -94,22 +99,67 @@ const DetailList: React.FC<DetailListProps> = ({ type, school, data }) => {
           type === IconType.SCHOOL
             ? (item as SchoolWithRole).school.id
             : (item as TableTypes<'class'>).id;
+        const nameTrackableId =
+          type === IconType.SCHOOL
+            ? TRACKABLE_IDS.TEACHER_MANAGE_SCHOOL_NAME
+            : TRACKABLE_IDS.TEACHER_MANAGE_CLASS_NAME;
+        const iconTrackableId =
+          type === IconType.SCHOOL
+            ? TRACKABLE_IDS.TEACHER_MANAGE_SCHOOL_ICON
+            : undefined;
+        const usersTrackableId =
+          type === IconType.SCHOOL
+            ? TRACKABLE_IDS.TEACHER_MANAGE_SCHOOL_USERS
+            : TRACKABLE_IDS.TEACHER_MANAGE_CLASS_USERS;
+        const subjectsTrackableId =
+          type === IconType.SCHOOL
+            ? TRACKABLE_IDS.TEACHER_MANAGE_SCHOOL_SUBJECTS
+            : TRACKABLE_IDS.TEACHER_MANAGE_CLASS_SUBJECTS;
+        const detailNameElementId = !isExternalUser
+          ? getTrackableIdForItem(nameTrackableId, id)
+          : undefined;
+        const detailIconElementId =
+          iconTrackableId && !isExternalUser
+            ? getTrackableIdForItem(iconTrackableId, id)
+            : undefined;
+        const usersElementId = getTrackableIdForItem(usersTrackableId, id);
+        const subjectsElementId = getTrackableIdForItem(
+          subjectsTrackableId,
+          id,
+        );
 
         return (
           <div key={id}>
             <div className="detail-container">
               <div
+                id={detailNameElementId}
                 className={`detail-section ${
                   isExternalUser
                     ? 'detail-section-disabled'
                     : 'detail-section-clickable'
-                }`}
+                } ${detailNameElementId ?? ''}`.trim()}
+                {...(detailNameElementId
+                  ? getTrackableProps(nameTrackableId)
+                  : {})}
                 onClick={
                   isExternalUser ? undefined : () => handleItemClick(item)
                 }
               >
                 {type === IconType.SCHOOL && (
-                  <SchoolIcon className="list-icon" />
+                  <SchoolIcon
+                    id={detailIconElementId}
+                    className={`list-icon ${detailIconElementId ?? ''}`.trim()}
+                    aria-label={
+                      detailIconElementId
+                        ? `${String(t('School'))}: ${name}`
+                        : undefined
+                    }
+                    {...(detailIconElementId
+                      ? getTrackableProps(
+                          TRACKABLE_IDS.TEACHER_MANAGE_SCHOOL_ICON,
+                        )
+                      : {})}
+                  />
                 )}
                 <span className="detail-school-name">{name}</span>
               </div>
@@ -118,15 +168,21 @@ const DetailList: React.FC<DetailListProps> = ({ type, school, data }) => {
                 <img
                   src="assets/icons/schoolUserIcon.svg"
                   alt="User_Icon"
+                  id={usersElementId}
+                  aria-label={`${String(t('Users'))}: ${name}`}
                   onClick={() => handleUserIconClick(item)}
-                  className="class-user-icon"
+                  className={`class-user-icon ${usersElementId}`.trim()}
+                  {...getTrackableProps(usersTrackableId)}
                 />
                 {!isExternalUser && !isTeacherSchoolMode && (
                   <img
                     src="assets/icons/subjectUserIcon.svg"
                     alt="User_Subject"
+                    id={subjectsElementId}
+                    aria-label={`${String(t('Subjects'))}: ${name}`}
                     onClick={() => handleSubjectIconClick(item)}
-                    className="class-subjects-icon"
+                    className={`class-subjects-icon ${subjectsElementId}`.trim()}
+                    {...getTrackableProps(subjectsTrackableId)}
                   />
                 )}
               </div>

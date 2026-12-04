@@ -12,6 +12,11 @@ import { ServiceConfig } from '../../../services/ServiceConfig';
 import logger from '../../../utility/logger';
 import { schoolUtil } from '../../../utility/schoolUtil';
 import { Util } from '../../../utility/util';
+import {
+  getTrackableIdForItem,
+  getTrackableProps,
+  TRACKABLE_IDS,
+} from '../../../analytics/trackable';
 import SchoolUserDetail from './SchoolUserDetail';
 import './SchoolUserList.css';
 
@@ -44,6 +49,18 @@ const SchoolUserList: React.FC<{
   const userRoles = roles || [];
   const isExternalUser = userRoles.includes(RoleType.EXTERNAL_USER);
   const isTeacherSchoolMode = schoolUtil.isTeacherSchoolMode();
+  const getDeleteButtonProps = (user: TableTypes<'user'>) => {
+    const id = getTrackableIdForItem(
+      TRACKABLE_IDS.TEACHER_SCHOOL_USER_DELETE,
+      user.id,
+    );
+    return {
+      id,
+      className: `delete-button ${id}`,
+      'aria-label': `${String(t('Delete'))} ${user.name ?? ''}`,
+      ...getTrackableProps(TRACKABLE_IDS.TEACHER_SCHOOL_USER_DELETE),
+    };
+  };
 
   useEffect(() => {
     init();
@@ -174,7 +191,7 @@ const SchoolUserList: React.FC<{
                 </div>
                 {canDelete && !isExternalUser && !isTeacherSchoolMode && (
                   <div
-                    className="delete-button"
+                    {...getDeleteButtonProps(principal)}
                     onClick={() => handleDeleteClick(principal)}
                   >
                     <IonIcon icon={trashOutline} className="trash-icon" />
@@ -202,7 +219,7 @@ const SchoolUserList: React.FC<{
                 </div>
                 {canDelete && !isExternalUser && !isTeacherSchoolMode && (
                   <div
-                    className="delete-button"
+                    {...getDeleteButtonProps(coordinator)}
                     onClick={() => handleDeleteClick(coordinator)}
                   >
                     <IonIcon icon={trashOutline} className="trash-icon" />
@@ -230,7 +247,7 @@ const SchoolUserList: React.FC<{
                 </div>
                 {canDelete && !isExternalUser && !isTeacherSchoolMode && (
                   <div
-                    className="delete-button"
+                    {...getDeleteButtonProps(sponsor)}
                     onClick={() => handleDeleteClick(sponsor)}
                   >
                     <IonIcon icon={trashOutline} className="trash-icon" />
@@ -250,8 +267,10 @@ const SchoolUserList: React.FC<{
         message="Are you sure you want to delete this user?"
         leftButtonText="Delete"
         leftButtonHandler={confirmDelete}
+        leftButtonTrackableId={TRACKABLE_IDS.TEACHER_SCHOOL_USER_DELETE_CONFIRM}
         rightButtonText="Cancel"
         rightButtonHandler={() => setShowConfirm(false)}
+        rightButtonTrackableId={TRACKABLE_IDS.TEACHER_SCHOOL_USER_DELETE_CANCEL}
       />
       <CommonDialogBox
         showConfirmFlag={showSelfDeleteError}
