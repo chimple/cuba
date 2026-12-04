@@ -4,31 +4,6 @@ import logger from '../../../utility/logger';
 import { Util } from '../../../utility/util';
 import { ServiceConfig } from '../../ServiceConfig';
 import { SqliteApiCoreSync } from './SqliteApi.core.sync';
-import { Network } from '@capacitor/network';
-
-const RESULT_BATCH_SIZE = 50;
-const RESULT_SYNC_LOG = '[RESULT_SYNC]';
-
-type PushResponse = {
-  error?: {
-    code?: string;
-    details?: string;
-    hint?: string;
-    message?: string;
-  } | null;
-  status?: number;
-};
-
-const formatResultSyncError = (error: unknown): string => {
-  if (error instanceof Error) {
-    return JSON.stringify({ message: error.message, stack: error.stack });
-  }
-  try {
-    return JSON.stringify(error ?? null);
-  } catch {
-    return String(error);
-  }
-};
 
 export class SqliteApiCorePushSync extends SqliteApiCoreSync {
   [key: string]: any;
@@ -38,15 +13,9 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
 
   private async pushChanges(tableNames: TABLES[]) {
     if (!this._db) return false;
-    // Results have their own resilient pipeline below. Everything else keeps
-    // the original ordered, fail-fast queue processing behavior.
-    const standardTables = tableNames.filter(
-      (tableName) => tableName !== TABLES.Result,
-    );
-    if (standardTables.length === 0) return true;
-    const tables = "'" + standardTables.join("', '") + "'";
+    const tables = "'" + tableNames.join("', '") + "'";
 
-    const tablePushSync = `SELECT * FROM push_sync_info WHERE table_name IN (${tables}) ORDER BY created_at;`;
+    const tablePushSync = `SELECT * FROM push_sync_info ORDER BY created_at;`;
     let res: any[] = [];
     try {
       res = (await this._db.query(tablePushSync)).values ?? [];
@@ -129,231 +98,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
     return true;
   }
 
-  private isTransientResultPushFailure(response?: PushResponse): boolean {
-    if (!response) return true;
-    const status = Number(response.status ?? 0);
-    const message = String(
-      response.error?.message ?? response.error?.details ?? '',
-    ).toLowerCase();
-    return (
-      status === 0 ||
-      status === 401 ||
-      status === 403 ||
-      status === 408 ||
-      status === 429 ||
-      status >= 500 ||
-      message.includes('network') ||
-      message.includes('failed to fetch') ||
-      message.includes('timeout')
-    );
-  }
-
-  private isDuplicateResult(response?: PushResponse): boolean {
-    return (
-      response?.status === 409 ||
-      String(response?.error?.code ?? '').toLowerCase() === '23505'
-    );
-  }
-
-  private async markResultsSynced(resultIds: string[]): Promise<void> {
-    if (resultIds.length === 0) return;
-    logger.info(
-      `${RESULT_SYNC_LOG} sqlite_mark_start count=${resultIds.length} row_ids=${JSON.stringify(resultIds)}`,
-    );
-    const placeholders = resultIds.map(() => '?').join(', ');
-    await this.executeQuery(
-      `UPDATE ${TABLES.Result} SET is_synced = 1 WHERE id IN (${placeholders})`,
-      resultIds,
-    );
-
-    // Version 27 migrates old result queue entries to result.is_synced. Remove
-    // those compatibility entries only after the corresponding rows succeed.
-    await this.executeQuery(
-      `DELETE FROM push_sync_info
-       WHERE table_name = ?
-         AND json_extract(data, '$.id') IN (${placeholders})`,
-      [TABLES.Result, ...resultIds],
-    );
-    logger.info(
-      `${RESULT_SYNC_LOG} sqlite_mark_complete count=${resultIds.length} row_ids=${JSON.stringify(resultIds)}`,
-    );
-  }
-
-  private async logRejectedResult(
-    resultId: string,
-    response?: PushResponse,
-  ): Promise<void> {
-    let currentUser;
-    try {
-      currentUser = await ServiceConfig.getI().authHandler.getCurrentUser();
-    } catch (error) {
-      logger.warn(
-        `${RESULT_SYNC_LOG} telemetry_user_lookup_failed error=${formatResultSyncError(error)}`,
-      );
-    }
-    logger.error(
-      `${RESULT_SYNC_LOG} row_rejected row_id=${resultId} action=retain_for_retry status=${response?.status ?? 0} error=${formatResultSyncError(response?.error)}`,
-    );
-    Util.logEvent(EVENTS.ERROR_LOGS, {
-      user_id: currentUser?.id,
-      result_id: resultId,
-      sync_phase: 'result_push',
-      ...response?.error,
-    });
-  }
-
-  protected async pushResults(): Promise<void> {
-    logger.info(`${RESULT_SYNC_LOG} phase_start`);
-    if (!this._db) {
-      logger.warn(
-        `${RESULT_SYNC_LOG} phase_skipped reason=database_unavailable`,
-      );
-      return;
-    }
-    if (this._resultPushInProgress) {
-      logger.info(`${RESULT_SYNC_LOG} phase_skipped reason=already_running`);
-      return;
-    }
-    this._resultPushInProgress = true;
-    try {
-      const resultColumns = await this.executeQuery(
-        `PRAGMA table_info(${TABLES.Result})`,
-      );
-      const columnNames = (resultColumns?.values ?? []).map(
-        (row: Record<string, unknown>) => String(row.name ?? ''),
-      );
-      const hasSyncColumn = columnNames.includes('is_synced');
-      logger.info(
-        `${RESULT_SYNC_LOG} schema_check table=${TABLES.Result} is_synced_present=${hasSyncColumn} columns=${JSON.stringify(columnNames)}`,
-      );
-      if (!hasSyncColumn) {
-        logger.error(
-          `${RESULT_SYNC_LOG} phase_aborted reason=is_synced_column_missing`,
-        );
-        return;
-      }
-
-      const networkStatus = await Network.getStatus();
-      logger.info(
-        `${RESULT_SYNC_LOG} network_check connected=${networkStatus.connected} connection_type=${networkStatus.connectionType}`,
-      );
-      if (!networkStatus.connected) {
-        logger.info(`${RESULT_SYNC_LOG} phase_skipped reason=offline`);
-        return;
-      }
-
-      // Only rows not acknowledged by Supabase are eligible for this retryable phase.
-      const pendingResult = await this.executeQuery(
-        `SELECT * FROM ${TABLES.Result}
-         WHERE is_synced = 0
-         ORDER BY created_at, id`,
-      );
-      const pendingRows = pendingResult?.values ?? [];
-      logger.info(
-        `${RESULT_SYNC_LOG} pending_loaded count=${pendingRows.length} row_ids=${JSON.stringify(pendingRows.map((row: Record<string, unknown>) => row.id))}`,
-      );
-
-      for (
-        let offset = 0;
-        offset < pendingRows.length;
-        offset += RESULT_BATCH_SIZE
-      ) {
-        const batch = pendingRows.slice(offset, offset + RESULT_BATCH_SIZE);
-        const batchNumber = Math.floor(offset / RESULT_BATCH_SIZE) + 1;
-        const batchIds = batch.map((row: Record<string, unknown>) =>
-          String(row.id),
-        );
-        logger.info(
-          `${RESULT_SYNC_LOG} batch_start batch=${batchNumber} count=${batch.length} row_ids=${JSON.stringify(batchIds)}`,
-        );
-        const payload = batch.map(({ is_synced: _isSynced, ...row }) => row);
-        const bulkResponse = (await this._serverApi.insertResults(payload)) as
-          | PushResponse
-          | undefined;
-
-        if (bulkResponse && !bulkResponse.error) {
-          logger.info(
-            `${RESULT_SYNC_LOG} batch_success batch=${batchNumber} status=${bulkResponse.status ?? 0} count=${batch.length}`,
-          );
-          await this.markResultsSynced(batchIds);
-          continue;
-        }
-
-        logger.warn(
-          `${RESULT_SYNC_LOG} batch_failed batch=${batchNumber} status=${bulkResponse?.status ?? 0} error=${formatResultSyncError(bulkResponse?.error)}`,
-        );
-
-        // Retrying every row cannot isolate an outage and would waste battery.
-        // Only deterministic API/database rejections use the single-row path.
-        if (this.isTransientResultPushFailure(bulkResponse)) {
-          logger.warn(
-            `${RESULT_SYNC_LOG} phase_stopped reason=transient_batch_failure batch=${batchNumber}`,
-          );
-          return;
-        }
-
-        logger.info(
-          `${RESULT_SYNC_LOG} fallback_start batch=${batchNumber} count=${batch.length}`,
-        );
-
-        for (let rowIndex = 0; rowIndex < batch.length; rowIndex++) {
-          const row = batch[rowIndex];
-          const { is_synced: _isSynced, ...singlePayload } = row;
-          logger.info(
-            `${RESULT_SYNC_LOG} row_attempt batch=${batchNumber} position=${rowIndex + 1} row_id=${row.id}`,
-          );
-          const response = (await this._serverApi.insertResults([
-            singlePayload,
-          ])) as PushResponse | undefined;
-
-          if (
-            (response && !response.error) ||
-            this.isDuplicateResult(response)
-          ) {
-            logger.info(
-              `${RESULT_SYNC_LOG} row_success batch=${batchNumber} position=${rowIndex + 1} row_id=${row.id} status=${response?.status ?? 0} duplicate=${this.isDuplicateResult(response)}`,
-            );
-            await this.markResultsSynced([row.id]);
-            continue;
-          }
-
-          if (this.isTransientResultPushFailure(response)) {
-            logger.warn(
-              `${RESULT_SYNC_LOG} phase_stopped reason=transient_row_failure batch=${batchNumber} position=${rowIndex + 1} row_id=${row.id} status=${response?.status ?? 0} error=${formatResultSyncError(response?.error)}`,
-            );
-            return;
-          }
-
-          // Deliberately leave is_synced = 0 so the next sync retries this row.
-          logger.error(
-            `${RESULT_SYNC_LOG} row_data_rejected batch=${batchNumber} position=${rowIndex + 1} row_id=${row.id} data=${JSON.stringify(singlePayload)} error=${formatResultSyncError(response?.error)}`,
-          );
-          await this.logRejectedResult(row.id, response);
-        }
-        logger.info(
-          `${RESULT_SYNC_LOG} fallback_complete batch=${batchNumber}`,
-        );
-      }
-      logger.info(
-        `${RESULT_SYNC_LOG} phase_complete pending_count=${pendingRows.length}`,
-      );
-    } finally {
-      this._resultPushInProgress = false;
-      logger.info(`${RESULT_SYNC_LOG} phase_unlock`);
-    }
-  }
-
-  private async pushResultsSafely(): Promise<void> {
-    try {
-      await this.pushResults();
-    } catch (error) {
-      // Result sync must never replace a legacy pull/push error.
-      logger.error(
-        `${RESULT_SYNC_LOG} phase_exception error=${formatResultSyncError(error)}`,
-      );
-    }
-  }
-
   async syncDbNow(
     tableNames: TABLES[] = Object.values(TABLES),
     refreshTables: TABLES[] = [],
@@ -368,7 +112,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
         this._retryRefreshTables.push(...refreshTables);
       }
       this._syncRequestedAgain = true;
-      await this.pushResultsSafely();
       return true;
     }
     this._syncInProgress = true;
@@ -405,8 +148,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
       );
       return res;
     } finally {
-      // This runs even when pullChanges or a standard-table push throws.
-      await this.pushResultsSafely();
       this._syncInProgress = false;
       if (this._syncRequestedAgain) {
         logger.info(
@@ -507,11 +248,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
   ) {
     if (!this._db) return;
     data['updated_at'] = new Date().toISOString();
-    if (tableName === TABLES.Result) {
-      // Results are tracked directly by result.is_synced and must not enter the
-      // fail-fast queue shared by standard tables.
-      return await this.syncDbNow([TABLES.Result]);
-    }
     const stmt = `INSERT OR REPLACE INTO push_sync_info (id, table_name, change_type, data) VALUES (?, ?, ?, ?)`;
     const variables = [
       uuidv4(),
