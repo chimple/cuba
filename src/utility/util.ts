@@ -31,10 +31,10 @@ export class Util extends UtilHomeworkAudio {
 
   public static async updateSchStdAttb(
     applyStudentLanguage: boolean = true,
-  ): Promise<any[]> {
+  ): Promise<void> {
     try {
       const student = Util.getCurrentStudent();
-      if (!student?.id) return [];
+      if (!student?.id) return;
       const api = ServiceConfig.getI().apiHandler;
       const linkedData = await api.getStudentClassesAndSchools(student.id);
       if (!linkedData) {
@@ -56,7 +56,7 @@ export class Util extends UtilHomeworkAudio {
           classes: [],
           school_name: null,
         });
-        return [];
+        return;
       }
       if (applyStudentLanguage) {
         await applyStudentSchoolLanguage(
@@ -84,10 +84,8 @@ export class Util extends UtilHomeworkAudio {
         ...device,
       };
       updateLocalAttributes(attributeParams);
-      return [];
     } catch (error) {
       logger.error('[Util.updateSchStdAttb] failed:', error);
-      return [];
     }
   }
 

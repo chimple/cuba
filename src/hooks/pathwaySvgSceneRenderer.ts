@@ -4,6 +4,7 @@ import { Util } from '../utility/util';
 import logger from '../utility/logger';
 import { t } from 'i18next';
 import { createSVGImage, placeElement } from './pathwaySvgAssets';
+import { buildInactivePathwayNode } from './pathwaySvgInactiveNode';
 
 const PATH_SIZE = 5;
 
@@ -65,6 +66,10 @@ export function renderPathwaySvgScene(params: any) {
       stopPathwayLoading();
       return;
     }
+    svg.setAttribute(
+      'data-pathway-scene-key',
+      JSON.stringify([course?.course_id, currentIndex, pathItem?.lesson_id]),
+    );
     svg.style.overflow = 'visible';
 
     const paths = Array.from(
@@ -87,49 +92,6 @@ export function renderPathwaySvgScene(params: any) {
     chimple.setAttribute('width', '32.5%');
     chimple.setAttribute('height', '100%');
     let lastIndex = -1;
-    const buildInactiveLessonNode = (
-      index: number,
-      flowerX: number,
-      flowerY: number,
-    ) => {
-      const flower_Inactive = document.createElementNS(
-        'http://www.w3.org/2000/svg',
-        'g',
-      );
-      const positionMappings = {
-        flowerInactive: {
-          x: [flowerX - 20, flowerX, flowerX, flowerX + 5, flowerX + 10],
-          y: [flowerY - 20, flowerY + 5, flowerY - 6, flowerY + 3, flowerY - 5],
-        },
-      };
-      const lessonImage = createSVGImage(
-        'assets/icons/NextNodeIcon.svg',
-        30,
-        30,
-        21,
-        23,
-      );
-      flower_Inactive.appendChild(
-        flowerInactive.cloneNode(true) as SVGGElement,
-      );
-      flower_Inactive.appendChild(lessonImage);
-      flower_Inactive.addEventListener('click', () => {
-        setModalOpen(true);
-        setModalText(
-          t('This lesson is locked. Play the current active lesson.'),
-        );
-      });
-      flower_Inactive.setAttribute(
-        'style',
-        'cursor: pointer; -webkit-filter: grayscale(100%); filter:grayscale(100%);',
-      );
-      placeElement(
-        flower_Inactive as SVGGElement,
-        positionMappings.flowerInactive.x[index] ?? flowerX - 20,
-        positionMappings.flowerInactive.y[index] ?? flowerY - 20,
-      );
-      return flower_Inactive;
-    };
     for (let idx = 0; idx < lessons.length; idx += 1) {
       const lesson = lessons[idx];
       const path = paths[idx];
@@ -160,6 +122,7 @@ export function renderPathwaySvgScene(params: any) {
           'http://www.w3.org/2000/svg',
           'g',
         );
+        playedLesson.setAttribute('data-pathway-played-lesson', 'true');
         const lessonImage = createSVGImage(
           resolvedLessonImageUrl,
           30,
@@ -182,6 +145,7 @@ export function renderPathwaySvgScene(params: any) {
           'http://www.w3.org/2000/svg',
           'g',
         );
+        activeGroup.setAttribute('data-pathway-active-lesson', 'true');
         activeGroup.setAttribute(
           'transform',
           `translate(${
@@ -245,7 +209,16 @@ export function renderPathwaySvgScene(params: any) {
 
         fragment.appendChild(activeGroup);
       } else {
-        fragment.appendChild(buildInactiveLessonNode(idx, flowerX, flowerY));
+        fragment.appendChild(
+          buildInactivePathwayNode({
+            index: idx,
+            flowerX,
+            flowerY,
+            flowerInactive,
+            setModalOpen,
+            setModalText,
+          }),
+        );
       }
       lastIndex = idx;
     }
@@ -254,7 +227,16 @@ export function renderPathwaySvgScene(params: any) {
       const point = path.getPointAtLength(0);
       const flowerX = point.x - 40;
       const flowerY = point.y - 40;
-      fragment.appendChild(buildInactiveLessonNode(i, flowerX, flowerY));
+      fragment.appendChild(
+        buildInactivePathwayNode({
+          index: i,
+          flowerX,
+          flowerY,
+          flowerInactive,
+          setModalOpen,
+          setModalText,
+        }),
+      );
     }
 
     const endPath = paths[paths.length - 1];
@@ -603,6 +585,7 @@ export function renderPathwaySvgScene(params: any) {
 
     const endTime = performance.now();
     logger.info(`SVG loaded in ${(endTime - endTimeStart).toFixed(2)}ms`);
+    svg.setAttribute('data-pathway-ready', 'true');
     stopPathwayLoading();
   });
 }

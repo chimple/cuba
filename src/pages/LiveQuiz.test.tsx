@@ -116,6 +116,27 @@ describe('LiveQuiz page', () => {
     });
   });
 
+  test('keeps quizzes visible while rechecking them on a return visit', async () => {
+    const first = renderPage();
+    await first.findByTestId('lesson-slider');
+    first.unmount();
+
+    let finishRefresh!: (assignments: Record<string, unknown>[]) => void;
+    mockApi.getLiveQuizLessons.mockReturnValue(
+      new Promise<Record<string, unknown>[]>((resolve) => {
+        finishRefresh = resolve;
+      }),
+    );
+    const second = renderPage();
+    expect(second.getByTestId('lesson-slider')).toBeInTheDocument();
+    expect(second.queryByTestId('livequiz-loading')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockApi.getLiveQuizLessons).toHaveBeenCalledTimes(2);
+    });
+    finishRefresh([]);
+    await second.findByText('You do not have any live quizzes available.');
+  });
+
   test('passes sorted lessons to slider by assignment created date', async () => {
     renderPage();
     await waitFor(() => {

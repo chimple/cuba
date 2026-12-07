@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 
 import {
   HOMEWORK_PATHWAY,
@@ -39,6 +39,8 @@ export const useHomeworkPathwayLessonLoader = ({
   onHomeworkComplete,
   setHomeworkLessons,
 }: UseHomeworkPathwayLessonLoaderParams) => {
+  const onHomeworkCompleteRef = useRef(onHomeworkComplete);
+  onHomeworkCompleteRef.current = onHomeworkComplete;
   const getPendingRewardTransition = useCallback(() => {
     const rawTransition = sessionStorage.getItem(
       PENDING_HOMEWORK_REWARD_TRANSITION_KEY,
@@ -160,7 +162,7 @@ export const useHomeworkPathwayLessonLoader = ({
       }
 
       if (hasPendingRewardTransition) {
-        onHomeworkComplete?.();
+        onHomeworkCompleteRef.current?.();
         return;
       }
 
@@ -177,7 +179,7 @@ export const useHomeworkPathwayLessonLoader = ({
       if (!pendingAssignments || pendingAssignments.length === 0) {
         setHomeworkLessons([]);
         if (!hasPendingStickerFlow) {
-          onHomeworkComplete?.();
+          onHomeworkCompleteRef.current?.();
         }
         return;
       }
@@ -204,7 +206,7 @@ export const useHomeworkPathwayLessonLoader = ({
         localStorage.removeItem(HOMEWORK_PATHWAY);
         setHomeworkLessons([]);
         if (!hasPendingStickerFlow) {
-          onHomeworkComplete?.();
+          onHomeworkCompleteRef.current?.();
         }
         return;
       }
@@ -276,7 +278,7 @@ export const useHomeworkPathwayLessonLoader = ({
         localStorage.removeItem(HOMEWORK_PATHWAY);
         setHomeworkLessons([]);
         if (!hasPendingStickerFlow) {
-          onHomeworkComplete?.();
+          onHomeworkCompleteRef.current?.();
         }
         return;
       }
@@ -292,13 +294,7 @@ export const useHomeworkPathwayLessonLoader = ({
       logger.error('Failed to fetch homework lessons:', error);
       setHomeworkLessons([]);
     }
-  }, [
-    api,
-    getCachedLesson,
-    getPendingRewardTransition,
-    onHomeworkComplete,
-    setHomeworkLessons,
-  ]);
+  }, [api, getCachedLesson, getPendingRewardTransition, setHomeworkLessons]);
 
   return {
     fetchHomeworkLessons,

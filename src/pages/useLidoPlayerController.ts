@@ -202,7 +202,7 @@ export const useLidoPlayerController = () => {
     }
   };
 
-  const push = async () => {
+  const push = async (completedLesson = false) => {
     if (isExitingRef.current) return;
     isExitingRef.current = true;
     localStorage.removeItem(LIDO_SCORES_KEY);
@@ -220,6 +220,8 @@ export const useLidoPlayerController = () => {
     const returnState = {
       ...(state?.returnState ?? state),
       fromLido: true,
+      pathwayUnlockPending:
+        completedLesson && Boolean(state?.learning_path || state?.isHomework),
     };
     let targetPath = fromPath;
     if (Capacitor.isNativePlatform() || !!urlParams.get('isReload')) {

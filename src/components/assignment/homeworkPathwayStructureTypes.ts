@@ -1,6 +1,9 @@
 import { TableTypes } from '../../common/constants';
 
 export interface HomeworkPathwayStructureProps {
+  showPathwaySkeleton?: boolean;
+  isLessonReturn?: boolean;
+  showUnlockPending?: boolean;
   selectedSubject?: string | null;
   onHomeworkComplete?: () => void;
   onFinalHomeworkStickerComplete?: () => void;

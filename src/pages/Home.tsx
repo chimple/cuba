@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router';
 import { useHome } from '../hooks/useHome';
 import BadgeCelebrationModal from '../components/badges/BadgeCelebrationModal';
 import { PENDING_BADGE_MILESTONE_KEY } from '../common/Badges/badgeProgress';
@@ -7,6 +8,23 @@ import { Util } from '../utility/util';
 import './Home.css';
 
 const Home = () => {
+  const location = useLocation<{
+    fromLido?: boolean;
+    fromLiveQuiz?: boolean;
+    isHomework?: boolean;
+    learning_path?: boolean;
+    pathwayUnlockPending?: boolean;
+  }>();
+  const returningFromPathwayGame =
+    location.state?.fromLido === true ||
+    (location.state?.fromLiveQuiz === true &&
+      (location.state?.learning_path === true ||
+        location.state?.isHomework === true));
+  const returningFromLearningLesson =
+    returningFromPathwayGame && location.state?.isHomework !== true;
+  const returningFromHomeworkLesson =
+    returningFromPathwayGame && location.state?.isHomework === true;
+  const showUnlockPending = location.state?.pathwayUnlockPending === true;
   const [badgeMilestone, setBadgeMilestone] = useState<number | null>(null);
   const [badgeProgress, setBadgeProgress] =
     useState<BadgeAnalyticsProgress | null>(null);
@@ -37,7 +55,34 @@ const Home = () => {
     setPendingAssignmentCount,
     setPendingLiveQuizCount,
     showActivationLessonBanner,
+    isActivationResolved,
   } = useHome();
+  const shownPathwayStudentId = useRef<string | null>(null);
+  const shownAssignmentStudentId = useRef<string | null>(null);
+  const currentStudentId = Util.getCurrentStudent()?.id ?? null;
+  const isAssignmentVisible = currentHeader === HOMEHEADERLIST.ASSIGNMENT;
+  if (isAssignmentVisible) shownAssignmentStudentId.current = currentStudentId;
+  const keepAssignmentMounted =
+    !!currentStudentId &&
+    (isAssignmentVisible ||
+      shownAssignmentStudentId.current === currentStudentId);
+  const isPathwayVisible =
+    isActivationResolved &&
+    currentHeader === HOMEHEADERLIST.HOME &&
+    !!canShowAvatar &&
+    !showActivationLessonBanner;
+  if (isPathwayVisible) shownPathwayStudentId.current = currentStudentId;
+  const keepPathwayMounted =
+    isActivationResolved &&
+    !showActivationLessonBanner &&
+    !!currentStudentId &&
+    (isPathwayVisible || shownPathwayStudentId.current === currentStudentId);
+  // The pathway owns its initial skeleton, so Home can render it immediately
+  // while reward and student metadata continue loading.
+  const showHomeImmediately =
+    currentHeader === HOMEHEADERLIST.HOME &&
+    !!currentStudentId &&
+    isActivationResolved;
 
   useEffect(() => {
     const currentStudentId = Util.getCurrentStudent()?.id;
@@ -103,25 +148,44 @@ const Home = () => {
         />
       </IonHeader>
       <div className="slider-content">
-        {!isLoading ? (
+        {!isLoading || keepAssignmentMounted || showHomeImmediately ? (
           <div className="space-between">
-            {currentHeader === HOMEHEADERLIST.HOME && !!canShowAvatar ? (
-              showActivationLessonBanner ? (
+            {currentHeader === HOMEHEADERLIST.HOME &&
+              !!canShowAvatar &&
+              showActivationLessonBanner && (
                 <ActivationLessonBanner source={SOURCE.INITIAL_ASSESSMENT} />
-              ) : (
-                <LearningPathway key={refreshKey} />
-              )
-            ) : null}
+              )}
+            {keepPathwayMounted && (
+              <div style={{ display: isPathwayVisible ? 'contents' : 'none' }}>
+                <LearningPathway
+                  key={`${currentStudentId}:${refreshKey}`}
+                  isLessonReturn={returningFromLearningLesson}
+                  showUnlockPending={
+                    returningFromLearningLesson && showUnlockPending
+                  }
+                />
+              </div>
+            )}
 
             {currentHeader === HOMEHEADERLIST.SUBJECTS && <Subjects />}
 
-            {currentHeader === HOMEHEADERLIST.ASSIGNMENT && (
-              <AssignmentPage
-                assignmentCount={setPendingAssignmentCount}
-                onPlayMoreHomework={() => {
-                  setCurrentHeader(HOMEHEADERLIST.HOME);
-                }}
-              />
+            {keepAssignmentMounted && (
+              <div
+                style={{ display: isAssignmentVisible ? 'contents' : 'none' }}
+              >
+                <AssignmentPage
+                  key={currentStudentId}
+                  isActive={isAssignmentVisible}
+                  isLessonReturn={returningFromHomeworkLesson}
+                  showUnlockPending={
+                    returningFromHomeworkLesson && showUnlockPending
+                  }
+                  assignmentCount={setPendingAssignmentCount}
+                  onPlayMoreHomework={() => {
+                    setCurrentHeader(HOMEHEADERLIST.HOME);
+                  }}
+                />
+              </div>
             )}
 
             {currentHeader === HOMEHEADERLIST.SEARCH && <SearchLesson />}
@@ -130,7 +194,12 @@ const Home = () => {
             )}
           </div>
         ) : null}
-        <SkeltonLoading isLoading={isLoading} header={currentHeader} />
+        {(isLoading ||
+          (currentHeader === HOMEHEADERLIST.HOME && !isActivationResolved)) &&
+          currentHeader !== HOMEHEADERLIST.ASSIGNMENT &&
+          !showHomeImmediately && (
+            <SkeltonLoading isLoading header={currentHeader} />
+          )}
       </div>
       <WinterCampaignPopupGating />
       <BadgeCelebrationModal

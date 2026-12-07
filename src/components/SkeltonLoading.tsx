@@ -11,6 +11,7 @@ import {
 } from '../common/constants';
 import { Util } from '../utility/util';
 import PathwayStructureSkeleton from './PathwayStructureSkeleton';
+import HomeworkPathwaySkeleton from './HomeworkPathwaySkeleton';
 
 interface SkeltonLoadingProps {
   isLoading: boolean;
@@ -18,6 +19,7 @@ interface SkeltonLoadingProps {
   isChapter?: boolean;
 }
 export const PATHWAY_STRUCTURE_SKELETON_HEADER = 'PATHWAY_STRUCTURE';
+export const HOMEWORK_PATHWAY_SKELETON_HEADER = 'HOMEWORK_PATHWAY';
 
 const SkeltonLoading: React.FC<SkeltonLoadingProps> = ({
   isLoading,
@@ -82,6 +84,8 @@ const SkeltonLoading: React.FC<SkeltonLoadingProps> = ({
       return isLoading ? skeletonSchoolList() : null;
     case PATHWAY_STRUCTURE_SKELETON_HEADER:
       return isLoading ? <PathwayStructureSkeleton /> : null;
+    case HOMEWORK_PATHWAY_SKELETON_HEADER:
+      return isLoading ? <HomeworkPathwaySkeleton /> : null;
     default:
       return isLoading ? skeltonSubjectCards() : null;
   }

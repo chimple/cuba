@@ -106,6 +106,33 @@ describe('DropdownMenu', () => {
     });
   });
 
+  test('keeps the selected homework course visible while refreshing on return', async () => {
+    primeHomeworkCourses();
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'dropdown-return',
+    });
+
+    const first = render(<DropdownMenu syncWithLearningPath={false} />);
+    await first.findByText('Grade Math');
+    first.unmount();
+
+    let finishRefresh!: (assignments: Record<string, unknown>[]) => void;
+    mockApi.getPendingAssignments.mockReturnValue(
+      new Promise<Record<string, unknown>[]>((resolve) => {
+        finishRefresh = resolve;
+      }),
+    );
+
+    const second = render(<DropdownMenu syncWithLearningPath={false} />);
+    expect(second.getByText('Grade Math')).toBeInTheDocument();
+    finishRefresh([
+      { course_id: 'c1', type: 'assignment', lesson_id: 'les-1' },
+    ]);
+    await waitFor(() => {
+      expect(second.getByText('Grade Math')).toBeInTheDocument();
+    });
+  });
+
   test('calls onSubjectChange when selecting course in homework mode', async () => {
     primeHomeworkCourses();
     const onSubjectChange = jest.fn();
@@ -258,6 +285,9 @@ describe('DropdownMenu', () => {
 
   test('handles top-level fetch errors without crashing', async () => {
     const spy = jest.spyOn(logger, 'error').mockImplementation(() => {});
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'dropdown-error',
+    });
     mockApi.getPendingAssignments.mockRejectedValue(new Error('network fail'));
     render(<DropdownMenu syncWithLearningPath={false} />);
 
@@ -270,6 +300,9 @@ describe('DropdownMenu', () => {
 
   test('shows disabled CSS class when disabled prop is set', async () => {
     primeHomeworkCourses();
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'dropdown-disabled',
+    });
     const { container } = render(
       <DropdownMenu syncWithLearningPath={false} disabled={true} />,
     );
@@ -302,6 +335,22 @@ describe('DropdownMenu', () => {
     const evtName = (dispatchSpy.mock.calls[0][0] as CustomEvent).type;
     expect(evtName).toBe(COURSE_CHANGED);
     dispatchSpy.mockRestore();
+  });
+
+  test('shows the saved learning course before course metadata refreshes', () => {
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'learning-preview-student',
+      learning_path: JSON.stringify({
+        courses: {
+          currentCourseIndex: 0,
+          courseList: [{ course_id: 'c1', display_name: 'Maths' }],
+        },
+      }),
+    });
+    mockApi.getCourse.mockReturnValue(new Promise(() => {}));
+
+    render(<DropdownMenu />);
+    expect(screen.getAllByText('Maths')).toHaveLength(2);
   });
 
   test('filters out live quiz assignments in homework mode', async () => {
@@ -399,7 +448,7 @@ describe('DropdownMenu', () => {
 
   test('learning-path mode without learning_path does not crash', async () => {
     const spy = jest.spyOn(logger, 'error').mockImplementation(() => {});
-    (Util.getCurrentStudent as jest.Mock).mockReturnValueOnce({
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
       id: 'stu-1',
       learning_path: null,
     });

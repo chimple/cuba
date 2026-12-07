@@ -1,3 +1,7 @@
+import {
+  getCachedHomeActivationEligibility,
+  getHomeActivationEligibility,
+} from './getHomeActivationEligibility';
 import { IonPage, IonHeader, useIonViewWillEnter } from '@ionic/react';
 import { FC, useEffect, useRef, useState } from 'react';
 import {
@@ -15,7 +19,6 @@ import {
   IS_REWARD_FEATURE_ON,
   GENERIC_POP_UP,
   SOURCE,
-  STUDENT_RESULT,
   CURRENT_HEADER,
 } from '../common/constants';
 import HomeHeader from '../components/HomeHeader';
@@ -51,6 +54,10 @@ import { getAppSearchParams } from '../utility/routerLocation';
 import { PopupConfig } from '../components/GenericPopUp/GenericPopUpType';
 const localData: any = {};
 export const useHome = () => {
+  const initialStudentId = Util.getCurrentStudent()?.id ?? null;
+  const cachedActivationEligibility = initialStudentId
+    ? getCachedHomeActivationEligibility(initialStudentId)
+    : undefined;
   const [dataCourse, setDataCourse] = useState<HomeworkPathwayLesson[]>([]);
   const [isStudentLinked, setIsStudentLinked] = useState<boolean>();
   const [refreshKey, setRefreshKey] = useState(0);
@@ -66,8 +73,11 @@ export const useHome = () => {
   const [pendingLiveQuizCount, setPendingLiveQuizCount] = useState<number>(0);
   const [pendingAssignmentCount, setPendingAssignmentCount] =
     useState<number>(0);
+  const [activationStudentId, setActivationStudentId] = useState<string | null>(
+    cachedActivationEligibility === undefined ? null : initialStudentId,
+  );
   const [showActivationLessonBanner, setShowActivationLessonBanner] =
-    useState<boolean>(false);
+    useState<boolean>(cachedActivationEligibility ?? false);
   const history = useHistory();
   const { setGbUpdated } = useGbContext();
   const isRewardFeatureOn = useFeatureIsOn(IS_REWARD_FEATURE_ON);
@@ -136,6 +146,7 @@ export const useHome = () => {
     if (currentHeader && params.get('tab') !== currentHeader) {
       history.replace({
         pathname: location.pathname,
+        state: location.state,
         search: `?${new URLSearchParams({
           ...Object.fromEntries(params.entries()),
           tab: currentHeader,
@@ -162,6 +173,7 @@ export const useHome = () => {
       return;
     }
     if (isReturnFromLidoOrSwitchProfile) {
+      void resolveActivationEligibility(student);
       setIsLoading(false);
       return;
     }
@@ -211,9 +223,6 @@ export const useHome = () => {
         : currentHeader,
     );
     localStorage.setItem(CURRENT_HEADER, currentHeader);
-    if (currentHeader !== HOMEHEADERLIST.HOME) {
-      fetchData();
-    }
   }, [currentHeader]);
   // adding background image for learning-pathway
   useEffect(() => {
@@ -229,6 +238,13 @@ export const useHome = () => {
     setRefreshKey((oldKey) => oldKey + 1);
     window.removeEventListener('JoinClassListner', handleJoinClassEvent);
   };
+  const resolveActivationEligibility = async (student: TableTypes<'user'>) => {
+    setShowActivationLessonBanner(
+      await getHomeActivationEligibility(student.id, api),
+    );
+    setActivationStudentId(student.id);
+  };
+
   const initData = async () => {
     const selectedStudent = Util.getCurrentStudent();
     if (!selectedStudent) {
@@ -241,25 +257,7 @@ export const useHome = () => {
     // Reapply the resolved app language without fetching the language again.
     const tempLangCode = localStorage.getItem(LANGUAGE);
     if (tempLangCode) await i18n.changeLanguage(tempLangCode);
-    const hasStudentResult =
-      typeof api.hasStudentResult === 'function'
-        ? await api.hasStudentResult(student.id)
-        : true;
-
-    let playedNow = false;
-    try {
-      const studentResultStr = sessionStorage.getItem(STUDENT_RESULT);
-      if (studentResultStr) {
-        const studentResultObj = JSON.parse(studentResultStr);
-        if (studentResultObj && studentResultObj[student.id] === true) {
-          playedNow = true;
-        }
-      }
-    } catch (e) {
-      logger.error('Failed to parse studentResult from sessionStorage', e);
-    }
-
-    setShowActivationLessonBanner(!hasStudentResult && !playedNow);
+    await resolveActivationEligibility(student);
     const studentResult = await api.getStudentResultInMap(student.id);
     if (!!studentResult) {
       setLessonResultMap(studentResult);
@@ -291,7 +289,7 @@ export const useHome = () => {
       ]),
     );
     setLessonCourseMap(lessonCourseMap);
-    fetchData();
+    await fetchData();
     await isLinked();
     await getAssignments(true);
 
@@ -322,10 +320,15 @@ export const useHome = () => {
   }
 
   const fetchData = async () => {
-    setIsLoading(true);
-    AvatarObj.getInstance().unlockedRewards =
-      (await Util.getAllUnlockedRewards()) || [];
-    setIsLoading(false);
+    try {
+      AvatarObj.getInstance().unlockedRewards =
+        (await Util.getAllUnlockedRewards()) || [];
+    } catch (error) {
+      logger.error('Failed to load unlocked rewards on Home', error);
+    } finally {
+      // Keep the current tab visible while initial rewards are loaded.
+      setIsLoading(false);
+    }
   };
 
   async function isLinked() {
@@ -350,8 +353,6 @@ export const useHome = () => {
 
       localStorage.setItem(IS_CONECTED, JSON.stringify(parsedConectedData));
     }
-    AvatarObj.getInstance().unlockedRewards =
-      (await Util.getAllUnlockedRewards()) || [];
   }
 
   const api = ServiceConfig.getI().apiHandler;
@@ -586,5 +587,6 @@ export const useHome = () => {
     setPendingAssignmentCount,
     setPendingLiveQuizCount,
     showActivationLessonBanner,
+    isActivationResolved: activationStudentId === Util.getCurrentStudent()?.id,
   };
 };

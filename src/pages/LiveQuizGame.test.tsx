@@ -382,6 +382,31 @@ describe('LiveQuizGame page', () => {
     });
   });
 
+  test('marks a completed pathway quiz as unlocking the next node', async () => {
+    setSearch('?lessonId=lesson-1');
+    mockState = {
+      lesson: JSON.stringify({
+        id: 'lesson-1',
+        chapter_id: 'ch-1',
+        name: 'Lesson 1',
+      }),
+      courseId: 'course-1',
+      from: '/home',
+      learning_path: true,
+    };
+    render(<LiveQuizGame />);
+    fireEvent.click(await screen.findByText('trigger-quiz-end'));
+    fireEvent.click(await screen.findByText('continue'));
+
+    await waitFor(() => {
+      expect(mockReplace).toHaveBeenCalledWith(
+        expect.objectContaining({
+          state: expect.objectContaining({ pathwayUnlockPending: true }),
+        }),
+      );
+    });
+  });
+
   test('continue adds isReload=true for web when param exists and from has query', async () => {
     setSearch('?lessonId=lesson-1&isReload=true');
     mockState = {
