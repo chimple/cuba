@@ -1,3 +1,9 @@
+/**
+ * Build separate course OBBs and installer APKs:
+ * npx ts-node scripts/build-course-installers.ts --language=en --course_ids="COURSE_ID_1,COURSE_ID_2" --output="C:\\course-installers" --skip-missing
+ * Add --combined to create one package for all supplied courses.
+ * Add --max-size-mb=2100 to split packages at the requested size.
+ */
 import JSZip from 'jszip';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -49,6 +55,12 @@ const active = (row: Row) =>
   row.is_deleted == null;
 const bundleId = (lesson: Row) =>
   lesson.lido_lesson_id ?? lesson.cocos_lesson_id ?? null;
+const fileSafeName = (value: string) =>
+  value
+    .replace(/[<>:"/\\|?*\u0000-\u001F]+/g, '-')
+    .replace(/\s+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .toLowerCase() || 'course';
 
 async function downloadBundle(id: string, localRoot: string) {
   try {
@@ -191,31 +203,55 @@ async function buildInstaller(
   applicationId: string,
   appLabel: string,
 ) {
-  const command = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  await new Promise<void>((resolve, reject) => {
-    const child = spawn(
-      command,
-      [
-        'ts-node',
-        path.join(repoRoot, 'scripts', 'build-offline-installer.ts'),
-        '--obb',
-        obb,
-        '--output',
-        output,
-        '--application-id',
-        applicationId,
-        '--app-label',
-        appLabel,
-      ],
-      { cwd: repoRoot, stdio: 'inherit', shell: process.platform === 'win32' },
+  const assetsDir = path.join(
+    repoRoot,
+    'android',
+    'offline-installer',
+    'src',
+    'main',
+    'assets',
+  );
+  const embedded = path.join(assetsDir, 'offline-content.obb');
+  await fs.mkdir(assetsDir, { recursive: true });
+  await fs.copyFile(obb, embedded);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const command =
+        process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
+      const child = spawn(command, [':offline-installer:assembleDebug'], {
+        cwd: path.join(repoRoot, 'android'),
+        stdio: 'inherit',
+        shell: process.platform === 'win32',
+        env: {
+          ...process.env,
+          ORG_GRADLE_PROJECT_offlineInstallerApplicationId: applicationId,
+          ORG_GRADLE_PROJECT_offlineInstallerLabel: appLabel,
+        },
+      });
+      child.on('error', reject);
+      child.on('exit', (code) =>
+        code === 0
+          ? resolve()
+          : reject(new Error(`Gradle exited with ${code}`)),
+      );
+    });
+    await fs.copyFile(
+      path.join(
+        repoRoot,
+        'android',
+        'offline-installer',
+        'build',
+        'outputs',
+        'apk',
+        'debug',
+        'offline-installer-debug.apk',
+      ),
+      output,
     );
-    child.on('error', reject);
-    child.on('exit', (code) =>
-      code === 0
-        ? resolve()
-        : reject(new Error(`Installer build exited with ${code}`)),
-    );
-  });
+    console.log(`Created ${output}`);
+  } finally {
+    await fs.rm(embedded, { force: true });
+  }
 }
 
 async function createPackage(
@@ -347,15 +383,19 @@ async function createPackage(
       await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }),
     );
     console.log(`Created ${obb}`);
-    if (buildInstallers)
+    if (buildInstallers) {
+      const courseName =
+        courses.length === 1 ? String(courses[0].name ?? modeName) : modeName;
+      const installerName = `${fileSafeName(courseName)}-part-${String(i + 1).padStart(3, '0')}-installer-debug.apk`;
       await buildInstaller(
         obb,
-        path.join(outputDir, `${partId}-installer-debug.apk`),
+        path.join(outputDir, installerName),
         `org.chimple.bahama.offlineinstaller.${partId
           .toLowerCase()
           .replace(/[^a-z0-9_]/g, '_')}`,
-        `Chimple Offline - ${modeName} part ${i + 1}`,
+        `Chimple Offline - ${courseName} part ${i + 1}`,
       );
+    }
   }
   if (missing.length)
     console.warn(`Skipped missing bundle(s): ${missing.join(', ')}`);
