@@ -71,6 +71,8 @@ const updateAvatarSuggestionJson = async () => {
 
 export const useNativeAppListeners = () => {
   useEffect(() => {
+    void Util.syncImportedLessonIds();
+    void Util.syncImportedContentMetadata();
     localStorage.setItem(DOWNLOAD_BUTTON_LOADING_STATUS, JSON.stringify(false));
     localStorage.setItem(DOWNLOADING_CHAPTER_ID, JSON.stringify(false));
     localStorage.setItem(IS_CUBA, '1');
@@ -80,10 +82,17 @@ export const useNativeAppListeners = () => {
     let notificationOpenedListener: PluginListenerHandle | undefined;
     let localNotificationActionListener: PluginListenerHandle | undefined;
     let richLocalNotificationActionListener: PluginListenerHandle | undefined;
+    let offlineMetadataPoll: number | undefined;
 
     void Promise.resolve(
       CapApp.addListener?.('appStateChange', (state) => {
         Util.onAppStateChange(state);
+        if (state.isActive) {
+          // An installer may still be finishing after the first app launch.
+          // Re-checking here makes the metadata merge complete without a reinstall.
+          void Util.syncImportedLessonIds();
+          void Util.syncImportedContentMetadata();
+        }
         if (!state.isActive) void DailyRewardsNotificationScheduler.schedule();
       }),
     ).then((listener) => {
@@ -161,6 +170,14 @@ export const useNativeAppListeners = () => {
       }).catch((error) => {
         logger.error('Error in creating directory for cache', error);
       });
+
+      if (Capacitor.getPlatform() === 'android') {
+        // The share/import activity can finish after this WebView starts.
+        // Poll briefly so PAL metadata is merged as soon as the sidecar appears.
+        offlineMetadataPoll = window.setInterval(() => {
+          void Util.syncImportedContentMetadata();
+        }, 5000);
+      }
     }
 
     void Util.startFlexibleUpdate();
@@ -179,6 +196,9 @@ export const useNativeAppListeners = () => {
       notificationOpenedListener?.remove();
       localNotificationActionListener?.remove();
       richLocalNotificationActionListener?.remove();
+      if (offlineMetadataPoll !== undefined) {
+        window.clearInterval(offlineMetadataPoll);
+      }
       window.removeEventListener(
         DAILY_REWARDS_ACTIVITY_CHANGED,
         onPathwayActivityChanged,

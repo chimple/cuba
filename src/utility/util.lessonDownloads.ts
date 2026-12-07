@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import {
   CURRENT_STUDENT,
   TableTypes,
@@ -12,8 +12,23 @@ import {
 import { Chapter as curriculamInterfaceChapter } from '../interface/curriculumInterfaces';
 import { GUIDRef } from '../interface/modelInterfaces';
 import { ServiceConfig } from '../services/ServiceConfig';
+import { SqliteApi } from '../services/api/SqliteApi';
 import { REMOTE_CONFIG_KEYS } from '../services/RemoteConfig';
 import logger from './logger';
+
+type OfflineContentPlugin = {
+  extractLesson(options: { bundleId: string }): Promise<{ extracted: boolean }>;
+  getImportedMetadata(): Promise<{
+    files?: Array<{
+      name?: string;
+      modified?: number;
+      size?: number;
+      metadata?: Record<string, unknown>;
+    }>;
+  }>;
+};
+const offlineContentPlugin =
+  registerPlugin<OfflineContentPlugin>('OfflineContent');
 
 declare global {
   interface Window {
@@ -241,6 +256,70 @@ export class UtilLessonDownloads {
     return storedItems;
   };
 
+  /** Merge bundles imported from an offline content archive into the local
+   * download index. The archive is device-wide, so this must not depend on a
+   * particular student/profile having downloaded the lesson before. */
+  public static async syncImportedLessonIds(): Promise<string[]> {
+    if (!Capacitor.isNativePlatform()) return [];
+    try {
+      const base = await this.getAndroidBundlePath();
+      const response = await fetch(`${base}offline-content-manifest.json`, {
+        cache: 'no-store',
+      });
+      if (!response.ok) return [];
+      const manifest = (await response.json()) as {
+        lessons?: Array<{ bundleId?: string }>;
+      };
+      const importedIds = Array.from(
+        new Set(
+          (manifest.lessons ?? [])
+            .map((lesson) => lesson.bundleId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      );
+      if (!importedIds.length) return [];
+      const existing = this.getStoredLessonIds();
+      const merged = Array.from(new Set([...existing, ...importedIds]));
+      localStorage.setItem(DOWNLOADED_LESSON_ID, JSON.stringify(merged));
+      return importedIds;
+    } catch (error) {
+      logger.warn('Unable to read imported offline lesson manifest', error);
+      return [];
+    }
+  }
+
+  /** Merge PAL/course rows saved by the native OBB importer into SQLite. */
+  public static async syncImportedContentMetadata(): Promise<string[]> {
+    if (Capacitor.getPlatform() !== 'android') return [];
+    try {
+      const response = await offlineContentPlugin.getImportedMetadata();
+      const files = response?.files ?? [];
+      if (files.length === 0) return [];
+      const api = await SqliteApi.getInstance();
+      const imported = new Set<string>();
+      for (const file of files) {
+        const marker = `offline-metadata-merged:${file.name ?? ''}:${file.modified ?? 0}:${file.size ?? 0}`;
+        if (file.name && localStorage.getItem(marker) === '1') continue;
+        if (!file.metadata || file.metadata.palUpsert !== true) continue;
+        const tables = await api.mergeOfflineContentMetadata(file.metadata);
+        tables.forEach((table) => imported.add(table));
+        if (file.name) localStorage.setItem(marker, '1');
+      }
+      if (imported.size > 0) {
+        logger.info(
+          `Merged offline course/PAL metadata into SQLite: ${Array.from(imported).join(', ')}`,
+        );
+      }
+      return Array.from(imported);
+    } catch (error) {
+      logger.warn(
+        'Unable to merge imported offline course/PAL metadata',
+        error,
+      );
+      return [];
+    }
+  }
+
   public static removeLessonIdFromLocalStorage = (
     id: string | string[],
     lessonIdStorageKey: string,
@@ -297,6 +376,19 @@ export class UtilLessonDownloads {
 
     logger.error('Lesson bundle not found');
     return null;
+  }
+
+  public static async ensureOfflineLessonExtracted(
+    bundleId: string,
+  ): Promise<boolean> {
+    if (!Capacitor.isNativePlatform()) return false;
+    try {
+      const result = await offlineContentPlugin.extractLesson({ bundleId });
+      return Boolean(result?.extracted);
+    } catch (error) {
+      logger.warn(`Unable to lazily extract offline lesson ${bundleId}`, error);
+      return false;
+    }
   }
 
   public static getLessonBundleId(
