@@ -28,6 +28,7 @@ import './DisplayStudents.css';
 import { parsePath } from 'history';
 import { setCertificateProfileSelectionInProgress } from '../redux/slices/campaignRewards/campaignRewardsSlice';
 import { store } from '../redux/store';
+import { applyStudentSchoolLanguage } from '../utility/studentSchoolLanguage';
 
 const DisplayStudents: FC<{}> = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -93,9 +94,21 @@ const DisplayStudents: FC<{}> = () => {
   const onStudentClick = async (student: TableTypes<'user'>) => {
     if (studentMode !== MODES.SCHOOL && studentMode !== MODES.TEACHER_SCHOOL)
       schoolUtil.setCurrMode(MODES.PARENT);
-    await Util.setCurrentStudent(student, undefined, true);
     const linkedData = await api.getStudentClassesAndSchools(student.id);
-    void Util.ensureLidoCommonAudioForStudent(student).catch((error) => {
+    const connectedSchool =
+      linkedData?.schools[0] ??
+      (studentMode === MODES.SCHOOL || studentMode === MODES.TEACHER_SCHOOL
+        ? schoolUtil.getCurrentSchool()
+        : undefined);
+    await applyStudentSchoolLanguage(
+      api,
+      student,
+      connectedSchool,
+      Util.setCurrentStudent,
+    );
+    void Util.ensureLidoCommonAudioForStudent(
+      Util.getCurrentStudent() ?? student,
+    ).catch((error) => {
       logger.warn('Failed to prefetch Lido common audio in background.', error);
     });
     let resolvedSchoolIds: string[] = [];
