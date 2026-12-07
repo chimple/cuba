@@ -1,4 +1,7 @@
-import { getHomeActivationEligibility } from './getHomeActivationEligibility';
+import {
+  getCachedHomeActivationEligibility,
+  getHomeActivationEligibility,
+} from './getHomeActivationEligibility';
 import { IonPage, IonHeader, useIonViewWillEnter } from '@ionic/react';
 import { FC, useEffect, useRef, useState } from 'react';
 import {
@@ -51,6 +54,10 @@ import { getAppSearchParams } from '../utility/routerLocation';
 import { PopupConfig } from '../components/GenericPopUp/GenericPopUpType';
 const localData: any = {};
 export const useHome = () => {
+  const initialStudentId = Util.getCurrentStudent()?.id ?? null;
+  const cachedActivationEligibility = initialStudentId
+    ? getCachedHomeActivationEligibility(initialStudentId)
+    : undefined;
   const [dataCourse, setDataCourse] = useState<HomeworkPathwayLesson[]>([]);
   const [isStudentLinked, setIsStudentLinked] = useState<boolean>();
   const [refreshKey, setRefreshKey] = useState(0);
@@ -67,10 +74,10 @@ export const useHome = () => {
   const [pendingAssignmentCount, setPendingAssignmentCount] =
     useState<number>(0);
   const [activationStudentId, setActivationStudentId] = useState<string | null>(
-    null,
+    cachedActivationEligibility === undefined ? null : initialStudentId,
   );
   const [showActivationLessonBanner, setShowActivationLessonBanner] =
-    useState<boolean>(false);
+    useState<boolean>(cachedActivationEligibility ?? false);
   const history = useHistory();
   const { setGbUpdated } = useGbContext();
   const isRewardFeatureOn = useFeatureIsOn(IS_REWARD_FEATURE_ON);

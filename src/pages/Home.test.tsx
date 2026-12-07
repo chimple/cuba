@@ -140,6 +140,7 @@ describe('Home page (Home tab)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     localStorage.clear();
+    sessionStorage.clear();
     mockLocationSearch = '';
     mockLocationState = undefined;
     jest.spyOn(ServiceConfig, 'getI').mockReturnValue({
@@ -271,6 +272,17 @@ describe('Home page (Home tab)', () => {
       'data-lesson-return',
       'true',
     );
+  });
+
+  test('keeps the cached pathway visible while refreshing eligibility after lesson return', () => {
+    mockLocationState = { fromLido: true, learning_path: true };
+    sessionStorage.setItem('home_activation_eligibility:stu-1', 'false');
+    mockApi.hasStudentResult.mockReturnValue(new Promise<boolean>(() => {}));
+
+    render(<Home />);
+
+    expect(screen.getByTestId('learning-pathway')).toBeInTheDocument();
+    expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
   });
 
   test('mounts Homework immediately when opening directly on its tab', () => {
