@@ -13,7 +13,7 @@ import { Util } from '../utility/util';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { useFeatureIsOn } from '@growthbook/growthbook-react';
-import { PAGES, LIVE_QUIZ, TABLES } from '../common/constants';
+import { PAGES, LIVE_QUIZ, TABLES, CURRENT_CLASS } from '../common/constants';
 
 /* ======================================================
    i18n MOCK (CHAINABLE – IMPORTANT)
@@ -81,7 +81,10 @@ jest.mock('../utility/util', () => ({
 
 jest.mock('../components/SkeltonLoading', () => ({
   __esModule: true,
-  default: () => <div data-testid="skeleton-loading" />,
+  HOMEWORK_PATHWAY_SKELETON_HEADER: 'HOMEWORK_PATHWAY',
+  default: ({ header }: { header: string }) => (
+    <div data-testid="skeleton-loading" data-header={header} />
+  ),
 }));
 
 jest.mock('../components/assignment/JoinClass', () => ({
@@ -170,6 +173,7 @@ const onPlayMoreHomework = jest.fn();
 beforeEach(() => {
   jest.clearAllMocks();
   localStorage.clear();
+  mockGetFeatureValue.mockReturnValue(false);
 
   jest.spyOn(ServiceConfig, 'getI').mockReturnValue({
     apiHandler: mockApi,
@@ -242,6 +246,33 @@ describe('AssignmentPage', () => {
     expect(await screen.findByText('JoinClass Component')).toBeInTheDocument();
   });
 
+  test('shows JoinClass after class lookup when pathway mode is enabled', async () => {
+    (useFeatureIsOn as jest.Mock).mockReturnValue(true);
+    mockGetFeatureValue.mockReturnValue(true);
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'unlinked-pathway',
+    });
+    mockApi.getStudentClassesAndSchools.mockResolvedValue({
+      classes: [],
+      schools: [],
+    });
+
+    render(
+      <MemoryRouter>
+        <AssignmentPage assignmentCount={assignmentCount} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId('skeleton-loading')).toHaveAttribute(
+      'data-header',
+      'ASSIGNMENT',
+    );
+    expect(await screen.findByText('JoinClass Component')).toBeInTheDocument();
+    expect(
+      screen.queryByText('HomeworkPathway Component'),
+    ).not.toBeInTheDocument();
+  });
+
   test('renders LessonSlider when homework pathway OFF', async () => {
     (useFeatureIsOn as jest.Mock).mockReturnValue(false);
     (Util.getCurrentStudent as jest.Mock).mockReturnValue({ id: 's1' });
@@ -265,6 +296,51 @@ describe('AssignmentPage', () => {
 
     expect(await screen.findByText('LessonSlider Math')).toBeInTheDocument();
     expect(assignmentCount).toHaveBeenCalledWith(1);
+  });
+
+  test('keeps homework visible while checking for new assignments on return', async () => {
+    (useFeatureIsOn as jest.Mock).mockReturnValue(false);
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({ id: 's1' });
+    const classDoc = { id: 'c1', school_id: 'sch1', name: 'Class A' };
+    mockApi.getStudentClassesAndSchools.mockResolvedValue({
+      classes: [classDoc],
+      schools: [{ id: 'sch1', name: 'My School' }],
+    });
+    mockApi.getPendingAssignments.mockResolvedValue([
+      { id: 'a1', lesson_id: 'l1', type: 'HOMEWORK' },
+    ]);
+    mockApi.getLesson.mockResolvedValue({ id: 'l1', name: 'Math' });
+
+    const first = render(
+      <MemoryRouter>
+        <AssignmentPage assignmentCount={assignmentCount} />
+      </MemoryRouter>,
+    );
+    await screen.findByText('LessonSlider Math');
+    first.unmount();
+
+    localStorage.setItem(CURRENT_CLASS, JSON.stringify(classDoc));
+    let finishRefresh!: (assignments: Record<string, unknown>[]) => void;
+    mockApi.getPendingAssignments.mockReturnValue(
+      new Promise<Record<string, unknown>[]>((resolve) => {
+        finishRefresh = resolve;
+      }),
+    );
+    const second = render(
+      <MemoryRouter>
+        <AssignmentPage assignmentCount={assignmentCount} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('LessonSlider Math')).toBeInTheDocument();
+    expect(screen.queryByTestId('skeleton-loading')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockApi.getPendingAssignments).toHaveBeenCalled();
+    });
+    finishRefresh([]);
+    await waitFor(() => {
+      expect(screen.queryByText('LessonSlider Math')).not.toBeInTheDocument();
+    });
+    second.unmount();
   });
 
   test('excludes stale homework assignments from assignmentCount', async () => {
@@ -322,6 +398,109 @@ describe('AssignmentPage', () => {
     expect(
       await screen.findByText('HomeworkPathway Component'),
     ).toBeInTheDocument();
+  });
+
+  test('shows the pathway immediately while assignments are still loading', async () => {
+    (useFeatureIsOn as jest.Mock).mockReturnValue(true);
+    mockGetFeatureValue.mockReturnValue(true);
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'pathway-first-load',
+    });
+    mockApi.getStudentClassesAndSchools.mockResolvedValue({
+      classes: [{ id: 'pathway-class', school_id: 'pathway-school' }],
+      schools: [{ id: 'pathway-school', name: 'School' }],
+    });
+    let finishAssignments!: (assignments: Record<string, unknown>[]) => void;
+    mockApi.getPendingAssignments.mockReturnValue(
+      new Promise<Record<string, unknown>[]>((resolve) => {
+        finishAssignments = resolve;
+      }),
+    );
+
+    render(
+      <MemoryRouter>
+        <AssignmentPage assignmentCount={assignmentCount} />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText('HomeworkPathway Component'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('skeleton-loading')).not.toBeInTheDocument();
+    expect(screen.queryByText(/LessonSlider/)).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(mockApi.getPendingAssignments).toHaveBeenCalled();
+    });
+    finishAssignments([]);
+    await waitFor(() => {
+      expect(assignmentCount).toHaveBeenCalledWith(0);
+    });
+  });
+
+  test('keeps a neutral loader visible until the initial class lookup resolves', async () => {
+    (useFeatureIsOn as jest.Mock).mockReturnValue(true);
+    mockGetFeatureValue.mockReturnValue(true);
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'pathway-awaiting-class',
+    });
+    let resolveClasses!: (value: {
+      classes: { id: string; school_id: string }[];
+      schools: { id: string; name: string }[];
+    }) => void;
+    mockApi.getStudentClassesAndSchools.mockReturnValue(
+      new Promise((resolve) => {
+        resolveClasses = resolve;
+      }),
+    );
+
+    render(
+      <MemoryRouter>
+        <AssignmentPage assignmentCount={assignmentCount} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId('skeleton-loading')).toHaveAttribute(
+      'data-header',
+      'ASSIGNMENT',
+    );
+    expect(
+      screen.queryByText('HomeworkPathway Component'),
+    ).not.toBeInTheDocument();
+
+    resolveClasses({
+      classes: [{ id: 'pathway-class', school_id: 'pathway-school' }],
+      schools: [{ id: 'pathway-school', name: 'School' }],
+    });
+    mockApi.getPendingAssignments.mockResolvedValue([]);
+
+    expect(
+      await screen.findByText('HomeworkPathway Component'),
+    ).toBeInTheDocument();
+  });
+
+  test('switches to pathway loading when student targeting enables the flag', async () => {
+    (useFeatureIsOn as jest.Mock).mockReturnValue(false);
+    mockGetFeatureValue.mockReturnValue(true);
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'targeted-pathway',
+    });
+    mockApi.getStudentClassesAndSchools.mockResolvedValue({
+      classes: [{ id: 'targeted-class', school_id: 'targeted-school' }],
+      schools: [{ id: 'targeted-school', name: 'School' }],
+    });
+    mockApi.getPendingAssignments.mockResolvedValue([]);
+
+    render(
+      <MemoryRouter>
+        <AssignmentPage assignmentCount={assignmentCount} />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText('HomeworkPathway Component'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/LessonSlider/)).not.toBeInTheDocument();
   });
 
   test('renders HomeworkPathway even when assignments are empty in pathway mode', async () => {

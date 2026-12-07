@@ -138,6 +138,9 @@ const LiveQuizGame: FC = () => {
     const returnState = {
       ...(state?.returnState ?? state),
       fromLiveQuiz: true,
+      ...(state?.learning_path || state?.isHomework
+        ? { pathwayUnlockPending: true }
+        : {}),
     };
     if (Capacitor.isNativePlatform()) {
       history.replace({

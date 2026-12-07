@@ -19,20 +19,29 @@ import SkeltonLoading from '../components/SkeltonLoading';
 
 const localData: any = {};
 let localStorageData: any = {};
+const courseSnapshots = new Map<
+  string,
+  { courses: TableTypes<'course'>[]; userMode: boolean }
+>();
 
 const Subjects: React.FC<{}> = ({}) => {
+  const studentId = Util.getCurrentStudent()?.id;
+  const classId = schoolUtil.getCurrentClass()?.id ?? '';
+  const snapshotKey = studentId ? `${studentId}:${classId}` : null;
+  const snapshot = snapshotKey ? courseSnapshots.get(snapshotKey) : undefined;
   enum STAGES {
     SUBJECTS,
   }
   const [stage, setStage] = useState(STAGES.SUBJECTS);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [courses, setCourses] = useState<TableTypes<'course'>[]>();
+  const [isLoading, setIsLoading] = useState<boolean>(!snapshot);
+  const [courses, setCourses] = useState<TableTypes<'course'>[] | undefined>(
+    snapshot?.courses,
+  );
   const [currentCourse, setCurrentCourse] = useState<TableTypes<'course'>>();
   const [currentChapter, setCurrentChapter] = useState<TableTypes<'chapter'>>();
   const [currentClass, setCurrentClass] = useState<TableTypes<'class'>>();
   const [lessons, setLessons] = useState<TableTypes<'lesson'>[]>();
   const [mode, setMode] = useState<MODES>();
-  const [studentLinked, setStudentLinked] = useState<boolean>(false);
 
   const [localGradeMap, setLocalGradeMap] = useState<{
     grades: TableTypes<'grade'>[];
@@ -42,18 +51,21 @@ const Subjects: React.FC<{}> = ({}) => {
   const [lessonResultMap, setLessonResultMap] = useState<{
     [lessonDocId: string]: TableTypes<'result'>;
   }>();
-  const [userMode, setUserMode] = useState<boolean>(false);
+  const [userMode, setUserMode] = useState<boolean>(
+    snapshot?.userMode ?? false,
+  );
   const history = useHistory();
   const location = useLocation();
   const api = ServiceConfig.getI().apiHandler;
   const urlParams = new URLSearchParams(location.search);
   useEffect(() => {
-    init();
-  }, [studentLinked]);
+    void init();
+  }, []);
 
   const init = async () => {
     if (
       !!urlParams.get(CONTINUE) &&
+      localData.studentId === studentId &&
       !!localData.currentCourse &&
       !!localData.currentGrade &&
       !!localData.currentChapter
@@ -97,7 +109,7 @@ const Subjects: React.FC<{}> = ({}) => {
   };
 
   const getCourses = async (): Promise<TableTypes<'course'>[]> => {
-    setIsLoading(true);
+    if (!snapshot) setIsLoading(true);
     const currentStudent = Util.getCurrentStudent();
     if (!currentStudent) {
       history.replace(PAGES.SELECT_MODE);
@@ -107,7 +119,6 @@ const Subjects: React.FC<{}> = ({}) => {
     let currClass;
 
     const linkedData = await api.isStudentLinked(currentStudent.id);
-    setStudentLinked(!!linkedData);
 
     if (linkedData) {
       currClass = schoolUtil.getCurrentClass();
@@ -130,6 +141,13 @@ const Subjects: React.FC<{}> = ({}) => {
     const courses = await (!!currClass
       ? api.getCoursesForClassStudent(currClass.id)
       : api.getCoursesForParentsStudent(currentStudent.id));
+    const nextSnapshot = { courses, userMode: canAddSubject };
+    courseSnapshots.set(
+      `${currentStudent.id}:${currClass?.id ?? ''}`,
+      nextSnapshot,
+    );
+    if (snapshotKey) courseSnapshots.set(snapshotKey, nextSnapshot);
+    localData.studentId = currentStudent.id;
     localData.courses = courses;
 
     setCourses(courses);
@@ -171,7 +189,7 @@ const Subjects: React.FC<{}> = ({}) => {
     <div id="display-subjects-page" style={{ height: '100vh' }}>
       <SkeltonLoading isLoading={isLoading} header={HOMEHEADERLIST.SUBJECTS} />
       <div className="subjects-content">
-        {!isLoading &&
+        {(!isLoading || !!snapshot) &&
           stage === STAGES.SUBJECTS &&
           courses &&
           courses.length > 0 && (

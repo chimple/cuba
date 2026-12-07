@@ -108,6 +108,28 @@ describe('chapterLessonBox', () => {
     });
   });
 
+  test('shows a saved learning lesson label before refreshing it', () => {
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'label-preview-student',
+      learning_path: buildLearningPath(),
+    });
+    localStorage.setItem(
+      'learning_pathway_label_label-preview-student_l-active_ch-active',
+      JSON.stringify({
+        chapterName: 'Chapter Active',
+        lessonName: 'Lesson Active',
+        courseCode: null,
+      }),
+    );
+    mockApi.getLesson.mockReturnValue(new Promise(() => {}));
+    mockApi.getChapterById.mockReturnValue(new Promise(() => {}));
+
+    render(<ChapterLessonBox />);
+    expect(
+      screen.getByText('tr:Chapter Active : tr:Lesson Active'),
+    ).toBeInTheDocument();
+  });
+
   test('fetches active lesson/chapter from learning path on mount', async () => {
     render(<ChapterLessonBox />);
     await waitFor(() => {

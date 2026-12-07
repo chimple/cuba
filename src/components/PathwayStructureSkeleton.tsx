@@ -1,23 +1,26 @@
-const PathwayStructureSkeleton = () => {
-  const gradientId = 'pathwayFlowerSkeletonGradient';
-  const petalAngles = [0, 60, 120, 180, 240, 300];
-  // First flower transform is kept exactly as requested.
-  // Coordinates adjusted slightly to keep flowers centered when scale is reduced.
-  const flowerNodes = [
-    { x: 16.5, y: 41.35, scale: 0.85 },
-    { x: 166.1, y: 25.2, scale: 0.82 },
-    { x: 277.7, y: 45.9, scale: 0.82 },
-    { x: 390.8, y: 25.9, scale: 0.82 },
-    { x: 510.9, y: 45.5, scale: 0.82 },
-  ];
+// Match the transforms in pathwaySvgSceneRenderer for each visible slot.
+const flowerNodes = [
+  { x: 10.8044, y: 6.6535 },
+  { x: 160.833, y: 19.9282 },
+  { x: 272.432, y: 40.6051 },
+  { x: 385.542, y: 20.6055 },
+  { x: 505.627, y: 40.2676 },
+];
 
-  const pathData = [
-    'M70.8044 69.6535C101.195 69.6535 186.388 55.8228 200.836 54.9297',
-    'M200.833 54.9282C215.281 54.0351 289.514 86.6065 312.431 86.6065',
-    'M312.432 86.6051C335.35 86.6051 398.912 57.6055 420.543 57.6055',
-    'M420.542 57.6055C440.969 57.6055 510.718 85.2651 535.628 85.2651',
-    'M535.627 85.2676C560.537 85.2676 622.813 52.2534 640.25 55.3763',
-  ];
+const pathData = [
+  'M70.8044 69.6535C101.195 69.6535 186.388 55.8228 200.836 54.9297',
+  'M200.833 54.9282C215.281 54.0351 289.514 86.6065 312.431 86.6065',
+  'M312.432 86.6051C335.35 86.6051 398.912 57.6055 420.543 57.6055',
+  'M420.542 57.6055C440.969 57.6055 510.718 85.2651 535.628 85.2651',
+  'M535.627 85.2676C560.537 85.2676 622.813 52.2534 640.25 55.3763',
+];
+
+const PathwayStructureSkeleton = () => {
+  const rewardWidth =
+    window.innerWidth >= 1024 ? 68 : window.innerWidth >= 768 ? 62 : 57;
+  const rewardHeight = Math.round(rewardWidth * 0.767);
+  const rewardX = 640.25 - rewardWidth / 2;
+  const rewardY = 55.3763 - rewardHeight / 2;
 
   return (
     <div className="skeleton-pathway-wrapper">
@@ -28,90 +31,54 @@ const PathwayStructureSkeleton = () => {
         preserveAspectRatio="xMidYMid meet"
         aria-hidden="true"
       >
-        <defs>
-          <linearGradient
-            id={gradientId}
-            gradientUnits="userSpaceOnUse"
-            x1="0"
-            y1="0"
-            x2="250"
-            y2="0"
-          >
-            <stop offset="0%" stopColor="#cfd6db" />
-            <stop offset="50%" stopColor="#eceff2" />
-            <stop offset="100%" stopColor="#cfd6db" />
-            <animate
-              attributeName="x1"
-              values="-250;770"
-              dur="1.8s"
-              repeatCount="indefinite"
-            />
-            <animate
-              attributeName="x2"
-              values="0;1020"
-              dur="1.8s"
-              repeatCount="indefinite"
-            />
-          </linearGradient>
-
-          <mask id="pathwayMask">
-            {/* Curved connection lines */}
-            {pathData.map((d, i) => (
-              <path
-                key={`path-mask-${i}`}
-                d={d}
-                stroke="white"
-                strokeWidth="3.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                fill="none"
-              />
-            ))}
-
-            {flowerNodes.map((node, index) => (
-              <g
-                key={`flower-mask-group-${index}`}
-                transform={`translate(${node.x} ${node.y}) scale(${node.scale})`}
-              >
-                {petalAngles.map((angle) => (
-                  <ellipse
-                    key={`petal-mask-${index}-${angle}`}
-                    cx="38"
-                    cy="12"
-                    rx="11"
-                    ry="18"
-                    transform={`rotate(${angle} 38 38)`}
-                    fill="white"
-                    opacity="0.9"
-                  />
-                ))}
-                <circle cx="38" cy="38" r="24" fill="white" />
-                {/* Inner circle slightly less opaque for depth */}
-                <circle cx="38" cy="38" r="17" fill="#cccccc" />
-              </g>
-            ))}
-
-            {/* Reward block mask */}
-            <g transform="translate(615 35)">
-              <rect
-                width="60"
-                height="46"
-                rx="12"
-                fill="white"
-                stroke="white"
-                strokeWidth="2"
+        <g fill="none" stroke="#bec8cc" strokeWidth="3.5" strokeLinecap="round">
+          {pathData.map((path) => (
+            <path key={path} d={path} />
+          ))}
+        </g>
+        {flowerNodes.map(({ x, y }, index) => {
+          const active = index === 0;
+          const width = active ? 116 : 77;
+          const height = active ? 115 : 82;
+          return (
+            <g
+              key={index}
+              className="skeleton-learning-pathway-flower"
+              style={{ animationDelay: `${index * 150}ms` }}
+            >
+              <image
+                href={
+                  active
+                    ? '/pathwayAssets/English/FlowerActive.svg'
+                    : '/pathwayAssets/FlowerInactive.svg'
+                }
+                x={x}
+                y={y}
+                width={width}
+                height={height}
               />
             </g>
-          </mask>
-        </defs>
-
-        {/* Single shimmer rect masked by the entire pathway structure */}
-        <rect
-          width="100%"
-          height="100%"
-          fill={`url(#${gradientId})`}
-          mask="url(#pathwayMask)"
-        />
+          );
+        })}
+        <g className="skeleton-learning-pathway-reward">
+          <rect
+            x={rewardX}
+            y={rewardY}
+            width={rewardWidth}
+            height={rewardHeight}
+            rx={Math.round(rewardHeight * 0.24)}
+            fill="#FFFDEE"
+            stroke="#F55376"
+            strokeWidth="3"
+          />
+          <image
+            href="/assets/icons/StickerBook.svg"
+            x={rewardX + rewardWidth / 2 - 15}
+            y={rewardY + rewardHeight / 2 - 15}
+            width="30"
+            height="30"
+          />
+        </g>
       </svg>
     </div>
   );

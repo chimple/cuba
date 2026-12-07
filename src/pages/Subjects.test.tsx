@@ -176,6 +176,33 @@ describe('Subjects', () => {
     });
   });
 
+  it('shows cached courses while checking for changes on a return visit', async () => {
+    const first = render(<Subjects />);
+    await first.findByTestId(`course-${course1.id}`);
+    first.unmount();
+
+    let finishRefresh!: (courses: Course[]) => void;
+    mockApiHandler.getCoursesForParentsStudent.mockReturnValue(
+      new Promise<Course[]>((resolve) => {
+        finishRefresh = resolve;
+      }),
+    );
+    const second = render(<Subjects />);
+    expect(second.getByTestId(`course-${course1.id}`)).toBeInTheDocument();
+    expect(second.getByTestId('subjects-skeleton')).toHaveTextContent(
+      `false-${HOMEHEADERLIST.SUBJECTS}`,
+    );
+    await eventually(() => {
+      expect(mockApiHandler.getCoursesForParentsStudent).toHaveBeenCalledTimes(
+        2,
+      );
+    });
+    finishRefresh([course2]);
+    await eventually(() => {
+      expect(second.getByTestId(`course-${course2.id}`)).toBeInTheDocument();
+    });
+  });
+
   it('redirects to select mode when current student is missing', async () => {
     mockGetCurrentStudent.mockReturnValue(undefined);
 
@@ -293,7 +320,9 @@ describe('Subjects', () => {
       );
     });
 
-    expect(view.queryByTestId('select-course')).not.toBeInTheDocument();
+    await eventually(() => {
+      expect(view.queryByTestId('select-course')).not.toBeInTheDocument();
+    });
   });
 
   it('stores selected grade map and current course, then navigates to chapters', async () => {

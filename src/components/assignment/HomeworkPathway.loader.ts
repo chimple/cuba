@@ -40,7 +40,7 @@ export const loadHomeworkPathway = async (
     setIsDropdownDisabled,
     setIsHomeworkComplete,
     setLoading,
-    setRefreshKey,
+    onPathReady,
     setSelectedSubject,
     syncBoxDetailsFromPath,
   } = ctx;
@@ -147,7 +147,18 @@ export const loadHomeworkPathway = async (
     let allPendingAssignments: HomeworkPathwayAssignment[] = [];
     let pendingAssignmentsFetched = false;
     try {
-      const all = await api.getPendingAssignments(currClass.id, student.id);
+      // Bound the initial request: on flaky connections a pending API promise
+      // otherwise leaves Homework behind its skeleton forever. The existing
+      // local path below remains the fallback and can render immediately.
+      const all = await Promise.race([
+        api.getPendingAssignments(currClass.id, student.id),
+        new Promise<never>((_, reject) => {
+          window.setTimeout(
+            () => reject(new Error('Homework request timed out')),
+            5000,
+          );
+        }),
+      ]);
       const pendingHomeworkAssignments = all.filter(
         (a: any) => a.type !== LIVE_QUIZ,
       );
@@ -198,6 +209,13 @@ export const loadHomeworkPathway = async (
       : allPendingAssignments;
 
     const currentPendingAssignmentIds = pendingAssignmentsForCurrentView
+      .filter(
+        (assignment) =>
+          !!assignment.subject_id &&
+          !!(assignment.lesson_id ?? assignment.lesson?.id) &&
+          !!(assignment.chapter_id ?? assignment.lesson?.chapter_id) &&
+          !!(assignment.course_id ?? assignment.lesson?.course_id),
+      )
       .map((assignment) => assignment.id)
       .filter((id): id is string => !!id)
       .map(String);
@@ -233,10 +251,20 @@ export const loadHomeworkPathway = async (
       storedPathSubjectId != null &&
       effectiveSubjectId != null &&
       String(storedPathSubjectId) === String(effectiveSubjectId);
+    const hasChangedVisibleLesson = existingPath?.lessons.some((item) => {
+      const currentAssignment = pendingAssignmentsForCurrentView.find(
+        (assignment) => String(assignment.id) === String(item.assignment_id),
+      );
+      return Boolean(
+        currentAssignment?.lesson_id &&
+        String(currentAssignment.lesson_id) !== String(item.lesson_id),
+      );
+    });
     const canReuseExistingPath =
       existingPath &&
       (hasPendingRewardTransition ||
-        (pendingAssignmentsFetched &&
+        (!hasChangedVisibleLesson &&
+          pendingAssignmentsFetched &&
           (!hasCachedPendingAssignmentIds ||
             areStringArraysEqual(
               cachedPendingAssignmentIds,
@@ -256,6 +284,9 @@ export const loadHomeworkPathway = async (
       };
       await saveHomeworkPath(student, migratedPath);
       pathData = migratedPath;
+    } else if (canReuseExistingPath) {
+      // The assignment set is unchanged. Keep the rendered path and its assets.
+      pathData = existingPath;
     } else if (
       existingPath &&
       pendingAssignmentsFetched &&
@@ -273,9 +304,6 @@ export const loadHomeworkPathway = async (
         await saveHomeworkPath(student, mergedPath);
       }
       pathData = mergedPath;
-    } else if (canReuseExistingPath) {
-      // 1️⃣ If cached path still matches the current pending assignments, reuse it.
-      pathData = existingPath;
     } else {
       // 2️⃣ Need (re)build from assignments (first time / subject change)
       // 2a. Subject filter, if any
@@ -437,10 +465,7 @@ export const loadHomeworkPathway = async (
                 path_id: uuidv4(),
                 lessons: playableLessons,
                 currentIndex: 0,
-                pendingAssignmentIds: playableLessons
-                  .map((lesson) => lesson.assignment_id)
-                  .filter((id): id is string => !!id)
-                  .map(String),
+                pendingAssignmentIds: currentPendingAssignmentIds,
               };
 
               await saveHomeworkPath(student, newHomeworkPath);
@@ -496,7 +521,7 @@ export const loadHomeworkPathway = async (
 
     if (
       (!pathData.lessons || pathData.lessons.length === 0) &&
-      currentPendingAssignmentIds.length > 0 &&
+      pendingAssignmentsForCurrentView.length > 0 &&
       !hasPendingRewardTransition &&
       !hasPendingHomeworkStickerFlow()
     ) {
@@ -549,8 +574,8 @@ export const loadHomeworkPathway = async (
     // 7️⃣ Update chapter & lesson box info
     await syncBoxDetailsFromPath(pathData, subjectId);
 
-    // 8️⃣ Notify structure to re-render
-    setRefreshKey((prev: number) => prev + 1);
+    // Rebuild the SVG only when the visible path actually changed.
+    onPathReady(pathData);
   } catch (error) {
     logger.error('Error in fetchHomeworkPathway:', error);
   } finally {

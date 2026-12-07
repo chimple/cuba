@@ -6,6 +6,24 @@
   width: 100vw;
   display: flex;
   justify-content: flex-end;
+  transition: opacity 220ms ease-out;
+}
+
+.homeworkpathway-skeleton-transition {
+  opacity: 1;
+  pointer-events: none;
+  transition: opacity 220ms ease-out;
+}
+
+.homeworkpathway-skeleton-transition--hide {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .homeworkpathway-structure-div,
+  .homeworkpathway-skeleton-transition {
+    transition: none;
+  }
 }
 
 .homeworkpathway-mascot-wrapper {

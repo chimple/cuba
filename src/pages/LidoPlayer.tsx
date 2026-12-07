@@ -19,7 +19,7 @@ interface LidoPlayerViewProps {
   lessonDetail?: TableTypes<'lesson'>;
   lessonId?: string;
   playerLanguage: string;
-  push: () => void;
+  push: (completedLesson?: boolean) => void;
   scoreCardProgressState: {
     isAborted: boolean;
     isFullPathwayTerminated: boolean;
@@ -122,7 +122,10 @@ const LidoPlayer: FC = () => {
           handleClose={() => setShowDialogBox(false)}
           onContinueButtonClicked={() => {
             setIsLoading(true);
-            push();
+            push(
+              !scoreCardProgressState.isAborted &&
+                !scoreCardProgressState.isFullPathwayTerminated,
+            );
           }}
           progressContext={{
             completedCourseId: courseDetail?.id ?? courseDocId,
