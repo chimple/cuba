@@ -121,6 +121,7 @@ jest.mock('@capacitor/app', () => ({
 }));
 
 const mockApi = {
+  hasStudentResult: jest.fn(),
   getLanguageWithId: jest.fn(),
   getStudentResultInMap: jest.fn(),
   isStudentLinked: jest.fn(),
@@ -158,6 +159,7 @@ describe('Home page (Home tab)', () => {
     (Util.getAllUnlockedRewards as jest.Mock).mockResolvedValue([]);
     (Util.updateSchStdAttb as jest.Mock).mockResolvedValue(undefined);
 
+    mockApi.hasStudentResult.mockResolvedValue(true);
     mockApi.getLanguageWithId.mockResolvedValue({ id: 'lang-1', code: 'en' });
     mockApi.getStudentResultInMap.mockResolvedValue({});
     mockApi.isStudentLinked.mockResolvedValue(true);
@@ -203,14 +205,14 @@ describe('Home page (Home tab)', () => {
     });
   });
 
-  test('shows the pathway immediately while initial Home data is loading', () => {
+  test('shows the eligible pathway while rewards are still loading', async () => {
     (Util.getAllUnlockedRewards as jest.Mock).mockImplementation(
       () => new Promise(() => {}),
     );
 
     render(<Home />);
 
-    expect(screen.getByTestId('learning-pathway')).toBeInTheDocument();
+    expect(await screen.findByTestId('learning-pathway')).toBeInTheDocument();
     expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
   });
 
@@ -258,12 +260,12 @@ describe('Home page (Home tab)', () => {
     );
   });
 
-  test('reuses the pathway scene after exiting a quiz node', () => {
+  test('reuses the pathway scene after exiting a quiz node', async () => {
     mockLocationState = { fromLiveQuiz: true, learning_path: true };
 
     render(<Home />);
 
-    expect(screen.getByTestId('learning-pathway')).toHaveAttribute(
+    expect(await screen.findByTestId('learning-pathway')).toHaveAttribute(
       'data-lesson-return',
       'true',
     );
@@ -359,10 +361,21 @@ describe('Home page (Home tab)', () => {
     ).toBeInTheDocument();
   });
 
-  test('uses the pathway skeleton instead of the empty Home fallback', () => {
+  test('waits for activation eligibility before mounting the pathway', async () => {
+    let resolveEligibility!: (eligible: boolean) => void;
+    mockApi.hasStudentResult.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        resolveEligibility = resolve;
+      }),
+    );
     render(<Home />);
-    expect(screen.getByTestId('learning-pathway')).toBeInTheDocument();
-    expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
+    await waitFor(() => expect(mockApi.hasStudentResult).toHaveBeenCalled());
+    expect(screen.queryByTestId('learning-pathway')).not.toBeInTheDocument();
+    expect(screen.getByTestId('skeleton')).toBeInTheDocument();
+    await act(async () => {
+      resolveEligibility(true);
+    });
+    expect(await screen.findByTestId('learning-pathway')).toBeInTheDocument();
   });
 
   // Covers: calls language API with current student language id

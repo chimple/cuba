@@ -160,47 +160,71 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
 
       const firstHomeworkItem = lessonsToRender[0];
 
-      let fetchedCourse: TableTypes<'course'> | undefined;
-      let fetchedChapter: TableTypes<'chapter'> | undefined;
+      const resolvedLessonImageUrlsPromise = mapInBatches(
+        lessonsToRender,
+        5,
+        async ({ lesson }, lessonIdx) => {
+          const isPlayed = lessonIdx < visualCurrentIndex;
+          const isActive = lessonIdx === visualCurrentIndex;
+          const isValidUrl =
+            typeof lesson.image === 'string' &&
+            /^(https?:\/\/|\/)/.test(lesson.image);
 
-      try {
-        if (!firstHomeworkItem.course_id || !firstHomeworkItem.chapter_id) {
-          throw new Error('Missing homework course/chapter identifiers');
+          const lessonImageUrl =
+            isPlayed || isActive
+              ? isValidUrl
+                ? (lesson.image ?? 'assets/icons/DefaultIcon.png')
+                : 'assets/icons/DefaultIcon.png'
+              : 'assets/icons/NextNodeIcon.svg';
+
+          return await getPathwayImageSrc(lessonImageUrl);
+        },
+      );
+      const resolvedPointerSrcPromise = getPathwayImageSrc(
+        '/pathwayAssets/touchpointer.svg',
+      );
+
+      const metadataPromise = (async () => {
+        let fetchedCourse: TableTypes<'course'> | undefined;
+        let fetchedChapter: TableTypes<'chapter'> | undefined;
+
+        try {
+          if (!firstHomeworkItem.course_id || !firstHomeworkItem.chapter_id) {
+            throw new Error('Missing homework course/chapter identifiers');
+          }
+          const [cData, chData] = await Promise.all([
+            api.getCourse(firstHomeworkItem.course_id),
+            api.getChapterById(firstHomeworkItem.chapter_id),
+          ]);
+          fetchedCourse = cData;
+          fetchedChapter = chData;
+        } catch (err) {
+          logger.warn(
+            'Offline: Could not fetch Course/Chapter metadata. Using fallbacks.',
+          );
+          // Create minimal fallbacks so the UI doesn't crash
+          fetchedCourse = {
+            id: firstHomeworkItem.course_id,
+            name: 'Course',
+            subject_id: 'unknown',
+          } as TableTypes<'course'>;
+          fetchedChapter = {
+            id: firstHomeworkItem.chapter_id,
+            name: 'Chapter',
+          } as TableTypes<'chapter'>;
         }
-        const [cData, chData] = await Promise.all([
-          api.getCourse(firstHomeworkItem.course_id),
-          api.getChapterById(firstHomeworkItem.chapter_id),
-        ]);
-        fetchedCourse = cData;
-        fetchedChapter = chData;
-      } catch (err) {
-        logger.warn(
-          'Offline: Could not fetch Course/Chapter metadata. Using fallbacks.',
-        );
-        // Create minimal fallbacks so the UI doesn't crash
-        fetchedCourse = {
-          id: firstHomeworkItem.course_id,
-          name: 'Course',
-          subject_id: 'unknown',
-        } as TableTypes<'course'>;
-        fetchedChapter = {
-          id: firstHomeworkItem.chapter_id,
-          name: 'Chapter',
-        } as TableTypes<'chapter'>;
-      }
 
-      if (!fetchedCourse || !fetchedChapter) {
-        logger.error('Could not determine course/chapter data.');
-        fetchedCourse = {
-          id: firstHomeworkItem.course_id,
-        } as TableTypes<'course'>;
-        fetchedChapter = {
-          id: firstHomeworkItem.chapter_id,
-        } as TableTypes<'chapter'>;
-      }
-
-      setCurrentCourse(fetchedCourse);
-      setCurrentChapter(fetchedChapter);
+        if (!fetchedCourse || !fetchedChapter) {
+          logger.error('Could not determine course/chapter data.');
+          fetchedCourse = {
+            id: firstHomeworkItem.course_id,
+          } as TableTypes<'course'>;
+          fetchedChapter = {
+            id: firstHomeworkItem.chapter_id,
+          } as TableTypes<'chapter'>;
+        }
+        return { fetchedCourse, fetchedChapter };
+      })();
 
       const lessons = lessonsToRender.map((item) => item.lesson);
       const currentStudent = Util.getCurrentStudent();
@@ -343,6 +367,10 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
         ),
         stickerPreviewPromise,
       ]);
+      const { fetchedCourse, fetchedChapter } = await metadataPromise;
+      setCurrentCourse(fetchedCourse);
+      setCurrentChapter(fetchedChapter);
+
       let didScheduleStickerCompletionPopup = false;
       let didDispatchStickerCompletionPopupImmediately = false;
       if (
@@ -405,33 +433,12 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
         sessionStorage.removeItem(PENDING_HOMEWORK_REWARD_TRANSITION_KEY);
       }
 
-      const resolvedLessonImageUrls = await mapInBatches(
-        lessonsToRender,
-        5,
-        async ({ lesson }, lessonIdx) => {
-          const isPlayed = lessonIdx < visualCurrentIndex;
-          const isActive = lessonIdx === visualCurrentIndex;
-          const isValidUrl =
-            typeof lesson.image === 'string' &&
-            /^(https?:\/\/|\/)/.test(lesson.image);
-
-          const lessonImageUrl =
-            isPlayed || isActive
-              ? isValidUrl
-                ? (lesson.image ?? 'assets/icons/DefaultIcon.png')
-                : 'assets/icons/DefaultIcon.png'
-              : 'assets/icons/NextNodeIcon.svg';
-
-          return await getPathwayImageSrc(lessonImageUrl);
-        },
-      );
+      const resolvedLessonImageUrls = await resolvedLessonImageUrlsPromise;
       const resolvedHaloSrc =
         typeof haloPath === 'string'
           ? await getPathwayImageSrc(haloPath)
           : haloPath;
-      const resolvedPointerSrc = await getPathwayImageSrc(
-        '/pathwayAssets/touchpointer.svg',
-      );
+      const resolvedPointerSrc = await resolvedPointerSrcPromise;
       const resolvedStickerImageSrc =
         typeof stickerPreviewPayload?.nextStickerImage === 'string'
           ? await getPathwayImageSrc(stickerPreviewPayload.nextStickerImage)

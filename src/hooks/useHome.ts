@@ -1,3 +1,4 @@
+import { getHomeActivationEligibility } from './getHomeActivationEligibility';
 import { IonPage, IonHeader, useIonViewWillEnter } from '@ionic/react';
 import { FC, useEffect, useRef, useState } from 'react';
 import {
@@ -67,6 +68,9 @@ export const useHome = () => {
   const [pendingLiveQuizCount, setPendingLiveQuizCount] = useState<number>(0);
   const [pendingAssignmentCount, setPendingAssignmentCount] =
     useState<number>(0);
+  const [activationStudentId, setActivationStudentId] = useState<string | null>(
+    null,
+  );
   const [showActivationLessonBanner, setShowActivationLessonBanner] =
     useState<boolean>(false);
   const history = useHistory();
@@ -164,6 +168,7 @@ export const useHome = () => {
       return;
     }
     if (isReturnFromLidoOrSwitchProfile) {
+      void resolveActivationEligibility(student);
       setIsLoading(false);
       return;
     }
@@ -228,6 +233,13 @@ export const useHome = () => {
     setRefreshKey((oldKey) => oldKey + 1);
     window.removeEventListener('JoinClassListner', handleJoinClassEvent);
   };
+  const resolveActivationEligibility = async (student: TableTypes<'user'>) => {
+    setShowActivationLessonBanner(
+      await getHomeActivationEligibility(student.id, api),
+    );
+    setActivationStudentId(student.id);
+  };
+
   const initData = async () => {
     const student = Util.getCurrentStudent();
     if (!student) {
@@ -240,25 +252,7 @@ export const useHome = () => {
       localStorage.setItem(LANGUAGE, tempLangCode);
       await i18n.changeLanguage(tempLangCode);
     }
-    const hasStudentResult =
-      typeof api.hasStudentResult === 'function'
-        ? await api.hasStudentResult(student.id)
-        : true;
-
-    let playedNow = false;
-    try {
-      const studentResultStr = sessionStorage.getItem(STUDENT_RESULT);
-      if (studentResultStr) {
-        const studentResultObj = JSON.parse(studentResultStr);
-        if (studentResultObj && studentResultObj[student.id] === true) {
-          playedNow = true;
-        }
-      }
-    } catch (e) {
-      logger.error('Failed to parse studentResult from sessionStorage', e);
-    }
-
-    setShowActivationLessonBanner(!hasStudentResult && !playedNow);
+    await resolveActivationEligibility(student);
     const studentResult = await api.getStudentResultInMap(student.id);
     if (!!studentResult) {
       setLessonResultMap(studentResult);
@@ -595,5 +589,6 @@ export const useHome = () => {
     setPendingAssignmentCount,
     setPendingLiveQuizCount,
     showActivationLessonBanner,
+    isActivationResolved: activationStudentId === Util.getCurrentStudent()?.id,
   };
 };

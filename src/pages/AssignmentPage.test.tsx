@@ -13,7 +13,13 @@ import { Util } from '../utility/util';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { useFeatureIsOn } from '@growthbook/growthbook-react';
-import { PAGES, LIVE_QUIZ, TABLES, CURRENT_CLASS } from '../common/constants';
+import {
+  PAGES,
+  LIVE_QUIZ,
+  TABLES,
+  CURRENT_CLASS,
+  IS_CONECTED,
+} from '../common/constants';
 
 /* ======================================================
    i18n MOCK (CHAINABLE – IMPORTANT)
@@ -252,6 +258,14 @@ describe('AssignmentPage', () => {
     (Util.getCurrentStudent as jest.Mock).mockReturnValue({
       id: 'unlinked-pathway',
     });
+    localStorage.setItem(
+      CURRENT_CLASS,
+      JSON.stringify({ id: 'stale-class', school_id: 'school-1' }),
+    );
+    localStorage.setItem(
+      IS_CONECTED,
+      JSON.stringify({ 'unlinked-pathway': false }),
+    );
     mockApi.getStudentClassesAndSchools.mockResolvedValue({
       classes: [],
       schools: [],
@@ -271,6 +285,31 @@ describe('AssignmentPage', () => {
     expect(
       screen.queryByText('HomeworkPathway Component'),
     ).not.toBeInTheDocument();
+  });
+
+  test('shows the Homework skeleton immediately when the class is cached', () => {
+    (useFeatureIsOn as jest.Mock).mockReturnValue(true);
+    mockGetFeatureValue.mockReturnValue(true);
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'cached-class',
+    });
+    localStorage.setItem(
+      CURRENT_CLASS,
+      JSON.stringify({ id: 'class-1', school_id: 'school-1' }),
+    );
+    localStorage.setItem(IS_CONECTED, JSON.stringify({ 'cached-class': true }));
+    mockApi.getStudentClassesAndSchools.mockReturnValue(new Promise(() => {}));
+
+    render(
+      <MemoryRouter>
+        <AssignmentPage assignmentCount={assignmentCount} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId('skeleton-loading')).toHaveAttribute(
+      'data-header',
+      'HOMEWORK_PATHWAY',
+    );
   });
 
   test('renders LessonSlider when homework pathway OFF', async () => {

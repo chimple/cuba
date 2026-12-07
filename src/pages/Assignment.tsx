@@ -2,6 +2,7 @@ import './Assignment.css';
 import { useAssignmentPage } from '../hooks/useAssignmentPage';
 import { TRACKABLE_IDS, getTrackableProps } from '../analytics/trackable';
 import { HOMEWORK_PATHWAY_SKELETON_HEADER } from '../components/SkeltonLoading';
+import { schoolUtil } from '../utility/schoolUtil';
 
 const AssignmentPage = (
   props: Parameters<typeof useAssignmentPage>[0] & {
@@ -32,6 +33,7 @@ const AssignmentPage = (
     isHomeworkPathwayOnLocal,
     isHomeworkModeResolved,
     isLinked,
+    isLinkStatusResolved,
     lessonChapterMap,
     lessonResultMap,
     lessons,
@@ -59,6 +61,11 @@ const AssignmentPage = (
     (!loading ||
       hasLoadedAssignments ||
       (isLinked && isHomeworkPathwayOnLocal));
+  const showHomeworkSkeleton =
+    isLinkStatusResolved &&
+    isLinked &&
+    Boolean(currentClass ?? schoolUtil.getCurrentClass()) &&
+    (isHomeworkPathwayOnLocal || !isHomeworkModeResolved);
 
   return showContent ? (
     <div>
@@ -197,7 +204,7 @@ const AssignmentPage = (
       <SkeltonLoading
         isLoading={true}
         header={
-          isHomeworkModeResolved && isHomeworkPathwayOnLocal && currentClass
+          showHomeworkSkeleton
             ? HOMEWORK_PATHWAY_SKELETON_HEADER
             : HOMEHEADERLIST.ASSIGNMENT
         }

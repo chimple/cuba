@@ -30,6 +30,7 @@ import ActivationLessonBanner from '../components/activationLesson/ActivationLes
 import { fetchLessonsById } from '../components/assignment/homeworkPathwayHelpers';
 import { schoolUtil } from '../utility/schoolUtil';
 import { useHomeworkDownloads } from './useHomeworkDownloads';
+import getCachedLinkStatus from './getCachedLinkStatus';
 
 type HomeworkSnapshot = {
   assignments: TableTypes<'assignment'>[];
@@ -64,11 +65,17 @@ export const useAssignmentPage = ({
   const classId = schoolUtil.getCurrentClass()?.id ?? '';
   const snapshotKey = studentId ? `${studentId}:${classId}` : null;
   const snapshot = snapshotKey ? homeworkSnapshots.get(snapshotKey) : undefined;
+  const cachedLinkStatus = getCachedLinkStatus(studentId);
   const [loading, setLoading] = useState(!snapshot);
   const [hasLoadedAssignments, setHasLoadedAssignments] = useState(!!snapshot);
   const [showActivationLessonBanner, setShowActivationLessonBanner] =
     useState<boolean>(snapshot?.showActivationLessonBanner ?? false);
-  const [isLinked, setIsLinked] = useState(snapshot?.isLinked ?? true);
+  const [isLinked, setIsLinked] = useState(
+    snapshot?.isLinked ?? cachedLinkStatus ?? true,
+  );
+  const [isLinkStatusResolved, setIsLinkStatusResolved] = useState(
+    snapshot !== undefined || cachedLinkStatus !== undefined,
+  );
   const [currentClass, setCurrentClass] = useState<
     TableTypes<'class'> | undefined
   >(snapshot?.currentClass);
@@ -179,10 +186,12 @@ export const useAssignmentPage = ({
       history.replace(PAGES.SELECT_MODE);
       return;
     }
-    const hasStudentResult =
+    const [hasStudentResult, linkedData] = await Promise.all([
       typeof api.hasStudentResult === 'function'
-        ? await api.hasStudentResult(student.id)
-        : true;
+        ? api.hasStudentResult(student.id)
+        : Promise.resolve(true),
+      api.getStudentClassesAndSchools(student.id),
+    ]);
 
     let playedNow = false;
     try {
@@ -199,7 +208,6 @@ export const useAssignmentPage = ({
 
     const activationBanner = !hasStudentResult && !playedNow;
     setShowActivationLessonBanner(activationBanner);
-    const linkedData = await api.getStudentClassesAndSchools(student.id);
     if (!linkedData?.classes.length) {
       homeworkSnapshots.set(`${student.id}:`, {
         assignments: [],
@@ -211,11 +219,14 @@ export const useAssignmentPage = ({
         showActivationLessonBanner: activationBanner,
       });
       setIsLinked(false);
+      setIsLinkStatusResolved(true);
       setHasLoadedAssignments(true);
       setLoading(false);
       return;
     }
     const classDoc = linkedData.classes[0];
+    setIsLinked(true);
+    setIsLinkStatusResolved(true);
     setCurrentClass(classDoc);
     Util.setCurrentClass(classDoc);
     const nextSchoolName =
@@ -563,6 +574,7 @@ export const useAssignmentPage = ({
     isHomeworkPathwayOnLocal,
     isHomeworkModeResolved,
     isLinked,
+    isLinkStatusResolved,
     lessonChapterMap,
     lessonResultMap,
     lessons,

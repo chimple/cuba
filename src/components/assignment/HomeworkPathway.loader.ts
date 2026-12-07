@@ -571,11 +571,11 @@ export const loadHomeworkPathway = async (
       localStorage.removeItem(HOMEWORK_PATHWAY);
     }
 
-    // 7️⃣ Update chapter & lesson box info
-    await syncBoxDetailsFromPath(pathData, subjectId);
-
     // Rebuild the SVG only when the visible path actually changed.
     onPathReady(pathData);
+
+    // 7️⃣ Update chapter & lesson box info while the pathway renders.
+    await syncBoxDetailsFromPath(pathData, subjectId);
   } catch (error) {
     logger.error('Error in fetchHomeworkPathway:', error);
   } finally {

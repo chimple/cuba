@@ -55,6 +55,7 @@ const Home = () => {
     setPendingAssignmentCount,
     setPendingLiveQuizCount,
     showActivationLessonBanner,
+    isActivationResolved,
   } = useHome();
   const shownPathwayStudentId = useRef<string | null>(null);
   const shownAssignmentStudentId = useRef<string | null>(null);
@@ -66,17 +67,22 @@ const Home = () => {
     (isAssignmentVisible ||
       shownAssignmentStudentId.current === currentStudentId);
   const isPathwayVisible =
+    isActivationResolved &&
     currentHeader === HOMEHEADERLIST.HOME &&
     !!canShowAvatar &&
     !showActivationLessonBanner;
   if (isPathwayVisible) shownPathwayStudentId.current = currentStudentId;
   const keepPathwayMounted =
+    isActivationResolved &&
+    !showActivationLessonBanner &&
     !!currentStudentId &&
     (isPathwayVisible || shownPathwayStudentId.current === currentStudentId);
   // The pathway owns its initial skeleton, so Home can render it immediately
   // while reward and student metadata continue loading.
   const showHomeImmediately =
-    currentHeader === HOMEHEADERLIST.HOME && !!currentStudentId;
+    currentHeader === HOMEHEADERLIST.HOME &&
+    !!currentStudentId &&
+    isActivationResolved;
 
   useEffect(() => {
     const currentStudentId = Util.getCurrentStudent()?.id;
@@ -188,7 +194,8 @@ const Home = () => {
             )}
           </div>
         ) : null}
-        {isLoading &&
+        {(isLoading ||
+          (currentHeader === HOMEHEADERLIST.HOME && !isActivationResolved)) &&
           currentHeader !== HOMEHEADERLIST.ASSIGNMENT &&
           !showHomeImmediately && (
             <SkeltonLoading isLoading header={currentHeader} />

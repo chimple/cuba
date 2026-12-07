@@ -287,6 +287,7 @@ export const useHomeworkPathwayController = ({
         setIsHomeworkComplete,
         setLoading,
         onPathReady: (path: HomeworkPath) => {
+          setLoadedStudentId(student.id);
           const signature = JSON.stringify({
             currentIndex: path.currentIndex,
             isPlaceholderSnapshot: path.isPlaceholderSnapshot,
