@@ -13,9 +13,11 @@ import {
   CURRENT_HEADER,
   IS_CONECTED,
   IS_REWARD_FEATURE_ON,
+  LANGUAGE,
   LIVE_QUIZ,
   PAGES,
 } from '../common/constants';
+import i18n from '../i18n';
 import { updateLocalAttributes } from '../growthbook/Growthbook';
 import PopupManager from '../components/GenericPopUp/GenericPopUpManager';
 import { GENERIC_POP_UP } from '../common/constants';
@@ -256,13 +258,17 @@ describe('Home page (Home tab)', () => {
     expect(screen.getByTestId('skeleton')).toBeInTheDocument();
   });
 
-  // Covers: calls language API with current student language id
+  // Covers: applies the language resolved by school sync without another lookup
 
-  test('calls language API with current student language id', async () => {
+  test('applies the resolved language without a duplicate language lookup', async () => {
+    (Util.updateSchStdAttb as jest.Mock).mockImplementationOnce(async () => {
+      localStorage.setItem(LANGUAGE, 'kn');
+    });
     render(<Home />);
     await waitFor(() => {
-      expect(mockApi.getLanguageWithId).toHaveBeenCalledWith('lang-1');
+      expect(i18n.changeLanguage).toHaveBeenCalledWith('kn');
     });
+    expect(mockApi.getLanguageWithId).not.toHaveBeenCalled();
   });
 
   // Covers: calls downloaded-lesson and background initialization helpers
