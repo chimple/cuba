@@ -18,6 +18,16 @@ import org.json.JSONObject;
 public class OfflineContentPlugin extends Plugin {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
+    @Override
+    public void load() {
+        super.load();
+        OfflineContentImporter.setImportCompletedListener(() -> {
+            JSObject result = new JSObject();
+            result.put("success", true);
+            notifyListeners("offlineImportCompleted", result);
+        });
+    }
+
     @PluginMethod
     public void extractLesson(PluginCall call) {
         String bundleId = call.getString("bundleId");

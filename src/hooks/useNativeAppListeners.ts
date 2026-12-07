@@ -40,6 +40,13 @@ type RichLocalNotificationsPlugin = {
   getPendingAction(): Promise<ExtraData | undefined>;
 };
 
+type OfflineContentEventPlugin = {
+  addListener(
+    eventName: 'offlineImportCompleted',
+    listenerFunc: (data: { success?: boolean }) => void,
+  ): Promise<PluginListenerHandle>;
+};
+
 const processNotificationData = (data: ExtraData | undefined) => {
   Util.navigateTabByNotificationData(data);
 };
@@ -82,7 +89,7 @@ export const useNativeAppListeners = () => {
     let notificationOpenedListener: PluginListenerHandle | undefined;
     let localNotificationActionListener: PluginListenerHandle | undefined;
     let richLocalNotificationActionListener: PluginListenerHandle | undefined;
-    let offlineMetadataPoll: number | undefined;
+    let offlineImportListener: PluginListenerHandle | undefined;
 
     void Promise.resolve(
       CapApp.addListener?.('appStateChange', (state) => {
@@ -172,11 +179,16 @@ export const useNativeAppListeners = () => {
       });
 
       if (Capacitor.getPlatform() === 'android') {
-        // The share/import activity can finish after this WebView starts.
-        // Poll briefly so PAL metadata is merged as soon as the sidecar appears.
-        offlineMetadataPoll = window.setInterval(() => {
-          void Util.syncImportedContentMetadata();
-        }, 5000);
+        const offlineContentPlugin =
+          registerPlugin<OfflineContentEventPlugin>('OfflineContent');
+        void offlineContentPlugin
+          .addListener('offlineImportCompleted', () => {
+            void Util.syncImportedLessonIds();
+            void Util.syncImportedContentMetadata();
+          })
+          .then((listener) => {
+            offlineImportListener = listener;
+          });
       }
     }
 
@@ -196,9 +208,7 @@ export const useNativeAppListeners = () => {
       notificationOpenedListener?.remove();
       localNotificationActionListener?.remove();
       richLocalNotificationActionListener?.remove();
-      if (offlineMetadataPoll !== undefined) {
-        window.clearInterval(offlineMetadataPoll);
-      }
+      offlineImportListener?.remove();
       window.removeEventListener(
         DAILY_REWARDS_ACTIVITY_CHANGED,
         onPathwayActivityChanged,

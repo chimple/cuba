@@ -43,8 +43,13 @@ final class OfflineContentImporter {
     private static final int BUFFER_SIZE = 8192;
     private static final AtomicBoolean IMPORT_RUNNING = new AtomicBoolean(false);
     private static final Object CONTENT_LOCK = new Object();
+    private static volatile Runnable importCompletedListener;
 
     private OfflineContentImporter() {}
+
+    static void setImportCompletedListener(Runnable listener) {
+        importCompletedListener = listener;
+    }
 
     static void registerExistingObb(Context context) {
         File root = context.getExternalFilesDir(null);
@@ -119,6 +124,14 @@ final class OfflineContentImporter {
             Log.i(TAG, "Offline content import completed; OBB=" + destination.getAbsolutePath());
             notifyUser(context, "Offline lessons imported");
             Log.i(TAG, "Import completed successfully; storage remaining=" + availableBytes(obbDirectory) + " bytes");
+            Runnable listener = importCompletedListener;
+            if (listener != null) {
+                try {
+                    listener.run();
+                } catch (Exception callbackError) {
+                    Log.w(TAG, "Unable to notify offline import completion", callbackError);
+                }
+            }
         } catch (Exception error) {
             Log.e(TAG, "Offline content import failed", error);
             String reason = error.getMessage() == null ? "unknown error" : error.getMessage();
@@ -232,6 +245,12 @@ final class OfflineContentImporter {
         if (root == null) root = context.getFilesDir();
         File temp = new File(root, bundleId + ".offline-tmp");
         File active = new File(root, bundleId);
+        File index = new File(active, "index.xml");
+        File config = new File(active, "config.json");
+        if (index.isFile() || config.isFile()) {
+            Log.i(TAG, "Lesson already extracted: " + active.getAbsolutePath());
+            return true;
+        }
         synchronized (CONTENT_LOCK) {
             Log.i(TAG, "Lesson extraction requested: bundleId=" + bundleId);
             deleteRecursively(temp);
