@@ -158,11 +158,12 @@ export const initializeSelectMode = async (ctx: any) => {
   const hasAutoUserRole =
     hasAutoUserRoleFromSchoolEntries || (filteredSchools?.length ?? 0) > 0;
   const restoredSchoolForModeId = restoredSchoolForMode?.id;
-  const restoredSchoolRole = restoredSchoolForModeId
+  const restoredSchoolEntry = restoredSchoolForModeId
     ? allSchool.find(
         (entry: any) => entry.school.id === restoredSchoolForModeId,
-      )?.role
+      )
     : undefined;
+  const restoredSchoolRole = restoredSchoolEntry?.role;
   if (restoredSchoolRole) {
     setCurrentSchoolRole(restoredSchoolRole);
   }
@@ -172,7 +173,10 @@ export const initializeSelectMode = async (ctx: any) => {
       ? isAutoUserRole(restoredSchoolRole)
       : true;
     if (isSchoolMode && shouldApplyRestoredAutoUserLanguage) {
-      await applyAutoUserModeLanguage(api, restoredSchoolForMode);
+      await applyAutoUserModeLanguage(
+        api,
+        restoredSchoolEntry?.school ?? restoredSchoolForMode,
+      );
     }
   } else if (isSchoolMode) {
     await changeLanguage();

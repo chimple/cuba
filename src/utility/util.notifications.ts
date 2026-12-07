@@ -22,6 +22,10 @@ import { getAppSearchParams } from './routerLocation';
 import { UtilLessonProgress } from './util.lessonProgress';
 import logger from './logger';
 import { updateFirebaseAnalyticsContext } from '../services/Firebase';
+import {
+  getStoredStudentSchoolLanguagePreference,
+  resolveStudentSchoolLanguageCode,
+} from './studentSchoolLanguage';
 
 declare global {
   interface Window {
@@ -63,6 +67,30 @@ export class UtilNotifications extends UtilLessonProgress {
     isStudent: boolean = true,
   ) => {
     const api = ServiceConfig.getI().apiHandler;
+    if (student) {
+      const storedPreference =
+        getStoredStudentSchoolLanguagePreference(student);
+      const currentLanguageId = student.language_id ?? null;
+      const shouldKeepSchoolLanguage =
+        storedPreference &&
+        (currentLanguageId === storedPreference.studentLanguageId ||
+          currentLanguageId === storedPreference.schoolLanguageId);
+
+      if (shouldKeepSchoolLanguage) {
+        // Profile refreshes return the saved language; keep the active school override.
+        student = {
+          ...student,
+          language_id: storedPreference.schoolLanguageId,
+        };
+        if (langFlag || isStudent) {
+          languageCode =
+            (await resolveStudentSchoolLanguageCode(
+              api,
+              storedPreference.schoolLanguageId,
+            )) ?? storedPreference.appLanguage;
+        }
+      }
+    }
     api.currentStudent = student !== null ? student : undefined;
 
     // Keep Firebase's persistent user context in sync with the selected child.

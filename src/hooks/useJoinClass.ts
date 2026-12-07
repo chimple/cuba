@@ -2,6 +2,10 @@ import { t } from 'i18next';
 import { FC, useEffect, useRef, useState } from 'react';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { Util } from '../utility/util';
+import {
+  applyStudentSchoolLanguage,
+  getStudentLanguagePreference,
+} from '../utility/studentSchoolLanguage';
 import { Capacitor, PluginListenerHandle } from '@capacitor/core';
 import { Keyboard } from '@capacitor/keyboard';
 import { useHistory, useLocation } from 'react-router';
@@ -226,7 +230,7 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
           student.image!,
           student.curriculum_id!,
           student.grade_id!,
-          student.language_id!,
+          getStudentLanguagePreference(student)!,
         );
         logJoinDebug('Student profile update completed before join', 'onJoin', {
           studentId: student.id,
@@ -277,6 +281,12 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
         });
         await schoolUtil.setCurrentSchool(schoolData);
         await schoolUtil.setCurrentClass(classData);
+        await applyStudentSchoolLanguage(
+          api,
+          Util.getCurrentStudent() ?? student,
+          schoolData,
+          Util.setCurrentStudent,
+        );
         await api.updateSchoolLastModified(inviteData['school_id']);
         await api.updateClassLastModified(inviteData['class_id']);
         await api.updateUserLastModified(student.id);

@@ -13,11 +13,9 @@ import {
   IS_CONECTED,
   TableTypes,
   LANGUAGE,
-  LANG,
   IS_REWARD_FEATURE_ON,
   GENERIC_POP_UP,
   SOURCE,
-  STUDENT_RESULT,
   CURRENT_HEADER,
 } from '../common/constants';
 import HomeHeader from '../components/HomeHeader';
@@ -224,9 +222,9 @@ export const useHome = () => {
     Util.loadBackgroundImage();
   }, [currentHeader, canShowAvatar]);
   const handleJoinClassEvent = async (event: Event) => {
+    // The join flow applies language from its fetched school record directly.
+    await Util.updateSchStdAttb(false);
     await getAssignments(true);
-    // Rebuild student-school attributes immediately after a class join.
-    await Util.updateSchStdAttb();
     setGbUpdated(true);
     setCanShowAvatar(true);
     setIsStudentLinked(true);
@@ -241,17 +239,17 @@ export const useHome = () => {
   };
 
   const initData = async () => {
-    const student = Util.getCurrentStudent();
-    if (!student) {
+    const selectedStudent = Util.getCurrentStudent();
+    if (!selectedStudent) {
       history.replace(PAGES.SELECT_MODE);
       return;
     }
-    const langDoc = await api.getLanguageWithId(student.language_id ?? '');
-    if (langDoc) {
-      const tempLangCode = langDoc.code ?? LANG.ENGLISH;
-      localStorage.setItem(LANGUAGE, tempLangCode);
-      await i18n.changeLanguage(tempLangCode);
-    }
+    await Util.updateSchStdAttb();
+    setGbUpdated(true);
+    const student = Util.getCurrentStudent() ?? selectedStudent;
+    // Reapply the resolved app language without fetching the language again.
+    const tempLangCode = localStorage.getItem(LANGUAGE);
+    if (tempLangCode) await i18n.changeLanguage(tempLangCode);
     await resolveActivationEligibility(student);
     const studentResult = await api.getStudentResultInMap(student.id);
     if (!!studentResult) {
@@ -287,13 +285,6 @@ export const useHome = () => {
     await fetchData();
     await isLinked();
     await getAssignments(true);
-
-    // Call these to ensure attributes are set on Home load
-    const updateAtb = async () => {
-      await Util.updateSchStdAttb();
-      setGbUpdated(true);
-    };
-    updateAtb();
 
     const urlParams = getAppSearchParams();
     if (urlParams.get('page') === PAGES.JOIN_CLASS) {

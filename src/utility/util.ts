@@ -5,6 +5,7 @@ import { ServiceConfig } from '../services/ServiceConfig';
 import { updateLocalAttributes } from '../growthbook/Growthbook';
 import logger from './logger';
 import { UtilHomeworkAudio } from './util.homeworkAudio';
+import { applyStudentSchoolLanguage } from './studentSchoolLanguage';
 
 declare global {
   interface Window {
@@ -28,13 +29,23 @@ export class Util extends UtilHomeworkAudio {
     return localStorage.getItem('isRespectMode') === 'true';
   }
 
-  public static async updateSchStdAttb(): Promise<any[]> {
+  public static async updateSchStdAttb(
+    applyStudentLanguage: boolean = true,
+  ): Promise<void> {
     try {
       const student = Util.getCurrentStudent();
-      if (!student?.id) return [];
+      if (!student?.id) return;
       const api = ServiceConfig.getI().apiHandler;
       const linkedData = await api.getStudentClassesAndSchools(student.id);
       if (!linkedData) {
+        if (applyStudentLanguage) {
+          await applyStudentSchoolLanguage(
+            api,
+            student,
+            undefined,
+            Util.setCurrentStudent,
+          );
+        }
         api.currentClass = undefined;
         localStorage.removeItem(CURRENT_CLASS);
         // Clear school targeting when the active student has no linkage data.
@@ -45,8 +56,17 @@ export class Util extends UtilHomeworkAudio {
           classes: [],
           school_name: null,
         });
-        return [];
+        return;
       }
+      if (applyStudentLanguage) {
+        await applyStudentSchoolLanguage(
+          api,
+          student,
+          linkedData.schools[0],
+          Util.setCurrentStudent,
+        );
+      }
+      const activeStudent = Util.getCurrentStudent() ?? student;
       const device = await Util.logDeviceInfo();
       const resolvedSchoolIds = linkedData.schools.map(
         (item: TableTypes<'school'>) => item.id,
@@ -56,7 +76,7 @@ export class Util extends UtilHomeworkAudio {
         localStorage.removeItem(CURRENT_CLASS);
       }
       const attributeParams = {
-        studentDetails: student,
+        studentDetails: activeStudent,
         schools: resolvedSchoolIds,
         school_ids: resolvedSchoolIds,
         school_name: linkedData.schools[0]?.name,
@@ -64,10 +84,8 @@ export class Util extends UtilHomeworkAudio {
         ...device,
       };
       updateLocalAttributes(attributeParams);
-      return [];
     } catch (error) {
       logger.error('[Util.updateSchStdAttb] failed:', error);
-      return [];
     }
   }
 

@@ -490,7 +490,6 @@ export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
     }
 
     const resultRowsChanged = (data.get(TABLES.Result)?.length ?? 0) > 0;
-
     if (!isInitialFetch && !isRefreshSync) {
       const new_school = data.get(TABLES.School);
       const school_user_data = data.get(TABLES.SchoolUser);
@@ -501,7 +500,6 @@ export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
         (data.get(TABLES.ClassUser)?.length ?? 0) > 0;
       if ((new_school && new_school?.length > 0) || hasSelectionUpdates) {
         const localSchoolRaw = localStorage.getItem(SCHOOL);
-
         if (localSchoolRaw) {
           let localSchool: TableTypes<'school'>;
 
@@ -513,7 +511,6 @@ export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
           }
 
           const localSchoolId = localSchool?.id;
-
           if (!localSchoolId || !Array.isArray(school_user_data)) {
             return { resultRowsChanged };
           }
@@ -547,6 +544,8 @@ export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
         await this.reconcileCurrentClassSelection();
       }
     }
+
+    if (data.get(TABLES.School)?.length) await Util.updateSchStdAttb();
 
     return { resultRowsChanged };
   }
