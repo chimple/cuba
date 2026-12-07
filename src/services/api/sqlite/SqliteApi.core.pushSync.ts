@@ -40,16 +40,15 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
     if (!this._db) return false;
     // Results have their own resilient pipeline below. Everything else keeps
     // the original ordered, fail-fast queue processing behavior.
-    const standardTables = tableNames.filter(
-      (tableName) => tableName !== TABLES.Result,
-    );
-    if (standardTables.length === 0) return true;
-    const tables = "'" + standardTables.join("', '") + "'";
-
-    const tablePushSync = `SELECT * FROM push_sync_info WHERE table_name IN (${tables}) ORDER BY created_at;`;
+    // Keep the exact legacy query shape. Filtering in SQL changed SQLite's
+    // tie ordering for rows sharing the same created_at second (user versus
+    // parent_user), which broke foreign-key dependent pushes. Result rows are
+    // removed after the query so standard rows retain their legacy order.
+    const tablePushSync = `SELECT * FROM push_sync_info ORDER BY created_at;`;
     let res: any[] = [];
     try {
-      res = (await this._db.query(tablePushSync)).values ?? [];
+      const queuedRows = (await this._db.query(tablePushSync)).values ?? [];
+      res = queuedRows.filter((row) => row.table_name !== TABLES.Result);
       logger.info('🚀 ~ syncDB ~ tablePushSync:', res);
 
       this.updateDebugInfo(res.length, 0, 0); //update debug info
@@ -368,7 +367,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
         this._retryRefreshTables.push(...refreshTables);
       }
       this._syncRequestedAgain = true;
-      await this.pushResultsSafely();
       return true;
     }
     this._syncInProgress = true;
