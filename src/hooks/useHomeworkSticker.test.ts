@@ -13,6 +13,7 @@ import {
   REWARD_LEARNING_PATH,
   STICKER_BOOK_CELEBRATION_POPUP_ENABLED,
   STICKER_BOOK_COMPLETION_POPUP,
+  STICKER_BOOK_COMPLETION_READY_EVENT,
   STICKER_BOOK_PREVIEW_ENABLED,
 } from '../common/constants';
 import {
@@ -91,6 +92,43 @@ describe('useHomeworkSticker', () => {
   afterAll(() => {
     window.requestAnimationFrame = originalRequestAnimationFrame;
     window.cancelAnimationFrame = originalCancelAnimationFrame;
+  });
+
+  test('ignores learning pathway sticker completion events', () => {
+    const container = document.createElement('div');
+    renderHook(() =>
+      useHomeworkSticker({
+        containerRef: { current: container },
+        riveContainer: document.createElement('div'),
+        currentMascotStateValue: 1,
+        reloadHomeworkPathway: jest.fn(),
+        onFinalHomeworkStickerComplete: jest.fn(),
+        playMascotAudioFromLocalPath: jest.fn().mockResolvedValue(true),
+        playRewardAudio: jest.fn().mockResolvedValue(undefined),
+      }),
+    );
+    sessionStorage.setItem(
+      AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
+      JSON.stringify({ studentId: 'student-1' }),
+    );
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(STICKER_BOOK_COMPLETION_READY_EVENT, {
+          detail: {
+            source: 'learning_pathway',
+            stickerBookId: 'book-1',
+            stickerBookTitle: 'Sticker Book',
+            stickerBookSvgUrl: '',
+            collectedStickerIds: ['sticker-1'],
+          },
+        }),
+      );
+    });
+
+    expect(
+      sessionStorage.getItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY),
+    ).not.toBeNull();
   });
 
   test('waits for sticker audio stop before completing final homework flow', async () => {

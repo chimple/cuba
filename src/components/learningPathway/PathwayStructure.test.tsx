@@ -1015,6 +1015,29 @@ describe('PathwayStructure', () => {
     ).toBeNull();
   });
 
+  test('ignores homework sticker completion events', async () => {
+    sessionStorage.setItem(
+      AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
+      JSON.stringify({ studentId: 'student-1' }),
+    );
+    render(<PathwayStructure />);
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(STICKER_BOOK_COMPLETION_READY_EVENT, {
+          detail: { ...buildCompletionData(), source: 'homework_pathway' },
+        }),
+      );
+    });
+
+    expect(
+      screen.queryByTestId('sticker-book-completion-popup'),
+    ).not.toBeInTheDocument();
+    expect(
+      sessionStorage.getItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY),
+    ).not.toBeNull();
+  });
+
   test('ignores invalid sticker completion ready events', async () => {
     render(<PathwayStructure />);
 

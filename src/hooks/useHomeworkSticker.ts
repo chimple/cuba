@@ -544,7 +544,7 @@ export function useHomeworkSticker({
     const handleStickerCompletionReady = (event: Event) => {
       const customEvent = event as CustomEvent<StickerBookModalData>;
       const data = customEvent.detail;
-      if (!data?.stickerBookId) return;
+      if (!data?.stickerBookId || data.source !== 'homework_pathway') return;
 
       sessionStorage.removeItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY);
       openStickerCompletion(data);

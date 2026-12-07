@@ -83,6 +83,7 @@ interface DropdownMenuProps {
   selectedSubject?: string | null; // external controlled value (Homework)
   syncWithLearningPath?: boolean;
   homeworkClassId?: string | null;
+  refreshToken?: number;
 }
 
 export const useDropdownMenu = ({
@@ -93,6 +94,7 @@ export const useDropdownMenu = ({
   selectedSubject = null,
   syncWithLearningPath = true,
   homeworkClassId,
+  refreshToken = 0,
 }: DropdownMenuProps) => {
   const currentStudentAtRender = Util.getCurrentStudent();
   const studentId = currentStudentAtRender?.id;
@@ -149,7 +151,7 @@ export const useDropdownMenu = ({
     }
     previousHomeworkSnapshotKey.current = homeworkSnapshotKey;
     void fetchLearningPathCourseDetails();
-  }, [homeworkSnapshotKey, syncWithLearningPath]);
+  }, [homeworkSnapshotKey, refreshToken, syncWithLearningPath]);
 
   useEffect(() => {
     if (!syncWithLearningPath) return;

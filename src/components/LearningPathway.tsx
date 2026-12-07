@@ -109,6 +109,7 @@ const LearningPathway: React.FC<{
         const isLinked = await api.isStudentLinked(student.id);
         const currClass = isLinked ? schoolUtil.getCurrentClass() : null;
 
+        const previousPath = Util.getCurrentStudent()?.learning_path;
         const latest = await api.getUserByDocId(student.id);
         student = getPreferredStudent(student, latest);
         await Util.setCurrentStudent(student);
@@ -137,7 +138,6 @@ const LearningPathway: React.FC<{
             : null;
         await updateCourseCodeFromSubject(selectedCourseId);
         updateStarCount(student);
-        const previousPath = Util.getCurrentStudent()?.learning_path;
         await getPath({
           courses: pathwayCourses,
           mode,

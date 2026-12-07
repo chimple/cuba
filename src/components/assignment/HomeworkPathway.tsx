@@ -91,6 +91,7 @@ const HomeworkPathway: React.FC<HomeworkPathwayProps> = (props) => {
         >
           <DropdownMenu
             homeworkClassId={props.classId}
+            refreshToken={props.refreshToken}
             selectedSubject={selectedSubject}
             onSubjectChange={onSubjectChange}
             onCourseChange={() => {
