@@ -50,6 +50,7 @@ jest.mock('@capacitor/core', () => ({
   Capacitor: {
     isNativePlatform: jest.fn(() => false),
   },
+  registerPlugin: jest.fn(() => ({})),
 }));
 
 jest.mock('../utility/util');
