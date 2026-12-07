@@ -25,6 +25,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.StandardCopyOption;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -79,6 +80,7 @@ final class OfflineContentImporter {
         File root = context.getExternalFilesDir(null);
         if (root == null) root = context.getFilesDir();
         File incoming = new File(root, "offline-content.obb.tmp");
+        File stagedDestination = null;
         try {
             File obbDirectory = context.getObbDir();
             Log.i(TAG, "Import paths: root=" + root.getAbsolutePath()
@@ -104,9 +106,14 @@ final class OfflineContentImporter {
             }
             notifyUser(context, "Saving offline package");
             File destination = new File(obbDirectory, obbFileName(partId));
+            stagedDestination = new File(obbDirectory, destination.getName() + ".tmp");
             Log.i(TAG, "Final OBB destination=" + destination.getAbsolutePath()
                     + ", existingBytes=" + (destination.isFile() ? destination.length() : 0));
-            copyFileWithProgress(context, incoming, destination);
+            // Stage beside the destination so an interrupted replacement cannot
+            // truncate a previously valid OBB. Rename only after the copy is complete.
+            deleteRecursively(stagedDestination);
+            copyFileWithProgress(context, incoming, stagedDestination);
+            replaceObb(stagedDestination, destination);
             Log.i(TAG, "Final OBB copy completed: " + destination.length() + " bytes");
             rebuildBundleIndex(context);
             Log.i(TAG, "Offline content import completed; OBB=" + destination.getAbsolutePath());
@@ -119,6 +126,7 @@ final class OfflineContentImporter {
         } finally {
             //noinspection ResultOfMethodCallIgnored
             incoming.delete();
+            if (stagedDestination != null) deleteRecursively(stagedDestination);
             IMPORT_RUNNING.set(false);
         }
     }
@@ -171,6 +179,21 @@ final class OfflineContentImporter {
              OutputStream output = new FileOutputStream(destination)) {
             copyWithProgress(context, input, output, source.length(), "saving package");
         }
+    }
+
+    private static void replaceObb(File staged, File destination) throws IOException {
+        if (!staged.isFile()) throw new IOException("Staged OBB copy is missing");
+        try {
+            Files.move(staged.toPath(), destination.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException error) {
+            // Both files are in the same OBB directory. Fall back to the
+            // platform move when atomic rename is unavailable.
+            Files.move(staged.toPath(), destination.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING);
+        }
+        if (!destination.isFile()) throw new IOException("Final OBB replacement failed");
     }
 
     private static void validateAndCopyMetadata(File archive, File root) throws IOException {

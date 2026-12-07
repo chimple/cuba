@@ -107,7 +107,6 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         decorView.setSystemUiVisibility(uiOptions);
         // Handle deep linking on cold start
         handleDeepLink(getIntent());
-        OfflineContentImporter.registerExistingObb(this);
         OfflineContentImporter.handleIntent(this, getIntent());
         FirebaseApp.initializeApp(/*context=*/ this);
         initializeActivityLauncher();
@@ -207,7 +206,6 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         super.onNewIntent(intent);
         setIntent(intent);
         handleDeepLink(intent);
-        OfflineContentImporter.registerExistingObb(this);
         OfflineContentImporter.handleIntent(this, intent);
         }
     public void onResume() {

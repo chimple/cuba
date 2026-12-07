@@ -77,4 +77,52 @@ public class OfflineContentPlugin extends Plugin {
             }
         });
     }
+
+    @PluginMethod
+    public void getImportedLessonIds(PluginCall call) {
+        executor.execute(() -> {
+            try {
+                File root = getContext().getExternalFilesDir(null);
+                if (root == null) root = getContext().getFilesDir();
+                JSONArray lessonIds = new JSONArray();
+                File[] manifests = root.listFiles((directory, name) ->
+                        name.startsWith("offline-content-") && name.endsWith("-manifest.json"));
+                if (manifests != null) {
+                    for (File manifest : manifests) {
+                        if (!manifest.isFile()) continue;
+                        String text;
+                        try (FileInputStream input = new FileInputStream(manifest);
+                             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                            byte[] buffer = new byte[8192];
+                            int count;
+                            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+                            text = output.toString(StandardCharsets.UTF_8.name());
+                        }
+                        JSONArray lessons = new JSONObject(text).optJSONArray("lessons");
+                        if (lessons == null) continue;
+                        for (int i = 0; i < lessons.length(); i++) {
+                            String bundleId = lessons.optJSONObject(i) == null
+                                    ? ""
+                                    : lessons.optJSONObject(i).optString("bundleId", "");
+                            if (!bundleId.isEmpty() && !contains(lessonIds, bundleId)) {
+                                lessonIds.put(bundleId);
+                            }
+                        }
+                    }
+                }
+                JSObject result = new JSObject();
+                result.put("lessonIds", lessonIds);
+                call.resolve(result);
+            } catch (Exception error) {
+                call.reject("Unable to read imported lesson manifests", error);
+            }
+        });
+    }
+
+    private static boolean contains(JSONArray values, String value) {
+        for (int i = 0; i < values.length(); i++) {
+            if (value.equals(values.optString(i))) return true;
+        }
+        return false;
+    }
 }

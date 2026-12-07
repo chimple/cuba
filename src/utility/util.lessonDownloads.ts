@@ -26,6 +26,7 @@ type OfflineContentPlugin = {
       metadata?: Record<string, unknown>;
     }>;
   }>;
+  getImportedLessonIds?(): Promise<{ lessonIds?: string[] }>;
 };
 const offlineContentPlugin =
   registerPlugin<OfflineContentPlugin>('OfflineContent');
@@ -262,6 +263,28 @@ export class UtilLessonDownloads {
   public static async syncImportedLessonIds(): Promise<string[]> {
     if (!Capacitor.isNativePlatform()) return [];
     try {
+      if (
+        Capacitor.getPlatform() === 'android' &&
+        typeof offlineContentPlugin.getImportedLessonIds === 'function'
+      ) {
+        const nativeResponse =
+          await offlineContentPlugin.getImportedLessonIds();
+        const nativeIds = Array.from(
+          new Set(
+            (nativeResponse?.lessonIds ?? []).filter(
+              (id): id is string => typeof id === 'string' && id.length > 0,
+            ),
+          ),
+        );
+        if (nativeIds.length > 0) {
+          const existing = this.getStoredLessonIds();
+          localStorage.setItem(
+            DOWNLOADED_LESSON_ID,
+            JSON.stringify(Array.from(new Set([...existing, ...nativeIds]))),
+          );
+          return nativeIds;
+        }
+      }
       const base = await this.getAndroidBundlePath();
       const response = await fetch(`${base}offline-content-manifest.json`, {
         cache: 'no-store',
