@@ -137,6 +137,7 @@ export const useHome = () => {
     if (currentHeader && params.get('tab') !== currentHeader) {
       history.replace({
         pathname: location.pathname,
+        state: location.state,
         search: `?${new URLSearchParams({
           ...Object.fromEntries(params.entries()),
           tab: currentHeader,
@@ -212,9 +213,6 @@ export const useHome = () => {
         : currentHeader,
     );
     localStorage.setItem(CURRENT_HEADER, currentHeader);
-    if (currentHeader !== HOMEHEADERLIST.HOME) {
-      fetchData();
-    }
   }, [currentHeader]);
   // adding background image for learning-pathway
   useEffect(() => {
@@ -292,7 +290,7 @@ export const useHome = () => {
       ]),
     );
     setLessonCourseMap(lessonCourseMap);
-    fetchData();
+    await fetchData();
     await isLinked();
     await getAssignments(true);
 
@@ -330,10 +328,15 @@ export const useHome = () => {
   }
 
   const fetchData = async () => {
-    setIsLoading(true);
-    AvatarObj.getInstance().unlockedRewards =
-      (await Util.getAllUnlockedRewards()) || [];
-    setIsLoading(false);
+    try {
+      AvatarObj.getInstance().unlockedRewards =
+        (await Util.getAllUnlockedRewards()) || [];
+    } catch (error) {
+      logger.error('Failed to load unlocked rewards on Home', error);
+    } finally {
+      // Keep the current tab visible while initial rewards are loaded.
+      setIsLoading(false);
+    }
   };
 
   async function isLinked() {
@@ -358,8 +361,6 @@ export const useHome = () => {
 
       localStorage.setItem(IS_CONECTED, JSON.stringify(parsedConectedData));
     }
-    AvatarObj.getInstance().unlockedRewards =
-      (await Util.getAllUnlockedRewards()) || [];
   }
 
   const api = ServiceConfig.getI().apiHandler;

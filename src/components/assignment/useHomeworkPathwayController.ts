@@ -33,6 +33,7 @@ import {
   mergeHomeworkPathWithPendingAssignments,
 } from './homeworkPathwayHelpers';
 import { loadHomeworkPathway } from './HomeworkPathway.loader';
+import { normalizeHomeworkPathwayAssignment } from './normalizeHomeworkPathwayAssignment';
 
 const HOMEWORK_REWARD_COMPLETED_INDEX_KEY = 'homework_reward_completed_index';
 const PENDING_HOMEWORK_REWARD_TRANSITION_KEY =
@@ -41,19 +42,18 @@ const PENDING_HOMEWORK_REWARD_TRANSITION_KEY =
 interface HomeworkPathwayProps {
   onPlayMoreHomework?: () => void; // ✅ NEW
   refreshToken?: number;
-}
-
-interface HomeworkPathwayProps {
-  onPlayMoreHomework?: () => void;
-  refreshToken?: number;
+  classId?: string | null;
 }
 
 export const useHomeworkPathwayController = ({
   onPlayMoreHomework,
   refreshToken,
+  classId,
 }: HomeworkPathwayProps) => {
   const api = ServiceConfig.getI().apiHandler;
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadedStudentId, setLoadedStudentId] = useState<string | null>(null);
+  const [isChangingSubject, setIsChangingSubject] = useState(false);
   const [boxDetails, setBoxDetails] = useState<{
     cName: string;
     lName: string;
@@ -81,6 +81,9 @@ export const useHomeworkPathwayController = ({
   const [isHomeworkComplete, setIsHomeworkComplete] = useState(false);
   const activeSubjectRef = useRef<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const lastPathSignatureRef = useRef<string | null>(null);
+  const activeClassId =
+    classId === undefined ? Util.getCurrentClass()?.id : classId;
 
   useEffect(() => {
     if (isStickerBookCelebrationPopupOn) return;
@@ -96,13 +99,25 @@ export const useHomeworkPathwayController = ({
       setLoading(false);
       return;
     }
+    if (!activeClassId) {
+      // There is no homework pathway to load until the student joins a class.
+      // Complete the loading state so the pathway skeleton cannot remain forever.
+      setLoadedStudentId(currentStudent.id);
+      setLoading(false);
+      return;
+    }
     updateStarCount(currentStudent);
-    fetchHomeworkPathway(
+    void fetchHomeworkPathway(
       currentStudent,
       selectedSubject || activeSubjectRef.current || undefined,
-    );
+    ).finally(() => setLoadedStudentId(currentStudent.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentStudent?.id, isDropdownAlwaysEnabled, refreshToken]);
+  }, [
+    currentStudent?.id,
+    activeClassId,
+    isDropdownAlwaysEnabled,
+    refreshToken,
+  ]);
 
   const updateStarCount = async (currentStudent: TableTypes<'user'>) => {
     if (!currentStudent?.id) return;
@@ -154,13 +169,18 @@ export const useHomeworkPathwayController = ({
       return;
     }
     const currentStudent = Util.getCurrentStudent();
+    setIsChangingSubject(true);
     localStorage.removeItem(HOMEWORK_PATHWAY);
     setIsDropdownDisabled(false);
     activeSubjectRef.current = subjectId;
-    if (currentStudent) {
-      await fetchHomeworkPathway(currentStudent, subjectId);
+    try {
+      if (currentStudent) {
+        await fetchHomeworkPathway(currentStudent, subjectId);
+      }
+      setSelectedSubject(subjectId);
+    } finally {
+      setIsChangingSubject(false);
     }
-    setSelectedSubject(subjectId);
   };
 
   const buildTemporaryStickerHomeworkPath = async (
@@ -204,62 +224,8 @@ export const useHomeworkPathwayController = ({
     }
   };
 
-  /**
-   * Makes sure each saved node includes the lesson metadata needed by the UI.
-   */
-  const normalizeAssignment = async (
-    assignment: HomeworkPathwayAssignment,
-  ): Promise<HomeworkPathwayItem | null> => {
-    // Reuse lesson data from the payload when available to avoid extra fetches.
-    const lesson =
-      assignment.lesson ??
-      (assignment.lesson_id ? await api.getLesson(assignment.lesson_id) : null);
-    if (!lesson?.id) {
-      logger.warn(
-        '[HomeworkPathway] Skipping stale assignment because lesson metadata is unavailable',
-        {
-          assignmentId: assignment.assignment_id ?? assignment.id ?? null,
-          lessonId: assignment.lesson_id ?? null,
-        },
-      );
-      return null;
-    }
-
-    const lessonPathMetadata = lesson as {
-      chapter_id?: string | null;
-      course_id?: string | null;
-    } | null;
-
-    const lessonId = assignment.lesson_id ?? lesson.id ?? null;
-    const chapterId =
-      assignment.chapter_id ?? lessonPathMetadata?.chapter_id ?? null;
-    const courseId =
-      assignment.course_id ?? lessonPathMetadata?.course_id ?? null;
-
-    if (!lessonId || !chapterId || !courseId) {
-      logger.warn(
-        '[HomeworkPathway] Skipping assignment because required pathway metadata is missing',
-        {
-          assignmentId: assignment.assignment_id ?? assignment.id ?? null,
-          lessonId,
-          chapterId,
-          courseId,
-        },
-      );
-      return null;
-    }
-
-    return {
-      assignment_id: assignment.assignment_id ?? assignment.id ?? null,
-      lesson_id: lessonId,
-      // Preserve assignment ids first, but fall back to lesson metadata when the API omits them.
-      chapter_id: chapterId,
-      // Preserve assignment ids first, but fall back to lesson metadata when the API omits them.
-      course_id: courseId,
-      lesson,
-      raw_assignment: assignment,
-    };
-  };
+  const normalizeAssignment = (assignment: HomeworkPathwayAssignment) =>
+    normalizeHomeworkPathwayAssignment(assignment, api);
 
   const syncBoxDetailsFromPath = async (
     path: HomeworkPath,
@@ -320,7 +286,24 @@ export const useHomeworkPathwayController = ({
         setIsDropdownDisabled,
         setIsHomeworkComplete,
         setLoading,
-        setRefreshKey,
+        onPathReady: (path: HomeworkPath) => {
+          const signature = JSON.stringify({
+            currentIndex: path.currentIndex,
+            isPlaceholderSnapshot: path.isPlaceholderSnapshot,
+            lessons: path.lessons.map((item) => [
+              item.assignment_id,
+              item.lesson_id,
+              item.course_id,
+            ]),
+          });
+          if (
+            lastPathSignatureRef.current !== null &&
+            lastPathSignatureRef.current !== signature
+          ) {
+            setRefreshKey((previous) => previous + 1);
+          }
+          lastPathSignatureRef.current = signature;
+        },
         setSelectedSubject,
         syncBoxDetailsFromPath,
       },
@@ -401,8 +384,15 @@ export const useHomeworkPathwayController = ({
       path_id: uuidv4(),
       lessons: playableLessons,
       currentIndex: 0,
-      pendingAssignmentIds: playableLessons
-        .map((lesson) => lesson.assignment_id)
+      pendingAssignmentIds: pendingAssignments
+        .filter(
+          (assignment) =>
+            !!assignment.subject_id &&
+            !!(assignment.lesson_id ?? assignment.lesson?.id) &&
+            !!(assignment.chapter_id ?? assignment.lesson?.chapter_id) &&
+            !!(assignment.course_id ?? assignment.lesson?.course_id),
+        )
+        .map((assignment) => assignment.id)
         .filter((id): id is string => !!id)
         .map(String),
     };
@@ -572,6 +562,9 @@ export const useHomeworkPathwayController = ({
     activeSubjectRef,
     boxDetails,
     fetchHomeworkPathway,
+    hasActiveClass: Boolean(activeClassId),
+    loadedStudentId,
+    isChangingSubject,
     handleDropdownWrapperClick,
     handleFinalHomeworkStickerComplete,
     handleHomeworkComplete,

@@ -63,12 +63,23 @@ jest.mock('../components/HomeHeader', () => (props: any) => (
     <button onClick={() => props.onHeaderIconClick('HOME')}>stay-home</button>
   </div>
 ));
-jest.mock('../components/LearningPathway', () => () => (
-  <div data-testid="learning-pathway" />
-));
+jest.mock(
+  '../components/LearningPathway',
+  () => (props: { isLessonReturn?: boolean; showUnlockPending?: boolean }) => (
+    <div
+      data-testid="learning-pathway"
+      data-lesson-return={String(props.isLessonReturn)}
+      data-unlock-pending={String(props.showUnlockPending)}
+    />
+  ),
+);
 jest.mock('./Subjects', () => () => <div data-testid="subjects-tab" />);
 jest.mock('./Assignment', () => (props: any) => (
-  <div data-testid="assignment-tab">
+  <div
+    data-testid="assignment-tab"
+    data-lesson-return={String(props.isLessonReturn)}
+    data-unlock-pending={String(props.showUnlockPending)}
+  >
     <button onClick={props.onPlayMoreHomework}>play-more-homework</button>
   </div>
 ));
@@ -192,6 +203,17 @@ describe('Home page (Home tab)', () => {
     });
   });
 
+  test('shows the pathway immediately while initial Home data is loading', () => {
+    (Util.getAllUnlockedRewards as jest.Mock).mockImplementation(
+      () => new Promise(() => {}),
+    );
+
+    render(<Home />);
+
+    expect(screen.getByTestId('learning-pathway')).toBeInTheDocument();
+    expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
+  });
+
   test('returns to the Homework tab after a homework lesson completes', async () => {
     mockLocationSearch = '?tab=ASSIGNMENT&continue=true';
     mockLocationState = { fromLido: true, isHomework: true };
@@ -202,6 +224,66 @@ describe('Home page (Home tab)', () => {
       expect(screen.getByTestId('assignment-tab')).toBeInTheDocument();
     });
     expect(screen.queryByTestId('learning-pathway')).not.toBeInTheDocument();
+    expect(screen.getByTestId('assignment-tab')).toHaveAttribute(
+      'data-unlock-pending',
+      'false',
+    );
+  });
+
+  test('keeps the game return state when syncing the Homework tab URL', async () => {
+    mockLocationSearch = '?continue=true';
+    mockLocationState = {
+      fromLido: true,
+      isHomework: true,
+      pathwayUnlockPending: true,
+    };
+
+    render(<Home />);
+
+    await waitFor(() => {
+      expect(mockHistoryReplace).toHaveBeenCalledWith(
+        expect.objectContaining({
+          state: mockLocationState,
+          search: '?continue=true&tab=ASSIGNMENT',
+        }),
+      );
+    });
+    expect(screen.getByTestId('assignment-tab')).toHaveAttribute(
+      'data-lesson-return',
+      'true',
+    );
+    expect(screen.getByTestId('assignment-tab')).toHaveAttribute(
+      'data-unlock-pending',
+      'true',
+    );
+  });
+
+  test('reuses the pathway scene after exiting a quiz node', () => {
+    mockLocationState = { fromLiveQuiz: true, learning_path: true };
+
+    render(<Home />);
+
+    expect(screen.getByTestId('learning-pathway')).toHaveAttribute(
+      'data-lesson-return',
+      'true',
+    );
+  });
+
+  test('mounts Homework immediately when opening directly on its tab', () => {
+    mockLocationSearch = '?tab=ASSIGNMENT';
+
+    render(<Home />);
+
+    expect(screen.getByTestId('assignment-tab')).toBeInTheDocument();
+  });
+
+  test('does not start hidden Homework loading during cold Home launch', async () => {
+    render(<Home />);
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 650));
+    });
+    expect(screen.queryByTestId('assignment-tab')).not.toBeInTheDocument();
   });
 
   // Covers: navigates to subjects tab from header icon
@@ -219,14 +301,42 @@ describe('Home page (Home tab)', () => {
 
   test('navigates to assignment tab and back to home via callback', async () => {
     render(<Home />);
-    await screen.findByTestId('learning-pathway');
+    const pathway = await screen.findByTestId('learning-pathway');
     fireEvent.click(screen.getByText('go-assignment'));
     await screen.findByTestId('assignment-tab');
+    expect(pathway).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('play-more-homework'));
     await waitFor(() => {
-      expect(screen.getByTestId('learning-pathway')).toBeInTheDocument();
+      expect(screen.getByTestId('learning-pathway')).toBe(pathway);
     });
+  });
+
+  test('keeps Homework content mounted across tab switches', async () => {
+    render(<Home />);
+    fireEvent.click(await screen.findByText('go-assignment'));
+    const homework = await screen.findByTestId('assignment-tab');
+
+    fireEvent.click(screen.getByText('go-subjects'));
+    await screen.findByTestId('subjects-tab');
+    expect(homework).toBeInTheDocument();
+    expect(homework.parentElement).toHaveStyle({ display: 'none' });
+
+    fireEvent.click(screen.getByText('go-assignment'));
+    expect(screen.getByTestId('assignment-tab')).toBe(homework);
+    expect(homework.parentElement).toHaveStyle({ display: 'contents' });
+  });
+
+  test('does not refetch rewards when switching tabs', async () => {
+    render(<Home />);
+    await screen.findByTestId('learning-pathway');
+    await waitFor(() => {
+      expect(Util.getAllUnlockedRewards).toHaveBeenCalledTimes(1);
+    });
+    fireEvent.click(screen.getByText('go-subjects'));
+    await screen.findByTestId('subjects-tab');
+    fireEvent.click(screen.getByText('go-home'));
+    expect(Util.getAllUnlockedRewards).toHaveBeenCalledTimes(1);
   });
 
   // Covers: navigates to live quiz tab from header icon
@@ -249,11 +359,10 @@ describe('Home page (Home tab)', () => {
     ).toBeInTheDocument();
   });
 
-  // Covers: renders skeleton component in slider content
-
-  test('renders skeleton component in slider content', () => {
+  test('uses the pathway skeleton instead of the empty Home fallback', () => {
     render(<Home />);
-    expect(screen.getByTestId('skeleton')).toBeInTheDocument();
+    expect(screen.getByTestId('learning-pathway')).toBeInTheDocument();
+    expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
   });
 
   // Covers: calls language API with current student language id

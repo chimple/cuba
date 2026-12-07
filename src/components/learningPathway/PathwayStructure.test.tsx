@@ -172,6 +172,236 @@ describe('PathwayStructure', () => {
     ).toBeInTheDocument();
   });
 
+  test('shows only the pathway skeleton while mascot and reward stay visible', () => {
+    (usePathwayData as jest.Mock).mockReturnValue(
+      buildHookData({ hasTodayReward: true, isRewardFeatureOn: true }),
+    );
+
+    const { container } = render(<PathwayStructure showPathwaySkeleton />);
+
+    expect(
+      container.querySelector('.skeleton-pathway-svg'),
+    ).toBeInTheDocument();
+    expect(container.querySelector('.PathwayStructure-div')).toHaveStyle({
+      opacity: '0',
+      pointerEvents: 'none',
+    });
+    expect(screen.getByTestId('chimple-mascot')).toBeInTheDocument();
+    expect(screen.getByTestId('reward-box')).toBeInTheDocument();
+  });
+
+  test('keeps the skeleton during the pathway fade until the SVG is ready', async () => {
+    const view = render(<PathwayStructure showPathwaySkeleton />);
+    const pathway = view.container.querySelector('.PathwayStructure-div');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('data-pathway-ready', 'true');
+    act(() => pathway?.appendChild(svg));
+
+    view.rerender(<PathwayStructure showPathwaySkeleton={false} />);
+    await waitFor(() => {
+      expect(pathway).toHaveStyle({ opacity: '1' });
+    });
+    expect(
+      view.container.querySelector('.skeleton-pathway-svg'),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        view.container.querySelector('.skeleton-pathway-svg'),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  test('keeps the previous flowers visible while returning from a lesson', async () => {
+    const first = render(<PathwayStructure />);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('data-pathway-ready', 'true');
+    svg.setAttribute('data-testid', 'previous-flowers');
+    act(() =>
+      first.container.querySelector('.PathwayStructure-div')?.appendChild(svg),
+    );
+    await waitFor(() =>
+      expect(
+        first.container.querySelector('.PathwayStructure-div'),
+      ).toHaveStyle({ opacity: '1' }),
+    );
+    first.unmount();
+
+    const returning = render(
+      <PathwayStructure showPathwaySkeleton isLessonReturn />,
+    );
+    expect(
+      returning.container.querySelector('[data-testid="previous-flowers"]'),
+    ).toBeInTheDocument();
+    expect(
+      returning.container.querySelector('.pathway-unlock-indicator'),
+    ).not.toBeInTheDocument();
+    expect(
+      returning.container.querySelector('.PathwayStructure-div'),
+    ).toHaveStyle({
+      transition: 'none',
+    });
+    expect(
+      returning.container.querySelector('.learningpathway-skeleton-transition'),
+    ).toHaveClass('learningpathway-skeleton-transition--hide');
+
+    const refreshedSvg = document.createElementNS(
+      'http://www.w3.org/2000/svg',
+      'svg',
+    );
+    refreshedSvg.setAttribute('data-pathway-ready', 'true');
+    refreshedSvg.setAttribute('data-testid', 'refreshed-flowers');
+    act(() =>
+      returning.container
+        .querySelector('.PathwayStructure-div')
+        ?.appendChild(refreshedSvg),
+    );
+    await waitFor(() => {
+      expect(
+        returning.container.querySelector('.PathwayStructure-div'),
+      ).toHaveStyle({
+        opacity: '1',
+        transition: 'none',
+      });
+      expect(
+        returning.container.querySelector('[data-testid="previous-flowers"]'),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  test('shows the next flower as active after lesson completion', async () => {
+    const first = render(<PathwayStructure />);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('data-pathway-ready', 'true');
+    const activeFlower = document.createElementNS(
+      'http://www.w3.org/2000/svg',
+      'g',
+    );
+    activeFlower.setAttribute('data-pathway-active-lesson', 'true');
+    activeFlower.appendChild(
+      document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
+    );
+    const lockedFlower = document.createElementNS(
+      'http://www.w3.org/2000/svg',
+      'g',
+    );
+    lockedFlower.setAttribute('data-pathway-locked-lesson', 'true');
+    lockedFlower.setAttribute('transform', 'translate(120, 80)');
+    lockedFlower.appendChild(
+      document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
+    );
+    svg.append(activeFlower, lockedFlower);
+    act(() =>
+      first.container.querySelector('.PathwayStructure-div')?.appendChild(svg),
+    );
+    await waitFor(() =>
+      expect(
+        first.container.querySelector('.PathwayStructure-div'),
+      ).toHaveStyle({ opacity: '1' }),
+    );
+    first.unmount();
+
+    const returning = render(
+      <PathwayStructure showPathwaySkeleton isLessonReturn showUnlockPending />,
+    );
+    const displayedNext = returning.container.querySelector(
+      '[aria-hidden="true"] [data-pathway-locked-lesson="true"]',
+    );
+    expect(displayedNext).toBeInTheDocument();
+    expect(displayedNext).toHaveStyle({ filter: 'none' });
+    expect(
+      returning.container.querySelector('.learningpathway-skeleton-transition'),
+    ).toHaveClass('learningpathway-skeleton-transition--hide');
+  });
+
+  test('uses the current slot when the next lesson is not in the old SVG yet', async () => {
+    const first = render(<PathwayStructure />);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('data-pathway-ready', 'true');
+    const activeFlower = document.createElementNS(
+      'http://www.w3.org/2000/svg',
+      'g',
+    );
+    activeFlower.setAttribute('data-pathway-active-lesson', 'true');
+    activeFlower.setAttribute('transform', 'translate(200, 90)');
+    svg.appendChild(activeFlower);
+    act(() =>
+      first.container.querySelector('.PathwayStructure-div')?.appendChild(svg),
+    );
+    await waitFor(() =>
+      expect(
+        first.container.querySelector('.PathwayStructure-div'),
+      ).toHaveStyle({ opacity: '1' }),
+    );
+    first.unmount();
+
+    const returning = render(
+      <PathwayStructure showPathwaySkeleton isLessonReturn showUnlockPending />,
+    );
+    expect(
+      returning.container.querySelector('.pathway-unlock-indicator'),
+    ).not.toBeInTheDocument();
+  });
+
+  test('keeps the completed visual through an old redraw until the next node is ready', async () => {
+    const first = render(<PathwayStructure />);
+    const oldSvg = document.createElementNS(
+      'http://www.w3.org/2000/svg',
+      'svg',
+    );
+    oldSvg.setAttribute('data-pathway-ready', 'true');
+    oldSvg.setAttribute('data-pathway-scene-key', 'lesson-1');
+    const nextFlower = document.createElementNS(
+      'http://www.w3.org/2000/svg',
+      'g',
+    );
+    nextFlower.setAttribute('data-pathway-locked-lesson', 'true');
+    oldSvg.appendChild(nextFlower);
+    act(() =>
+      first.container
+        .querySelector('.PathwayStructure-div')
+        ?.appendChild(oldSvg),
+    );
+    await waitFor(() =>
+      expect(
+        first.container.querySelector('.PathwayStructure-div'),
+      ).toHaveStyle({ opacity: '1' }),
+    );
+    first.unmount();
+
+    const returning = render(
+      <PathwayStructure showPathwaySkeleton isLessonReturn showUnlockPending />,
+    );
+    const liveContainer = returning.container.querySelector(
+      '.PathwayStructure-div',
+    );
+    const staleSvg = oldSvg.cloneNode(true) as SVGSVGElement;
+    act(() => liveContainer?.appendChild(staleSvg));
+    returning.rerender(
+      <PathwayStructure showPathwaySkeleton isLessonReturn showUnlockPending />,
+    );
+    expect(
+      returning.container.querySelector(
+        '[aria-hidden="true"] [data-pathway-locked-lesson="true"]',
+      ),
+    ).toBeInTheDocument();
+    expect(liveContainer).toHaveStyle({ opacity: '0' });
+
+    const freshSvg = oldSvg.cloneNode(true) as SVGSVGElement;
+    freshSvg.setAttribute('data-pathway-scene-key', 'lesson-2');
+    act(() => liveContainer?.replaceChildren(freshSvg));
+    returning.rerender(
+      <PathwayStructure showPathwaySkeleton isLessonReturn showUnlockPending />,
+    );
+    await waitFor(() => {
+      expect(liveContainer).toHaveStyle({ opacity: '1' });
+      expect(
+        returning.container.querySelector(
+          '[aria-hidden="true"] [data-pathway-locked-lesson="true"]',
+        ),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   test('renders inactive-assessment popup and handles close/confirm', () => {
     (usePathwayData as jest.Mock).mockReturnValue(
       buildHookData({

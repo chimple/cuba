@@ -7,6 +7,24 @@
   display: flex;
   justify-content: center;
   align-items: center;
+  transition: opacity 220ms ease-out;
+}
+
+.learningpathway-skeleton-transition {
+  opacity: 1;
+  pointer-events: none;
+  transition: opacity 220ms ease-out;
+}
+
+.learningpathway-skeleton-transition--hide {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .PathwayStructure-div,
+  .learningpathway-skeleton-transition {
+    transition: none;
+  }
 }
 
 .PathwayStructure-animated-pointer {

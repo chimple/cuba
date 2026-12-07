@@ -21,7 +21,7 @@ import {
 } from '../../common/constants';
 import { Util } from '../../utility/util';
 import logger from '../../utility/logger';
-import { getCachedImageSrc } from '../../utility/imageCache';
+import { getPathwayImageSrc } from '../../utility/pathwayImageSource';
 import { mapInBatches } from '../../utility/batch';
 import {
   clearPendingHomeworkStickerFlow,
@@ -58,7 +58,6 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
     loadSvgRequestIdRef,
     onHomeworkComplete,
     placeElement,
-    preloadAllLessonImages,
     reloadHomeworkPathway,
     rewardBoxVariant,
     rewardText,
@@ -406,8 +405,6 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
         sessionStorage.removeItem(PENDING_HOMEWORK_REWARD_TRANSITION_KEY);
       }
 
-      preloadAllLessonImages(lessons);
-
       const resolvedLessonImageUrls = await mapInBatches(
         lessonsToRender,
         5,
@@ -425,19 +422,19 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
                 : 'assets/icons/DefaultIcon.png'
               : 'assets/icons/NextNodeIcon.svg';
 
-          return await getCachedImageSrc(lessonImageUrl);
+          return await getPathwayImageSrc(lessonImageUrl);
         },
       );
       const resolvedHaloSrc =
         typeof haloPath === 'string'
-          ? await getCachedImageSrc(haloPath)
+          ? await getPathwayImageSrc(haloPath)
           : haloPath;
-      const resolvedPointerSrc = await getCachedImageSrc(
+      const resolvedPointerSrc = await getPathwayImageSrc(
         '/pathwayAssets/touchpointer.svg',
       );
       const resolvedStickerImageSrc =
         typeof stickerPreviewPayload?.nextStickerImage === 'string'
-          ? await getCachedImageSrc(stickerPreviewPayload.nextStickerImage)
+          ? await getPathwayImageSrc(stickerPreviewPayload.nextStickerImage)
           : null;
 
       let chimple: SVGForeignObjectElement | null = null;
@@ -554,7 +551,6 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
     loadHaloAnimation,
     loadPathwayContent,
     placeElement,
-    preloadAllLessonImages,
     rewardText,
     rewardBoxVariant,
     setHasTodayReward,
