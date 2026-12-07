@@ -514,6 +514,7 @@ export class SqliteApiCoreFoundation {
         'group1',s.group1,
         'group2',s.group2,
         'group3',s.group3,
+        'language',s.language,
         'image',s.image,
         'created_at',s.created_at,
         'updated_at',s.updated_at,

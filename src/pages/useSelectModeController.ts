@@ -42,6 +42,7 @@ import {
 } from '../utility/roleUtil';
 import { schoolUtil } from '../utility/schoolUtil';
 import { Util } from '../utility/util';
+import { applyStudentSchoolLanguage } from '../utility/studentSchoolLanguage';
 import { logClassTabClassChanged } from './selectModeAnalytics';
 import { getInitialSelectedClass } from './SelectMode.helpers';
 import { initializeSelectMode } from './SelectMode.init';
@@ -420,8 +421,16 @@ export const useSelectModeController = () => {
     return;
   };
   const onStudentClick = async (student: TableTypes<'user'>) => {
-    await Util.ensureLidoCommonAudioForStudent(student);
     await Util.setCurrentStudent(student, undefined, true);
+    await applyStudentSchoolLanguage(
+      api,
+      student,
+      currentSchool ?? schoolUtil.getCurrentSchool(),
+      Util.setCurrentStudent,
+    );
+    await Util.ensureLidoCommonAudioForStudent(
+      Util.getCurrentStudent() ?? student,
+    );
     const resolvedSchoolIds = currClass?.school_id ? [currClass.school_id] : [];
     // School mode selection should target only the selected class's school.
     updateLocalAttributes({

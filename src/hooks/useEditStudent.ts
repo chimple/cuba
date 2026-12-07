@@ -21,6 +21,7 @@ import { useHistory, useLocation } from 'react-router';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { t } from 'i18next';
 import { Util } from '../utility/util';
+import { getStudentLanguagePreference } from '../utility/studentSchoolLanguage';
 import NextButton from '../components/common/NextButton';
 import { Capacitor } from '@capacitor/core';
 import { Keyboard } from '@capacitor/keyboard';
@@ -74,7 +75,9 @@ export const useEditStudent = () => {
     isEdit ? (currentStudent?.grade_id ?? undefined) : undefined,
   );
   const [language, setLanguage] = useState<string | undefined>(
-    isEdit ? (currentStudent?.language_id ?? undefined) : undefined,
+    isEdit && currentStudent
+      ? (getStudentLanguagePreference(currentStudent) ?? undefined)
+      : undefined,
   );
   const [boards, setBoards] = useState<TableTypes<'curriculum'>[]>();
   const [grades, setGrades] = useState<TableTypes<'grade'>[]>();
@@ -109,7 +112,7 @@ export const useEditStudent = () => {
           undefined,
           board ?? currentStudent.curriculum_id!,
           grade ?? currentStudent.grade_id!,
-          language ?? currentStudent.language_id!,
+          language ?? getStudentLanguagePreference(currentStudent)!,
         );
         const storedMapStr = sessionStorage.getItem(EDIT_STUDENTS_MAP);
         const studentsMap = storedMapStr ? JSON.parse(storedMapStr) : {};

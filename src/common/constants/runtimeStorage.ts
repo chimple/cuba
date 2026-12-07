@@ -35,6 +35,8 @@ export const CURRENT_CLASS = 'currentClass';
 export const FRESH_ASSESSMENT_AFTER_JOIN = (studentId: string) =>
   `fresh_assessment_after_join_${studentId}`;
 export const LANGUAGE = 'language';
+export const STUDENT_SCHOOL_LANGUAGE_OVERRIDE =
+  'studentSchoolLanguageOverride_';
 export const LANG_REFRESHED = 'langRefreshed';
 export const EXAM = 'exam';
 export const PRE_QUIZ = 'PreQuiz';
