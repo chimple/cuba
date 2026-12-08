@@ -90,7 +90,7 @@ export const useHome = () => {
     isReturnFromSwitchProfileReturn ||
     urlParams.get('isReload') === 'true';
   const [isLoading, setIsLoading] = useState<boolean>(
-    !isReturnFromSwitchProfileReturn,
+    !isReturnFromLidoOrSwitchProfile || !Util.getCurrentStudent(),
   );
   if (isRewardFeatureOn === true) {
     localStorage.setItem(IS_REWARD_FEATURE_ON, 'true');
@@ -320,14 +320,15 @@ export const useHome = () => {
   }
 
   const fetchData = async () => {
+    // Refresh rewards without covering the existing tab after a lesson return.
+    if (!isReturnFromLidoOrSwitchProfile) setIsLoading(true);
     try {
       AvatarObj.getInstance().unlockedRewards =
         (await Util.getAllUnlockedRewards()) || [];
     } catch (error) {
-      logger.error('Failed to load unlocked rewards on Home', error);
+      logger.warn('Unlocked rewards could not be refreshed', error);
     } finally {
-      // Keep the current tab visible while initial rewards are loaded.
-      setIsLoading(false);
+      if (!isReturnFromLidoOrSwitchProfile) setIsLoading(false);
     }
   };
 

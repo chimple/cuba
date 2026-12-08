@@ -7,6 +7,7 @@ import { useEffect, useState, useRef } from 'react';
 import { TableTypes } from '../common/constants';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { Util } from '../utility/util';
+import { matchLessonAssignments } from './lessonSliderAssignments';
 
 const LessonSlider: React.FC<{
   lessonData: TableTypes<'lesson'>[];
@@ -126,7 +127,10 @@ const LessonSlider: React.FC<{
     });
   };
 
-  const assignmentMap: Record<string, string> = {};
+  const matchedAssignments =
+    isHome && assignments?.length
+      ? matchLessonAssignments(lessonData, assignments)
+      : [];
   const assignmentLookup:
     | { [key: string]: TableTypes<'assignment'> }
     | undefined = assignments as
@@ -150,12 +154,7 @@ const LessonSlider: React.FC<{
           if (!m) return;
           const isPlayed =
             !!lessonsScoreMap[m.id] && lessonsScoreMap[m.id]?.score! > 0;
-          const assignmentFound = assignments?.find(
-            (val) => val.lesson_id === m.id && assignmentMap[val.id] == null,
-          );
-          if (assignmentFound) {
-            assignmentMap[assignmentFound.id] = m.id;
-          }
+          const assignmentFound = matchedAssignments[i];
           width = '66.66vh';
           height = '50vh';
           return (

@@ -7,6 +7,12 @@ import {
 import { Util } from '../utility/util';
 import { palUtil } from '../utility/palUtil';
 import logger from '../utility/logger';
+
+type CoursePalContext = {
+  subjectId?: string | null;
+  hasFramework: boolean;
+};
+
 export const processLidoStoredResults = async (
   ctx: any,
   isAborted: boolean = false,
@@ -118,6 +124,9 @@ export const processLidoStoredResults = async (
       sessionStorage.setItem(REWARD_LESSON, 'true');
     }
 
+    const currentCourseId = courseDetail?.id ?? courseDocId ?? '';
+    let coursePalContext: CoursePalContext | null = null;
+    let studentClassIds: { classId?: string; schoolId?: string } | null = null;
     for (const [skillId, group] of skillAggregator.entries()) {
       const averageScore = group.totalScore / group.count;
       const activitiesScoresStr = group.resultsList.join(',');
@@ -126,9 +135,17 @@ export const processLidoStoredResults = async (
       let courseSubjectIdForResult: string | undefined =
         courseDetail?.subject_id ?? undefined;
       try {
-        const currentCourseId = courseDetail?.id ?? courseDocId ?? '';
+        const resolvedCoursePalContext: CoursePalContext =
+          coursePalContext ?? (await getCoursePalContext(currentCourseId));
+        // Retry empty fallback metadata if an earlier course lookup failed.
+        if (
+          resolvedCoursePalContext.subjectId ||
+          resolvedCoursePalContext.hasFramework
+        ) {
+          coursePalContext = resolvedCoursePalContext;
+        }
         const { subjectId: courseSubjectId, hasFramework: courseHasFramework } =
-          await getCoursePalContext(currentCourseId);
+          resolvedCoursePalContext;
         courseSubjectIdForResult = courseSubjectId ?? courseSubjectIdForResult;
         const skillData = await api.getSkillById(skillId);
         const currentOutcomeId = skillData?.outcome_id;
@@ -154,16 +171,19 @@ export const processLidoStoredResults = async (
         logger.error('PAL Error', e);
       }
 
-      const isStudentLinked = await api.isStudentLinked(studentId);
-      let classId;
-      let schoolId;
-
-      if (isStudentLinked) {
-        const studentResult = await api.getStudentClassesAndSchools(studentId);
-        if (studentResult?.classes?.length) {
-          classId = studentResult.classes[0].id;
-          schoolId = studentResult.schools[0].id;
+      if (!studentClassIds) {
+        const isStudentLinked = await api.isStudentLinked(studentId);
+        let classId: string | undefined;
+        let schoolId: string | undefined;
+        if (isStudentLinked) {
+          const studentResult =
+            await api.getStudentClassesAndSchools(studentId);
+          if (studentResult?.classes?.length) {
+            classId = studentResult.classes[0].id;
+            schoolId = studentResult.schools[0].id;
+          }
         }
+        studentClassIds = { classId, schoolId };
       }
 
       await api.updateResult(
@@ -176,8 +196,8 @@ export const processLidoStoredResults = async (
         group.totalTimeSpent,
         assignment ?? null,
         null,
-        classId,
-        schoolId,
+        studentClassIds.classId,
+        studentClassIds.schoolId,
         false,
         false,
         abilityUpdates.skill_id,

@@ -40,11 +40,19 @@ export const resolveLessonZipUrl = async (
       const timeoutId = setTimeout(() => controller.abort(), 5000);
 
       try {
-        const response = await fetch(zipUrl, {
-          method: 'GET',
+        let response = await fetch(zipUrl, {
+          method: 'HEAD',
           cache: 'no-store',
           signal: controller.signal,
         });
+        if (response.status === 405 || response.status === 501) {
+          response = await fetch(zipUrl, {
+            method: 'GET',
+            cache: 'no-store',
+            signal: controller.signal,
+          });
+          void response.body?.cancel().catch(() => undefined);
+        }
 
         if (response.ok) {
           logger.warn('[LidoPlayer] Using ZIP URL', {
