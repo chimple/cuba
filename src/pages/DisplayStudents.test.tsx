@@ -153,6 +153,7 @@ jest.mock('@capacitor/core', () => ({
     getPlatform: jest.fn(),
     isNativePlatform: jest.fn(),
   },
+  registerPlugin: jest.fn(() => ({})),
 }));
 
 jest.mock('@capacitor/screen-orientation', () => ({

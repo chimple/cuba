@@ -114,6 +114,12 @@
                     android:pathPattern="/.*" />
             </intent-filter>
 
+            <!-- Offline lesson packages sent by the installer APK. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
 
         </activity>
 

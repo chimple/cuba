@@ -54,7 +54,10 @@ export async function initializeLidoPlayer(ctx: any) {
     push();
     return;
   }
-  // Check for the lesson ZIP packaged by build-open-apk.ts before using the network.
+  // Refresh the imported catalogue at launch as well as at app startup. This
+  // covers an archive imported while the app was already open.
+  await Util.syncImportedLessonIds();
+  // Check for the lesson ZIP packaged by build-open-apk.ts as a local fallback.
   const hasPackagedZipForLesson = async (id: string) => {
     try {
       return (
@@ -84,10 +87,12 @@ export async function initializeLidoPlayer(ctx: any) {
     });
   }
 
-  // Keep latest-first behavior: only fall back after the latest asset is
-  // unavailable and the normal online download has failed or is unavailable.
+  // Reuse an already extracted bundle immediately. Otherwise, online devices
+  // try the network first and only fall back to the imported OBB if needed.
   let dow = false;
-  if (Capacitor.isNativePlatform() && reportedOnline !== false) {
+  if (downloadedLessonPath) {
+    dow = true;
+  } else if (Capacitor.isNativePlatform() && reportedOnline !== false) {
     dow = await Util.downloadZipBundle(
       [lessonToDownload],
       undefined,
@@ -106,6 +111,16 @@ export async function initializeLidoPlayer(ctx: any) {
         hasPackagedZip = false;
       }
     }
+  }
+
+  // Offline devices, or online devices whose network download failed, use the
+  // imported OBB and lazily extract only the requested lesson.
+  if (!dow && Capacitor.isNativePlatform()) {
+    await Util.ensureOfflineLessonExtracted(playableLessonId);
+    downloadedLessonPath = await Util.getLessonPath({
+      lessonId: playableLessonId,
+    });
+    if (downloadedLessonPath) dow = true;
   }
 
   if (!dow && downloadedLessonPath) {
@@ -166,22 +181,37 @@ export async function initializeLidoPlayer(ctx: any) {
       }
       const audioPath = `${LIDO_COMMON_AUDIO_DIR}/${languageId}`;
 
-      let commonAudioUri: Awaited<ReturnType<typeof Filesystem.getUri>>;
+      let commonAudioUri:
+        | Awaited<ReturnType<typeof Filesystem.getUri>>
+        | undefined;
       try {
         commonAudioUri = await Filesystem.getUri({
           directory: Directory.Data,
           path: audioPath,
         });
       } catch (firstError) {
-        await Util.ensureLidoCommonAudioForStudent(student);
-        // small delay to handle async extract race (very common on Android)
-        await new Promise((r) => setTimeout(r, 150));
-        commonAudioUri = await Filesystem.getUri({
-          directory: Directory.Data,
-          path: audioPath,
-        });
+        // Imported lesson archives may intentionally omit the shared audio
+        // pack. Keep the lesson launch local-first; online sessions can still
+        // download the shared pack through the existing fallback.
+        if (reportedOnline === false) {
+          logger.warn(
+            '[LidoPlayer] Shared audio is not imported; using player fallback',
+            firstError,
+          );
+          setCommonAudioPath('/Lido-CommonAudios');
+        } else {
+          await Util.ensureLidoCommonAudioForStudent(student);
+          await new Promise((r) => setTimeout(r, 150));
+          commonAudioUri = await Filesystem.getUri({
+            directory: Directory.Data,
+            path: audioPath,
+          });
+          setCommonAudioPath(Capacitor.convertFileSrc(commonAudioUri.uri));
+        }
       }
-      setCommonAudioPath(Capacitor.convertFileSrc(commonAudioUri.uri));
+      if (commonAudioUri) {
+        setCommonAudioPath(Capacitor.convertFileSrc(commonAudioUri.uri));
+      }
     } catch (e) {
       logger.error('[LidoPlayer] Failed to resolve common audio path', e);
       presentToast();

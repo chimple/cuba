@@ -85,6 +85,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
 //        respectClientManager.bindService(this);
 
         registerPlugin(LessonBundlePlugin.class);
+        registerPlugin(OfflineContentPlugin.class);
         super.onCreate(savedInstanceState);
         // BridgeActivity switches to its normal theme during onCreate; retain
         // the launch artwork behind the overlay until the WebView takes over.
@@ -106,6 +107,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         decorView.setSystemUiVisibility(uiOptions);
         // Handle deep linking on cold start
         handleDeepLink(getIntent());
+        OfflineContentImporter.handleIntent(this, getIntent());
         FirebaseApp.initializeApp(/*context=*/ this);
         initializeActivityLauncher();
     }
@@ -202,7 +204,9 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        setIntent(intent);
         handleDeepLink(intent);
+        OfflineContentImporter.handleIntent(this, intent);
         }
     public void onResume() {
         super.onResume();

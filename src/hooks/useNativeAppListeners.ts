@@ -40,6 +40,13 @@ type RichLocalNotificationsPlugin = {
   getPendingAction(): Promise<ExtraData | undefined>;
 };
 
+type OfflineContentEventPlugin = {
+  addListener(
+    eventName: 'offlineImportCompleted',
+    listenerFunc: (data: { success?: boolean }) => void,
+  ): Promise<PluginListenerHandle>;
+};
+
 const processNotificationData = (data: ExtraData | undefined) => {
   Util.navigateTabByNotificationData(data);
 };
@@ -71,6 +78,8 @@ const updateAvatarSuggestionJson = async () => {
 
 export const useNativeAppListeners = () => {
   useEffect(() => {
+    void Util.syncImportedLessonIds();
+    void Util.syncImportedContentMetadata();
     localStorage.setItem(DOWNLOAD_BUTTON_LOADING_STATUS, JSON.stringify(false));
     localStorage.setItem(DOWNLOADING_CHAPTER_ID, JSON.stringify(false));
     localStorage.setItem(IS_CUBA, '1');
@@ -80,10 +89,17 @@ export const useNativeAppListeners = () => {
     let notificationOpenedListener: PluginListenerHandle | undefined;
     let localNotificationActionListener: PluginListenerHandle | undefined;
     let richLocalNotificationActionListener: PluginListenerHandle | undefined;
+    let offlineImportListener: PluginListenerHandle | undefined;
 
     void Promise.resolve(
       CapApp.addListener?.('appStateChange', (state) => {
         Util.onAppStateChange(state);
+        if (state.isActive) {
+          // An installer may still be finishing after the first app launch.
+          // Re-checking here makes the metadata merge complete without a reinstall.
+          void Util.syncImportedLessonIds();
+          void Util.syncImportedContentMetadata();
+        }
         if (!state.isActive) void DailyRewardsNotificationScheduler.schedule();
       }),
     ).then((listener) => {
@@ -161,6 +177,19 @@ export const useNativeAppListeners = () => {
       }).catch((error) => {
         logger.error('Error in creating directory for cache', error);
       });
+
+      if (Capacitor.getPlatform() === 'android') {
+        const offlineContentPlugin =
+          registerPlugin<OfflineContentEventPlugin>('OfflineContent');
+        void offlineContentPlugin
+          .addListener('offlineImportCompleted', () => {
+            void Util.syncImportedLessonIds();
+            void Util.syncImportedContentMetadata();
+          })
+          .then((listener) => {
+            offlineImportListener = listener;
+          });
+      }
     }
 
     void Util.startFlexibleUpdate();
@@ -179,6 +208,7 @@ export const useNativeAppListeners = () => {
       notificationOpenedListener?.remove();
       localNotificationActionListener?.remove();
       richLocalNotificationActionListener?.remove();
+      offlineImportListener?.remove();
       window.removeEventListener(
         DAILY_REWARDS_ACTIVITY_CHANGED,
         onPathwayActivityChanged,
