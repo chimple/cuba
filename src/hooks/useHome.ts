@@ -325,8 +325,11 @@ export const useHome = () => {
     // Refresh rewards without covering the existing tab after a lesson return.
     if (!isReturnFromLidoOrSwitchProfile) setIsLoading(true);
     try {
-      AvatarObj.getInstance().unlockedRewards =
-        (await Util.getAllUnlockedRewards()) || [];
+      const unlockedRewards = await Util.getAllUnlockedRewards();
+      // Undefined means no refresh data; preserve rewards already in memory.
+      if (unlockedRewards) {
+        AvatarObj.getInstance().unlockedRewards = unlockedRewards;
+      }
     } catch (error) {
       logger.warn('Unlocked rewards could not be refreshed', error);
     } finally {
