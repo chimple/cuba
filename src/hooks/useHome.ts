@@ -174,6 +174,8 @@ export const useHome = () => {
     }
     if (isReturnFromLidoOrSwitchProfile) {
       void resolveActivationEligibility(student);
+      // Keep reward data current without delaying the lesson-return screen.
+      void fetchData();
       setIsLoading(false);
       return;
     }
