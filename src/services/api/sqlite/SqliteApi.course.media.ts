@@ -1,3 +1,4 @@
+import { readFailedPathwayResults } from '../../../utility/failedPathwayResults';
 import { COURSES, TableTypes } from '../../../common/constants';
 import logger from '../../../utility/logger';
 import { DBSQLiteValues } from '@capacitor-community/sqlite';
@@ -325,6 +326,14 @@ export class SqliteApiCourseMedia extends SqliteApiCourseGradeOptions {
       const resultRes = await this.executeQuery(resultQuery, resultParams);
       const completedLessons = ((resultRes as DBSQLiteValues | undefined)
         ?.values ?? []) as ResultLessonRow[];
+      completedLessons.push(
+        ...readFailedPathwayResults(studentId).filter(
+          (result) =>
+            result.subject_id === subjectId &&
+            !!result.lesson_id &&
+            lessonIds.includes(result.lesson_id),
+        ),
+      );
       const completedLessonIds = new Set(
         completedLessons
           .map((result: any) => result.lesson_id)

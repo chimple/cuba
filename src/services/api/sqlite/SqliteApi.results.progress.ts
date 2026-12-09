@@ -1,3 +1,4 @@
+import { mergeFailedPathwayResults } from '../../../utility/failedPathwayResults';
 import {
   CHIMPLE_DIGITAL_SKILLS,
   CHIMPLE_ENGLISH,
@@ -178,10 +179,20 @@ export class SqliteApiResultsProgress extends SqliteApiResultsCourseSelection {
     `;
     const res = await this._db?.query(query);
     logger.info('🚀 ~ SqliteApi ~ getStudentResultInMap ~ res:', res?.values);
-    if (!res || !res.values || res.values.length < 1) return {};
     const resultMap: { [lessonDocId: string]: TableTypes<'result'> } = {};
-    for (const data of res.values) {
-      resultMap[data.lesson_id] = data;
+    for (const data of mergeFailedPathwayResults(
+      studentId,
+      res?.values ?? [],
+    )) {
+      if (!data.lesson_id) continue;
+      const previous = resultMap[data.lesson_id];
+      if (
+        !previous ||
+        (data.updated_at ?? data.created_at) >=
+          (previous.updated_at ?? previous.created_at)
+      ) {
+        resultMap[data.lesson_id] = data;
+      }
     }
     return resultMap;
   }

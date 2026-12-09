@@ -2,6 +2,10 @@ import { TableTypes, RESULT_STATUS, SOURCE } from '../../../common/constants';
 import { StudentLessonResult } from '../../../common/courseConstants';
 
 export interface ServiceApiStudentProgress {
+  flushFailedPathwayResults?(
+    studentId: string,
+    courseId?: string,
+  ): Promise<void>;
   updateResult(
     student: TableTypes<'user'>,
     courseId: string | undefined,

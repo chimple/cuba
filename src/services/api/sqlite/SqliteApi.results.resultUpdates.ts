@@ -1,3 +1,8 @@
+import {
+  readFailedPathwayResults,
+  removeFailedPathwayResult,
+  saveFailedPathwayResult,
+} from '../../../utility/failedPathwayResults';
 import { getDailyRewardClaimedEvent } from '../../../analytics/rewardEvents';
 import {
   LATEST_STARS,
@@ -50,19 +55,7 @@ export class SqliteApiResultsResultUpdates extends SqliteApiCourseMedia {
     const normalizedTimeSpent = Number.isFinite(Number(timeSpent))
       ? Math.round(Number(timeSpent))
       : 0;
-    let resultId = uuidv4();
-    let isDuplicate = true;
-    while (isDuplicate) {
-      const check = await this.executeQuery(
-        `SELECT id FROM result WHERE id = ? LIMIT 1`,
-        [resultId],
-      );
-      if (!check?.values || check.values.length === 0) {
-        isDuplicate = false;
-      } else {
-        resultId = uuidv4(); // now this won't throw error
-      }
-    }
+    const resultId = uuidv4();
     const newResult: TableTypes<'result'> = {
       id: resultId,
       assignment_id: assignmentId ?? null,
@@ -96,45 +89,29 @@ export class SqliteApiResultsResultUpdates extends SqliteApiCourseMedia {
       status: (status ?? null) as TableTypes<'result'>['status'],
       source: source ?? null,
     };
-    const res = await this.executeQuery(
-      `
-    INSERT INTO result (id, assignment_id, correct_moves, lesson_id, school_id, score, student_id, time_spent, wrong_moves, created_at, updated_at, is_deleted, course_id, chapter_id , class_id, skill_id, skill_ability, outcome_id, outcome_ability, competency_id, competency_ability, domain_id, domain_ability, subject_id, subject_ability, activities_scores,user_id, status, source, is_synced)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-  `,
-      [
-        newResult.id,
-        newResult.assignment_id,
-        newResult.correct_moves,
-        newResult.lesson_id,
-        newResult.school_id,
-        newResult.score,
-        newResult.student_id,
-        newResult.time_spent,
-        newResult.wrong_moves,
-        newResult.created_at,
-        newResult.updated_at,
-        newResult.is_deleted,
-        newResult.course_id,
-        newResult.chapter_id,
-        newResult.class_id,
-        newResult.skill_id,
-        newResult.skill_ability,
-        newResult.outcome_id,
-        newResult.outcome_ability,
-        newResult.competency_id,
-        newResult.competency_ability,
-        newResult.domain_id,
-        newResult.domain_ability,
-        newResult.subject_id,
-        newResult.subject_ability,
-        newResult.activities_scores,
-        newResult.user_id,
-        newResult.status,
-        newResult.source,
-        // Locally-created gameplay must remain pending until Supabase accepts it.
-        false,
-      ],
-    );
+    let resultInserted = false;
+    try {
+      let isDuplicate = true;
+      while (isDuplicate) {
+        const check = await this.executeQuery(
+          `SELECT id FROM result WHERE id = ? LIMIT 1`,
+          [newResult.id],
+        );
+        if (!check?.values || check.values.length === 0) {
+          isDuplicate = false;
+        } else {
+          newResult.id = uuidv4();
+        }
+      }
+      await this.insertResultRow(newResult);
+      resultInserted = true;
+    } catch (error) {
+      if (!saveFailedPathwayResult(newResult)) throw error;
+      logger.error(
+        'Result insert failed; retained pathway result locally',
+        error,
+      );
+    }
     // ⭐ reward update
     const currentUser = await this.getUserByDocId(student.id);
     const rewardLesson = sessionStorage.getItem(REWARD_LESSON);
@@ -223,7 +200,9 @@ export class SqliteApiResultsResultUpdates extends SqliteApiCourseMedia {
         updatedStudent.stars || 0,
       );
     }
-    this.updatePushChanges(TABLES.Result, MUTATE_TYPES.INSERT, newResult);
+    if (resultInserted) {
+      this.updatePushChanges(TABLES.Result, MUTATE_TYPES.INSERT, newResult);
+    }
     // Evaluate cached campaign data locally after a lesson; assignment progress stays in SQLite.
     // Use the root SQLite API singleton because the result-update branch does
     // not inherit the campaign-management methods directly.
@@ -285,6 +264,80 @@ export class SqliteApiResultsResultUpdates extends SqliteApiCourseMedia {
     }
 
     return newResult;
+  }
+
+  private async insertResultRow(result: TableTypes<'result'>): Promise<void> {
+    const inserted = await this.executeQuery(
+      `
+    INSERT INTO result (id, assignment_id, correct_moves, lesson_id, school_id, score, student_id, time_spent, wrong_moves, created_at, updated_at, is_deleted, course_id, chapter_id , class_id, skill_id, skill_ability, outcome_id, outcome_ability, competency_id, competency_ability, domain_id, domain_ability, subject_id, subject_ability, activities_scores,user_id, status, source, is_synced)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+  `,
+      [
+        result.id,
+        result.assignment_id,
+        result.correct_moves,
+        result.lesson_id,
+        result.school_id,
+        result.score,
+        result.student_id,
+        result.time_spent,
+        result.wrong_moves,
+        result.created_at,
+        result.updated_at,
+        result.is_deleted,
+        result.course_id,
+        result.chapter_id,
+        result.class_id,
+        result.skill_id,
+        result.skill_ability,
+        result.outcome_id,
+        result.outcome_ability,
+        result.competency_id,
+        result.competency_ability,
+        result.domain_id,
+        result.domain_ability,
+        result.subject_id,
+        result.subject_ability,
+        result.activities_scores,
+        result.user_id,
+        result.status,
+        result.source,
+        // Locally-created gameplay must remain pending until Supabase accepts it.
+        false,
+      ],
+    );
+    if (!inserted) throw new Error('SQLite result insert did not execute');
+  }
+
+  async flushFailedPathwayResults(
+    studentId: string,
+    courseId?: string,
+  ): Promise<void> {
+    const pending = readFailedPathwayResults(studentId).filter(
+      (result) => !courseId || result.course_id === courseId,
+    );
+    let recovered = false;
+    for (const result of pending) {
+      try {
+        const existing = await this.executeQuery(
+          'SELECT id FROM result WHERE id = ? LIMIT 1',
+          [result.id],
+        );
+        if (!existing?.values?.length) await this.insertResultRow(result);
+        recovered = true;
+        removeFailedPathwayResult(studentId, result.id);
+      } catch (error) {
+        // One attempt per result at this boundary; retain failures for future recovery.
+        logger.error('Unable to restore failed pathway result', error);
+      }
+    }
+    if (recovered) {
+      void this.updatePushChanges(TABLES.Result, MUTATE_TYPES.INSERT, {
+        student_id: studentId,
+      }).catch((error: unknown) =>
+        logger.warn('Recovered result sync failed', error),
+      );
+    }
   }
 
   public async getLessonLastPlayed(lessonIds: string[]): Promise<

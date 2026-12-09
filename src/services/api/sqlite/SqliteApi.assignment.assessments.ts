@@ -1,3 +1,4 @@
+import { filterFailedPathwayAssignments } from '../../../utility/failedPathwayResults';
 import { COURSES, TABLES, TableTypes } from '../../../common/constants';
 import logger from '../../../utility/logger';
 import { DBSQLiteValues } from '@capacitor-community/sqlite';
@@ -251,7 +252,7 @@ export class SqliteApiAssignmentAssessments extends SqliteApiAssignmentStudentPr
     const pendingAssignments = (res?.values ??
       []) as TableTypes<'assignment'>[];
 
-    return pendingAssignments.length ? pendingAssignments : [];
+    return filterFailedPathwayAssignments(studentId, pendingAssignments);
   }
 
   async getAssignmentInfoForLessonsPerClass(
