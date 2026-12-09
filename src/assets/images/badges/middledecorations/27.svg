@@ -6,8 +6,8 @@
 <ellipse cx="81.5343" cy="9.29129" rx="3.58998" ry="4.64286" fill="#FF4346"/>
 <circle cx="140" cy="20.6094" r="3" fill="#FF4346"/>
 <circle cx="24" cy="20.6094" r="3" fill="#FF4346"/>
-<circle cx="7" cy="42" r="3" fill="#FF4346"/>
-<circle cx="157" cy="42" r="3" fill="#FF4346"/>
-<circle cx="7" cy="98" r="3" fill="#FF4346"/>
-<circle cx="157" cy="98" r="3" fill="#FF4346"/>
+<circle cx="3" cy="42" r="3" fill="#FF4346"/>
+<circle cx="161" cy="42" r="3" fill="#FF4346"/>
+<circle cx="3" cy="98" r="3" fill="#FF4346"/>
+<circle cx="161" cy="98" r="3" fill="#FF4346"/>
 </svg>
