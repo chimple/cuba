@@ -314,5 +314,13 @@
     "statements": [
       "ALTER TABLE local_campaigns ADD COLUMN title_translations TEXT;"
     ]
+  },
+  "27": {
+    "toVersion": 27,
+    "statements": [
+      "ALTER TABLE result ADD COLUMN is_synced INTEGER NOT NULL DEFAULT 1;",
+      "UPDATE result SET is_synced = 0 WHERE id IN (SELECT json_extract(data, '$.id') FROM push_sync_info WHERE table_name = 'result');",
+      "CREATE INDEX IF NOT EXISTS idx_result_is_synced_created_at ON result(is_synced, created_at);"
+    ]
   }
 }

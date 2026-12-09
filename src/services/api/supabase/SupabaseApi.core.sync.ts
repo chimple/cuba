@@ -10,7 +10,7 @@ import {
   writeAssignmentCartToStorage,
 } from '../../../teachers-module/pages/AssignmentCartStorage';
 import { Util } from '../../../utility/util';
-import { Json } from '../../database';
+import { Database, Json } from '../../database';
 import { syncPendingFcTouchPoints } from '../../offline/fctouchpoints/fcTouchPointSync';
 
 type AssignmentCartPayload = {
@@ -472,6 +472,13 @@ export class SupabaseApiCoreSync extends SupabaseApiCoreFoundation {
     }
     return res;
     // return !!res && !res.error;
+  }
+
+  async insertResults(
+    rows: Database['public']['Tables']['result']['Insert'][],
+  ) {
+    if (!this.supabase) return;
+    return this.supabase.from(TABLES.Result).insert(rows);
   }
 
   async pushAssignmentCart(data: AssignmentCartPayload, id: string) {
