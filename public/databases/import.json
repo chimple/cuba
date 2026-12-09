@@ -492102,10 +492102,6 @@
           "value": "INTEGER DEFAULT 0"
         },
         {
-          "column": "is_synced",
-          "value": "INTEGER NOT NULL DEFAULT 1"
-        },
-        {
           "column": "course_id",
           "value": "TEXT"
         },
@@ -492202,10 +492198,6 @@
         {
           "name": "idx_result_lesson_updated_at",
           "value": "lesson_id, updated_at"
-        },
-        {
-          "name": "idx_result_is_synced_created_at",
-          "value": "is_synced, created_at"
         }
       ]
     },
