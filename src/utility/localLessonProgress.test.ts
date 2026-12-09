@@ -7,6 +7,7 @@ import {
   getFailedPathwayResults,
   hasCompletedActivationLesson,
   markActivationLessonCompleted,
+  markQuizPath,
   pathwayProgressStorageKey,
   readPathwayProgress,
   recordHomeworkLessonCompleted,
@@ -119,6 +120,14 @@ describe('local lesson progress guards', () => {
     const saved = JSON.parse(localStorage.getItem(HOMEWORK_PATHWAY)!);
     expect(saved.currentIndex).toBe(1);
     expect(saved.completedNodeIds).toEqual(['assignment-1']);
+  });
+
+  it('skips room quiz tracking without quizData', () => {
+    expect(() => markQuizPath(undefined, false, undefined)).not.toThrow();
+    const student = { id: 'student-1' } as TableTypes<'user'>;
+    expect(() => markQuizPath(student, false, undefined)).not.toThrow();
+    expect(() => markQuizPath(student, true, undefined)).not.toThrow();
+    expect(localStorage.length).toBe(0);
   });
 
   it('stores the full failed pathway result payload', () => {

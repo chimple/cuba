@@ -236,8 +236,9 @@ export const recordLiveQuizPathwayProgress = (
 export const markQuizPath = (
   student: TableTypes<'user'> | undefined,
   enabled: boolean,
-  quizData: { courseId?: string; lessonid: string },
+  quizData: { courseId?: string; lessonid: string } | undefined,
 ): void => {
+  if (!enabled || !student || !quizData?.courseId || !quizData.lessonid) return;
   recordLiveQuizPathwayProgress(
     student?.id,
     enabled,
