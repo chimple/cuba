@@ -35,7 +35,7 @@ import {
   hasPlayedLessonThisSession,
   hasCompletedActivationLesson,
   useHomeworkActivationLessonCompletion,
-} from '../utility/localLessonProgress';
+} from '../utility/activationLessonProgress';
 
 type HomeworkSnapshot = {
   assignments: TableTypes<'assignment'>[];

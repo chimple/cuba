@@ -389,7 +389,6 @@ export const usePathwayData = () => {
             ),
             state: {
               courseId: course.course_id,
-              pathwayPathId: course.path_id,
               lesson: JSON.stringify(lesson),
               from: history.location.pathname + `?${CONTINUE}=true`,
               learning_path: true,
@@ -410,7 +409,6 @@ export const usePathwayData = () => {
             state: {
               lessonId: playableLessonId,
               courseDocId: course.course_id,
-              pathwayPathId: course.path_id,
               course: JSON.stringify(currentCourse),
               lesson: JSON.stringify(lesson),
               chapter: JSON.stringify(currentChapter),

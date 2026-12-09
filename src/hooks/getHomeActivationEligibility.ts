@@ -1,7 +1,7 @@
 import type { ApiHandler } from '../services/api/ApiHandler';
 import { STUDENT_RESULT } from '../common/constants';
 import logger from '../utility/logger';
-import { hasCompletedActivationLesson } from '../utility/localLessonProgress';
+import { hasCompletedActivationLesson } from '../utility/activationLessonProgress';
 
 const eligibilityStorageKey = (studentId: string) =>
   `home_activation_eligibility:${studentId}`;

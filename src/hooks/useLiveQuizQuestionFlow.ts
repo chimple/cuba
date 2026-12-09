@@ -22,7 +22,6 @@ import { getBundleZipUrlsForEnv } from '../services/RemoteConfig';
 import logger from '../utility/logger';
 import { schoolUtil } from '../utility/schoolUtil';
 import { Util } from '../utility/util';
-import { finishPathway, markQuizPath } from '../utility/localLessonProgress';
 import { extractPackagedQuizBundle } from './useLiveQuizQuestionFlow.helpers';
 import {
   calculateScoreForQuestion,
@@ -382,8 +381,6 @@ export function useLiveQuizQuestionFlow({
   };
 
   async function updateResult() {
-    markQuizPath(student, !!(isLearningPathway && lessonId), quizData);
-
     let totalScore = 0;
     let totalTimeSpent = 0;
     const totalQuestions = liveQuizConfig?.data.length || 0;
@@ -432,7 +429,10 @@ export function useLiveQuizQuestionFlow({
       totalLessonScore = 0;
       totalLessonTimeSpent = 0;
       lessonCorrectMoves = 0;
-      await finishPathway(api, isLearningPathway, isReward, source, quizData);
+      if (isLearningPathway) {
+        const currentStudent = Util.getCurrentStudent() as TableTypes<'user'>;
+        await Util.updateLearningPath(currentStudent, isReward);
+      }
     } else {
       if (!roomDoc?.results) return;
       const roomResults = roomDoc.results as

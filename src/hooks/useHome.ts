@@ -45,7 +45,7 @@ import WinterCampaignPopupGating from '../components/WinterCampaignPopup/WinterC
 import PopupManager from '../components/GenericPopUp/GenericPopUpManager';
 import ActivationLessonBanner from '../components/activationLesson/ActivationLessonBanner';
 import logger from '../utility/logger';
-import { useActivationLessonCompletionListener } from '../utility/localLessonProgress';
+import { useActivationLessonCompletionListener } from '../utility/activationLessonProgress';
 import {
   fetchLessonsById,
   HomeworkPathwayLesson,

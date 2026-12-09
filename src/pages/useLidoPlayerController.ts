@@ -61,7 +61,6 @@ interface LidoPlayerRouteState {
   homeworkAssignmentId?: string;
   pathwayAssignments?: PathwayGoalAssignment[];
   learning_path?: boolean;
-  pathwayPathId?: string;
   is_assessment?: boolean;
   isDefaultLesson?: boolean;
   assignment?: { type?: string };
