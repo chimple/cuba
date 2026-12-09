@@ -1,4 +1,7 @@
 {
+  "Campaign name cannot exceed 31 characters.": "Campaign name cannot exceed 31 characters.",
+  "Heading cannot exceed 31 characters.": "Heading cannot exceed 31 characters.",
+  "Subheading cannot exceed 27 characters.": "Subheading cannot exceed 27 characters.",
   "competition_homepage_pathways_completed": "Homepage pathways completed",
   "competition_pathway_target_unavailable": "Pathway target unavailable",
   " to choose and assign.": " to choose and assign.",

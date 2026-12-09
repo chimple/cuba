@@ -1,4 +1,7 @@
 {
+  "Campaign name cannot exceed 31 characters.": "अभियान का नाम 31 अक्षरों से अधिक नहीं हो सकता।",
+  "Heading cannot exceed 31 characters.": "शीर्षक 31 अक्षरों से अधिक नहीं हो सकता।",
+  "Subheading cannot exceed 27 characters.": "उपशीर्षक 27 अक्षरों से अधिक नहीं हो सकता।",
     " to choose and assign.": " चुनना और सौंपना।",
     "-": "-",
     "{{className}} - Select the child's profile": "{{className}} - बच्चे की प्रोफ़ाइल चुनें",
