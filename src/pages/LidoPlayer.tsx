@@ -20,6 +20,7 @@ interface LidoPlayerViewProps {
   isRespectLidoLaunch: boolean;
   lessonDetail?: TableTypes<'lesson'>;
   lessonId?: string;
+  onFirstActivityPresented: (totalActivities: number) => void;
   playerLanguage: string;
   push: (completedLesson?: boolean) => void;
   scoreCardProgressState: {
@@ -52,6 +53,7 @@ const LidoPlayer: FC = () => {
     isRespectLidoLaunch,
     lessonDetail,
     lessonId,
+    onFirstActivityPresented,
     playerLanguage,
     push,
     scoreCardProgressState,
@@ -67,6 +69,8 @@ const LidoPlayer: FC = () => {
     zipUrl,
   } = useLidoPlayerController() as LidoPlayerViewProps;
   const playerRef = useRef<HTMLElement | null>(null);
+  const onFirstActivityPresentedRef = useRef(onFirstActivityPresented);
+  onFirstActivityPresentedRef.current = onFirstActivityPresented;
   const [isPlayerLoaded, setIsPlayerLoaded] = useState(false);
 
   // Storage cleanup may run in the background while a child is playing.
@@ -96,14 +100,26 @@ const LidoPlayer: FC = () => {
         if (player.componentOnReady) {
           await player.componentOnReady();
         }
+        if (cancelled) return;
         // The wrapper resolves before its child finishes extracting and parsing the lesson.
         await customElements.whenDefined(LIDO_HOME_TAG);
         const game = player.querySelector(LIDO_HOME_TAG) as
           | (HTMLElement & {
               componentOnReady?: () => Promise<HTMLElement>;
+              totalIndex?: number | string;
             })
           | null;
         if (game?.componentOnReady) await game.componentOnReady();
+        if (cancelled) return;
+        if (game) {
+          // The loaded activity count confirms the first activity is ready to show.
+          const totalActivities = Number(
+            game.totalIndex ?? game.getAttribute('totalIndex'),
+          );
+          if (Number.isInteger(totalActivities) && totalActivities > 0) {
+            onFirstActivityPresentedRef.current(totalActivities);
+          }
+        }
       } finally {
         if (!cancelled) setIsPlayerLoaded(true);
       }

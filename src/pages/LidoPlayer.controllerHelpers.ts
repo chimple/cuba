@@ -72,8 +72,7 @@ export const createLidoPlayerControllerHelpers = (ctx: any) => {
     studentContext?: Awaited<ReturnType<typeof resolveStudentContext>>,
   ): Promise<string> => {
     const authCurrentUser = ServiceConfig.getI().authHandler.currentUser as any;
-    const { student } =
-      studentContext ?? (await resolveStudentContext());
+    const { student } = studentContext ?? (await resolveStudentContext());
     const languageId = student?.language_id ?? authCurrentUser?.language_id;
 
     if (!languageId) {
@@ -296,6 +295,7 @@ export const createLidoPlayerControllerHelpers = (ctx: any) => {
     wrongMoves,
     resultId,
     status,
+    lessonSessionId,
   }: {
     detail: LidoEventDetail;
     userId?: string;
@@ -305,6 +305,7 @@ export const createLidoPlayerControllerHelpers = (ctx: any) => {
     wrongMoves: number;
     resultId?: string | null;
     status: 'completed' | 'incomplete';
+    lessonSessionId?: string;
   }) => {
     if (!isActivationLesson) {
       return;
@@ -319,7 +320,7 @@ export const createLidoPlayerControllerHelpers = (ctx: any) => {
       lesson_id: detail.lessonId,
       lesson_name: lessonDetail?.name ?? lesson?.name ?? '',
       lesson_type: detail.lessonType,
-      lesson_session_id: detail.lessonSessionId,
+      lesson_session_id: lessonSessionId ?? detail.lessonSessionId,
       ml_partner_id: detail.mlPartnerId,
       ml_class_id: detail.mlClassId,
       ml_student_id: detail.mlStudentId,

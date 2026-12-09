@@ -273,6 +273,9 @@ export const CURRENT_USER = 'currentUser';
 export const USER_COURSES = 'userCourses';
 export const STUDENT_LESSON_SCORES = 'studentLessonScores';
 export enum EVENTS {
+  LESSON_START = 'lesson_start',
+  LESSON_ACTIVITY_COMPLETED = 'lesson_activity_completed',
+  LESSON_EXIT = 'lesson_exit',
   LESSON_END = 'lesson_end',
   LESSON_INCOMPLETE = 'lesson_incomplete',
   USER_PROFILE = 'user_profile',

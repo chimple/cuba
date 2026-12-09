@@ -44,6 +44,7 @@ export const handleLidoLessonEnd = async (ctx: any, e: any) => {
     lesson,
     lessonDetail,
     lessonId,
+    lessonSessionId,
     logUserActivationLessonEvent,
     parseNumericValue,
     playedFrom,
@@ -427,27 +428,22 @@ export const handleLidoLessonEnd = async (ctx: any, e: any) => {
       student_id: studentId,
       result_id: result?.id ?? null,
       // assignment_id: lesson.assignment?.id,
-      chapter_id: launchContext
-        ? data.chapterId || chapterDetail?.id || chapter_id?.toString()
-        : data.chapterId,
-      lesson_id: launchContext
-        ? data.lessonId ||
-          lessonId ||
-          lessonDetail?.lido_lesson_id ||
-          lessonDetail?.id ||
-          lesson.lido_lesson_id ||
-          lesson.id
-        : data.lessonId,
+      chapter_id: data.chapterId || chapterDetail?.id || chapter_id?.toString(),
+      lesson_id:
+        data.lessonId ||
+        lessonId ||
+        lessonDetail?.lido_lesson_id ||
+        lessonDetail?.id ||
+        lesson.lido_lesson_id ||
+        lesson.id,
       lesson_type: launchContext
         ? data.lessonType || lessonDetail?.plugin_type
         : data.lessonType,
-      lesson_session_id: data.lessonSessionId,
+      lesson_session_id: lessonSessionId,
       ml_partner_id: data.mlPartnerId,
       ml_class_id: data.mlClassId,
       ml_student_id: data.mlStudentId,
-      course_id: launchContext
-        ? data.courseId || courseDetail?.id || courseDocId
-        : data.courseId,
+      course_id: data.courseId || courseDetail?.id || courseDocId,
       course_name: launchContext
         ? data.courseName || courseDetail?.name
         : (courseDetail?.name ?? ''),
@@ -487,6 +483,7 @@ export const handleLidoLessonEnd = async (ctx: any, e: any) => {
       wrongMoves,
       resultId: result?.id ?? null,
       status: 'completed',
+      lessonSessionId,
     });
     let tempAssignmentCompletedIds = localStorage.getItem(
       ASSIGNMENT_COMPLETED_IDS,
