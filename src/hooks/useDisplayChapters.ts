@@ -62,6 +62,14 @@ const displayChaptersCache: {
   chaptersByCourse: {},
   lessonsByChapter: {},
 };
+
+export const resetDisplayChaptersCache = () => {
+  displayChaptersCache.studentId = undefined;
+  displayChaptersCache.courses = undefined;
+  displayChaptersCache.lessonResultMap = undefined;
+  displayChaptersCache.chaptersByCourse = {};
+  displayChaptersCache.lessonsByChapter = {};
+};
 // let localStorageData: any = {};
 export const useDisplayChapters = () => {
   enum STAGES {
@@ -69,9 +77,16 @@ export const useDisplayChapters = () => {
     CHAPTERS,
     LESSONS,
   }
+  const initialStudent = Util.getCurrentStudent();
   const [stage, setStage] = useState(STAGES.SUBJECTS);
   const [isLoading, setIsLoading] = useState<boolean>(
-    () => !displayChaptersCache.courses,
+    () =>
+      !(
+        initialStudent &&
+        displayChaptersCache.studentId === initialStudent.id &&
+        displayChaptersCache.courses &&
+        displayChaptersCache.lessonResultMap
+      ),
   );
   const [courses, setCourses] = useState<TableTypes<'course'>[]>();
   const [currentCourse, setCurrentCourse] = useState<TableTypes<'course'>>();
