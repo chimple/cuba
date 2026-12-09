@@ -308,6 +308,7 @@ export const useSelectModeController = () => {
   };
 
   const continueToTeacherMode = async () => {
+    const currentMode = await schoolUtil.getCurrMode();
     const selectedSchoolRole = getSelectedSchoolRole();
     const selectedTeacherAppSchool = getSelectedTeacherAppSchool();
     const shouldUseAutoUserPermissions = shouldUseAutoUserForSelectedSchool();
@@ -328,7 +329,10 @@ export const useSelectModeController = () => {
     if (currClass) {
       await schoolUtil.setCurrentClass(currClass);
     }
-    if (shouldUseAutoUserPermissions) {
+    if (currentMode === MODES.TEACHER_SCHOOL && teacherMode === MODES.TEACHER) {
+      // Returning to regular teacher mode restores the signed-in user's language.
+      await Util.setParentLanguagetoLocal();
+    } else if (currentMode === MODES.SCHOOL || shouldUseAutoUserPermissions) {
       await applyAutoUserModeLanguage(api, selectedTeacherAppSchool);
     }
     api.currentMode = teacherMode;

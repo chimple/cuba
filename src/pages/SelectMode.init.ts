@@ -48,9 +48,36 @@ export const initializeSelectMode = async (ctx: any) => {
   const currentMode = await schoolUtil.getCurrMode();
   const isSchoolMode =
     currentMode === MODES.SCHOOL || currentMode === MODES.TEACHER_SCHOOL;
+  const currentParentStudent =
+    currentMode === MODES.PARENT ? Util.getCurrentStudent() : undefined;
+  const isParentStudentReload =
+    !!currentParentStudent && urlParams.get('isReload') === 'true';
   let restoredSchoolForMode: TableTypes<'school'> | undefined;
+  let schoolLanguageAppliedForId: string | undefined;
+  const applyLanguageForSchool = async (
+    school: TableTypes<'school'> | undefined,
+    shouldApplyForAutoUser: boolean,
+  ): Promise<void> => {
+    if (!isSchoolMode && !shouldApplyForAutoUser) return;
+    if (
+      isSchoolMode &&
+      school?.id &&
+      schoolLanguageAppliedForId === school.id
+    ) {
+      return;
+    }
+
+    await applyAutoUserModeLanguage(api, school);
+    if (isSchoolMode && school?.id) {
+      schoolLanguageAppliedForId = school.id;
+    }
+  };
 
   if (!isSchoolMode) {
+    if (isParentStudentReload) {
+      // Resolve the school override before reapplying the saved app language.
+      await Util.updateSchStdAttb();
+    }
     await changeLanguage();
   }
 
@@ -97,7 +124,7 @@ export const initializeSelectMode = async (ctx: any) => {
   }
 
   if (currentMode === MODES.PARENT) {
-    const student = Util.getCurrentStudent();
+    const student = currentParentStudent;
     if (student) {
       history.replace(PAGES.HOME);
       return;
@@ -172,14 +199,18 @@ export const initializeSelectMode = async (ctx: any) => {
     const shouldApplyRestoredAutoUserLanguage = restoredSchoolRole
       ? isAutoUserRole(restoredSchoolRole)
       : true;
-    if (isSchoolMode && shouldApplyRestoredAutoUserLanguage) {
-      await applyAutoUserModeLanguage(
-        api,
-        restoredSchoolEntry?.school ?? restoredSchoolForMode,
-      );
-    }
+    await applyLanguageForSchool(
+      restoredSchoolEntry?.school ?? restoredSchoolForMode,
+      isSchoolMode || shouldApplyRestoredAutoUserLanguage,
+    );
   } else if (isSchoolMode) {
-    await changeLanguage();
+    const schoolForLanguage =
+      restoredSchoolEntry?.school ?? restoredSchoolForMode;
+    if (schoolForLanguage) {
+      await applyLanguageForSchool(schoolForLanguage, false);
+    } else {
+      await changeLanguage();
+    }
   }
   setIsAutoUser(hasAutoUserRole);
   const filteredSchoolIds =
@@ -211,6 +242,12 @@ export const initializeSelectMode = async (ctx: any) => {
   const shouldUseEmptySchoolFallback = !shouldSuppressTeacherAutoEntry;
 
   if (shouldAutoEnterTeacherApp) {
+    // This redirect bypasses the explicit mode-switch handler, so resolve its language here.
+    if (currentMode === MODES.TEACHER_SCHOOL) {
+      await Util.setParentLanguagetoLocal();
+    } else if (currentMode === MODES.SCHOOL) {
+      await applyLanguageForSchool(restoredSchoolForMode, false);
+    }
     await applyOrientationForMode(MODES.TEACHER);
     schoolUtil.setCurrMode(MODES.TEACHER);
 
@@ -300,9 +337,10 @@ export const initializeSelectMode = async (ctx: any) => {
       if (tempSchoolList.length === 1) {
         setCurrentSchool(tempSchoolList[0].school);
         setCurrentSchoolRole(tempSchoolList[0].role);
-        if (isAutoUserRole(tempSchoolList[0].role)) {
-          await applyAutoUserModeLanguage(api, tempSchoolList[0].school);
-        }
+        await applyLanguageForSchool(
+          tempSchoolList[0].school,
+          isAutoUserRole(tempSchoolList[0].role),
+        );
         const selectedClass = await displayClasses(
           tempSchoolList[0].school,
           currUser,
@@ -328,9 +366,10 @@ export const initializeSelectMode = async (ctx: any) => {
             JSON.stringify(matchingEntry.school.name),
           );
           setCurrentSchoolName(matchingEntry.school.name);
-          if (isAutoUserRole(matchingEntry.role)) {
-            await applyAutoUserModeLanguage(api, matchingEntry.school);
-          }
+          await applyLanguageForSchool(
+            matchingEntry.school,
+            isAutoUserRole(matchingEntry.role),
+          );
           const selectedClass = await displayClasses(
             matchingEntry.school,
             currUser,

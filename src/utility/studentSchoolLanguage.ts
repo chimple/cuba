@@ -13,7 +13,10 @@ type StoredStudentLanguagePreference = {
   appLanguage: string;
   schoolLanguageId: string;
 };
-type StudentLanguageApi = Pick<ServiceApi, 'getLanguageWithId'>;
+type StudentLanguageApi = Pick<
+  ServiceApi,
+  'getLanguageWithId' | 'getSchoolById'
+>;
 type SetCurrentStudent = (
   student: TableTypes<'user'> | null,
   languageCode?: string,
@@ -96,7 +99,16 @@ export const applyStudentSchoolLanguage = async (
     const appLanguage = stillUsingSchoolLanguage
       ? storedPreference.appLanguage
       : (localStorage.getItem(LANGUAGE) ?? i18n.language ?? LANG.ENGLISH);
-    const schoolLanguageId = school?.language?.trim() || undefined;
+    let schoolLanguageId = school?.language?.trim() || undefined;
+    // Profile switching can retain a school row from before its language was synced.
+    if (!schoolLanguageId && school?.id) {
+      try {
+        const refreshedSchool = await api.getSchoolById(school.id);
+        schoolLanguageId = refreshedSchool?.language?.trim() || undefined;
+      } catch (error) {
+        logger.warn('Unable to refresh student school language', error);
+      }
+    }
 
     let activeLanguageId = studentLanguageId;
     let activeLanguageCode: string | undefined;
