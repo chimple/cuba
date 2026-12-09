@@ -5,15 +5,31 @@ import {
   FAIL_STREAK_KEY,
   LIDO_SCORES_KEY,
 } from '../common/constants';
+import { UNKNOWN_CONTEXT_VALUE } from '../common/eventBaseContext';
 import { ServiceConfig } from '../services/ServiceConfig';
 import logger from '../utility/logger';
+import { schoolUtil } from '../utility/schoolUtil';
 import { Util } from '../utility/util';
+
+type LessonEventAnalyticsContext = {
+  parent_id: string;
+  user_id: string;
+  school_id: string;
+  class_id: string;
+  lesson_id: string;
+  lesson_uuid: string;
+  lesson_session_id: string;
+  course_id: string;
+  chapter_id: string;
+  student_id: string;
+};
 
 export const createLidoPlayerControllerHelpers = (ctx: any) => {
   const {
     api,
     assignmentId,
     assignmentType,
+    chapterId,
     chapterDetail,
     courseDetail,
     courseDetailWithPathFields,
@@ -22,10 +38,46 @@ export const createLidoPlayerControllerHelpers = (ctx: any) => {
     isAssessmentLesson,
     lesson,
     lessonDetail,
+    lessonId,
+    lessonSessionId,
     playedFrom,
     previousAssessmentSkippedRef,
     source,
   } = ctx;
+  const getLessonEventContext = (
+    studentId: string | undefined,
+    userId: string | undefined,
+  ): LessonEventAnalyticsContext => {
+    let classId = UNKNOWN_CONTEXT_VALUE;
+    let schoolId = UNKNOWN_CONTEXT_VALUE;
+    try {
+      classId = schoolUtil.getCurrentClass()?.id ?? UNKNOWN_CONTEXT_VALUE;
+    } catch {
+      classId = UNKNOWN_CONTEXT_VALUE;
+    }
+    try {
+      schoolId = schoolUtil.getCurrentSchool()?.id ?? UNKNOWN_CONTEXT_VALUE;
+    } catch {
+      schoolId = UNKNOWN_CONTEXT_VALUE;
+    }
+    return {
+      parent_id: userId ?? UNKNOWN_CONTEXT_VALUE,
+      user_id: userId ?? UNKNOWN_CONTEXT_VALUE,
+      school_id: schoolId,
+      class_id: classId,
+      lesson_id:
+        lessonId ||
+        lessonDetail?.lido_lesson_id ||
+        lessonDetail?.id ||
+        lesson.id ||
+        UNKNOWN_CONTEXT_VALUE,
+      lesson_uuid: lessonDetail?.id || lesson?.id || UNKNOWN_CONTEXT_VALUE,
+      lesson_session_id: lessonSessionId ?? UNKNOWN_CONTEXT_VALUE,
+      course_id: courseDetail?.id || courseDocId || UNKNOWN_CONTEXT_VALUE,
+      chapter_id: chapterDetail?.id || chapterId || UNKNOWN_CONTEXT_VALUE,
+      student_id: studentId ?? UNKNOWN_CONTEXT_VALUE,
+    };
+  };
   const getAssessmentProgressKey = () => {
     if (isAssessmentLesson && courseDetailWithPathFields?.subject_id) {
       const courseCode = (
@@ -311,20 +363,23 @@ export const createLidoPlayerControllerHelpers = (ctx: any) => {
       return;
     }
 
+    const lessonEventContext = getLessonEventContext(studentId, userId);
     Util.logEvent(EVENTS.USER_ACTIVATION_LESSON, {
-      user_id: userId,
-      student_id: studentId,
+      ...lessonEventContext,
       result_id: resultId ?? null,
-      chapter_id: detail.chapterId,
+      chapter_id: detail.chapterId || lessonEventContext.chapter_id,
       chapter_name: chapterDetail?.name ?? '',
-      lesson_id: detail.lessonId,
+      lesson_id: detail.lessonId || lessonEventContext.lesson_id,
       lesson_name: lessonDetail?.name ?? lesson?.name ?? '',
       lesson_type: detail.lessonType,
-      lesson_session_id: lessonSessionId ?? detail.lessonSessionId,
+      lesson_session_id:
+        lessonSessionId ??
+        detail.lessonSessionId ??
+        lessonEventContext.lesson_session_id,
       ml_partner_id: detail.mlPartnerId,
       ml_class_id: detail.mlClassId,
       ml_student_id: detail.mlStudentId,
-      course_id: detail.courseId,
+      course_id: detail.courseId || lessonEventContext.course_id,
       course_name: courseDetail?.name ?? '',
       time_spent: lessonTimeSpent,
       total_moves: detail.totalMoves,
@@ -348,6 +403,7 @@ export const createLidoPlayerControllerHelpers = (ctx: any) => {
     getAssessmentFailStreak,
     getAssessmentProgressKey,
     getCoursePalContext,
+    getLessonEventContext,
     getNormalizedMoveCounts,
     getStoredLidoScores,
     getTotalStoredLessonTime,

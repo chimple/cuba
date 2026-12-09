@@ -108,6 +108,7 @@ export const useLidoPlayerController = () => {
     shouldShowPathwayProgressRows || shouldShowDailyRewardProgressRow;
   const urlSearchParams = getAppSearchParams();
   const lessonId = urlSearchParams.get('lessonid') ?? state?.lessonId;
+  const chapterId = urlSearchParams.get('chapterid') ?? undefined;
   const assignmentType = state?.assignment?.type || 'self-played';
   const playedFrom = localStorage.getItem(CURRENT_HEADER);
 
@@ -178,6 +179,7 @@ export const useLidoPlayerController = () => {
     getAssessmentFailStreak,
     getAssessmentProgressKey,
     getCoursePalContext,
+    getLessonEventContext,
     getNormalizedMoveCounts,
     getStoredLidoScores,
     getTotalStoredLessonTime,
@@ -191,6 +193,7 @@ export const useLidoPlayerController = () => {
     api,
     assignmentId: assignment,
     assignmentType,
+    chapterId,
     chapterDetail,
     courseDetail,
     courseDetailWithPathFields,
@@ -199,26 +202,27 @@ export const useLidoPlayerController = () => {
     isAssessmentLesson,
     lesson,
     lessonDetail,
+    lessonId,
+    lessonSessionId: lessonSession.id,
     playedFrom,
     previousAssessmentSkippedRef,
     source,
   });
 
-  const getLessonAnalyticsContext = (studentId: string) => ({
-    lesson_session_id: lessonSession.id,
-    student_id: studentId,
-    lesson_id:
-      lessonId ?? lessonDetail?.lido_lesson_id ?? lessonDetail?.id ?? lesson.id,
-    course_id: courseDetail?.id ?? courseDocId,
+  const getLessonAnalyticsContext = (
+    studentId: string,
+    userId: string | undefined,
+  ) => ({
+    ...getLessonEventContext(studentId, userId),
     source,
   });
 
   const logLessonStart = async (totalActivities: number): Promise<void> => {
     try {
-      const { studentId } = await resolveStudentContext();
+      const { studentId, userId } = await resolveStudentContext();
       if (!studentId) return;
       await Util.logEvent(EVENTS.LESSON_START, {
-        ...getLessonAnalyticsContext(studentId),
+        ...getLessonAnalyticsContext(studentId, userId),
         total_activities: totalActivities,
       });
     } catch (error) {
@@ -243,15 +247,17 @@ export const useLidoPlayerController = () => {
     activityScore,
     timeSpent,
     studentId,
+    userId,
   }: {
     activityIndex: number | undefined;
     activityScore: 0 | 1;
     timeSpent: number;
     studentId: string | undefined;
+    userId: string | undefined;
   }): void => {
     if (studentId && activityIndex !== undefined) {
       void Util.logEvent(EVENTS.LESSON_ACTIVITY_COMPLETED, {
-        ...getLessonAnalyticsContext(studentId),
+        ...getLessonAnalyticsContext(studentId, userId),
         activity_index: activityIndex,
         activity_score: activityScore,
         time_spent: timeSpent,
@@ -259,14 +265,17 @@ export const useLidoPlayerController = () => {
     }
   };
 
-  const trackLessonExit = (studentId: string | undefined): number => {
+  const trackLessonExit = (
+    studentId: string | undefined,
+    userId: string | undefined,
+  ): number => {
     const totalTimeSpent = Math.max(
       0,
       Math.floor((Date.now() - lessonSession.startedAt) / 1000),
     );
     if (studentId) {
       void Util.logEvent(EVENTS.LESSON_EXIT, {
-        ...getLessonAnalyticsContext(studentId),
+        ...getLessonAnalyticsContext(studentId, userId),
         last_completed_activity_index: lastCompletedActivityIndexRef.current,
         total_time_spent: totalTimeSpent,
       });
@@ -398,6 +407,7 @@ export const useLidoPlayerController = () => {
         lessonDetail,
         lessonId,
         lessonSessionId: lessonSession.id,
+        getLessonEventContext,
         logUserActivationLessonEvent,
         parseNumericValue,
         playedFrom,
@@ -432,6 +442,7 @@ export const useLidoPlayerController = () => {
         lessonDetail,
         lessonId,
         lessonSessionId: lessonSession.id,
+        getLessonEventContext,
         logUserActivationLessonEvent,
         parseNumericValue,
         playedFrom,

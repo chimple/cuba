@@ -105,6 +105,7 @@ export const handleLidoActivityEnd = async (ctx: any, e: any) => {
     activityScore: binaryScore,
     timeSpent: timeSpentForActivity,
     studentId,
+    userId,
   });
 
   if (!studentId) return;
@@ -181,6 +182,7 @@ export const handleLidoGameExit = async (ctx: any, e: any) => {
     chapterDetail,
     courseDetail,
     courseDocId,
+    getLessonEventContext,
     getAssessmentProgressKey,
     getNormalizedMoveCounts,
     lesson,
@@ -196,13 +198,14 @@ export const handleLidoGameExit = async (ctx: any, e: any) => {
   } = ctx;
   const data = (e.detail ?? {}) as any;
   const { studentId, userId } = await resolveStudentContext();
-  const elapsedLessonTimeSpent = trackLessonExit(studentId);
+  const elapsedLessonTimeSpent = trackLessonExit(studentId, userId);
   if (!studentId) {
     push();
     return;
   }
 
   const parentUserId = userId;
+  const lessonEventContext = getLessonEventContext(studentId, parentUserId);
   const courseKey = getAssessmentProgressKey();
   Util.removeCourseScopedKey(FAIL_STREAK_KEY, studentId, courseKey);
 
@@ -210,12 +213,12 @@ export const handleLidoGameExit = async (ctx: any, e: any) => {
   const lessonTimeSpent =
     parseNumericValue(data.timeSpendForLesson) ?? elapsedLessonTimeSpent;
   Util.logEvent(EVENTS.LESSON_INCOMPLETE, {
-    user_id: parentUserId,
-    student_id: studentId,
+    ...lessonEventContext,
     // assignment_id: lessonDetail.assignment?.id,
     left_game_no: data.currentGameNumber,
     left_game_name: data.gameName,
-    chapter_id: data.chapterId || chapterDetail?.id,
+    chapter_id:
+      data.chapterId || chapterDetail?.id || lessonEventContext.chapter_id,
     chapter_name: chapterDetail?.name ?? '',
     lesson_id:
       data.lessonId ||
@@ -223,14 +226,18 @@ export const handleLidoGameExit = async (ctx: any, e: any) => {
       lessonDetail?.lido_lesson_id ||
       lessonDetail?.id ||
       lesson.lido_lesson_id ||
-      lesson.id,
+      lesson.id ||
+      lessonEventContext.lesson_id,
     lesson_name: lessonDetail?.name ?? lesson?.name ?? '',
     lesson_type: data.lessonType || lessonDetail?.plugin_type,
-    lesson_session_id: lessonSessionId,
     ml_partner_id: data.mlPartnerId,
     ml_class_id: data.mlClassId,
     ml_student_id: data.mlStudentId,
-    course_id: data.courseId || courseDetail?.id || courseDocId,
+    course_id:
+      data.courseId ||
+      courseDetail?.id ||
+      courseDocId ||
+      lessonEventContext.course_id,
     course_name: courseDetail?.name ?? '',
     time_spent: lessonTimeSpent,
     total_moves: data.totalMoves,
