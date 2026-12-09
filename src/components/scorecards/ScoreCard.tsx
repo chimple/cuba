@@ -91,9 +91,7 @@ const ScoreCard = (props: Parameters<typeof useScoreCard>[0]) => {
         </div>
         {isLoadingRows ? null : (
           <>
-            <ScoreCardProgressRows
-              rows={displayedProgressRows}
-            />
+            <ScoreCardProgressRows rows={displayedProgressRows} />
             <div
               id="ScoreCard-Continue-Button-div"
               className={
@@ -104,7 +102,7 @@ const ScoreCard = (props: Parameters<typeof useScoreCard>[0]) => {
             >
               <button
                 id="lesson_end_continue"
-                className={`dialog-box-button-style-score-card ${progressRowCountClass} ${progressContinueStateClass} ${i18n.language === 'kn' ? 'scorecard-button-kn' : ''}`}
+                className={`dialog-box-button-style-score-card lesson_end_continue ${progressRowCountClass} ${progressContinueStateClass} ${i18n.language === 'kn' ? 'scorecard-button-kn' : ''}`}
                 {...getTrackableProps(TRACKABLE_IDS.CONTINUE_AFTER_LESSON)}
                 onClick={handleContinueClick}
               >
