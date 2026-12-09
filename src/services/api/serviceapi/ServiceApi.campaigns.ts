@@ -34,9 +34,32 @@ import type {
   CampaignActiveChange,
   CampaignStudentRewardPayload,
 } from './ServiceApi.types';
-import type { CampaignNotificationPayload } from './ServiceApi.notifications';
+import type {
+  CampaignNotificationListItem,
+  CampaignNotificationPayload,
+} from './ServiceApi.notifications';
 
 export interface ServiceApiCampaigns {
+  /** Returns the locally computed unseen certificate state for a student. */
+  getCampaignCertificateIndicator(
+    studentId: string,
+  ): Promise<{ hasUnseenCertificate: boolean; campaignId?: string }>;
+
+  /** Clears local unseen-certificate indicators after they have been viewed. */
+  markCampaignCertificatesSeen(studentId: string): Promise<void>;
+
+  /** Persists that the campaign certificate popup was viewed for this student. */
+  markCampaignCertificatePopupSeen(
+    campaignId: string,
+    studentId: string,
+  ): Promise<void>;
+
+  /** Reads the persisted certificate-popup seen state for a student/campaign pair. */
+  getCampaignCertificatePopupSeen(
+    campaignId: string,
+    studentId: string,
+  ): Promise<boolean>;
+
   /** Fetches campaign configuration changes for existing campaign-sync callers. */
   getActiveCampaigns(
     studentId: string,
@@ -55,6 +78,9 @@ export interface ServiceApiCampaigns {
    * These values populate the compose notification label dropdown.
    */
   getCampaignNotificationLabels(): Promise<string[]>;
+
+  /** Lists persisted Messages for the Ops Console. */
+  getCampaignNotifications(): Promise<CampaignNotificationListItem[]>;
 
   /**
    * Uploads a push notification image to Supabase Storage and returns the

@@ -20,6 +20,7 @@
 // --splashimage=PATH Replace the native splash PNG for this APK build
 
 import JSZip from 'jszip';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -173,6 +174,15 @@ const importJsonPath = path.join(
   'databases',
   'import.json',
 );
+const importJsonTempPath = `${importJsonPath}.tmp`;
+const liveMetadataTables = [
+  'course',
+  'chapter',
+  'chapter_lesson',
+  'lesson',
+  'skill_lesson',
+  'subject_lesson',
+] as const;
 const animationAssetsDir = path.join(repoRoot, 'public', 'assets', 'animation');
 const pathwayMascotPath = path.join(
   repoRoot,
@@ -527,6 +537,310 @@ const validateOfflineGraphTables = (importJson: ImportJson): void => {
   }
 };
 
+type SupabaseRow = Record<string, unknown>;
+
+type PullSyncInfoRow = {
+  table_name: string;
+  last_pulled: string;
+};
+
+const sortedRows = (rows: unknown[][]): unknown[][] =>
+  [...rows].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+
+const canonicalImportJson = (value: ImportJson): string =>
+  JSON.stringify({
+    ...value,
+    tables: [...value.tables]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((table) => ({
+        ...table,
+        values: sortedRows(table.values ?? []),
+      })),
+  });
+
+const toImportValue = (value: unknown, column: string): unknown => {
+  if (typeof value === 'boolean') return value ? 1 : 0;
+  if (typeof value === 'string' && value.trim().toLowerCase() === 'null') {
+    return null;
+  }
+  if (value && typeof value === 'object') return JSON.stringify(value);
+  if (column === 'is_deleted' && typeof value === 'string') {
+    if (value.toLowerCase() === 'true') return 1;
+    if (value.toLowerCase() === 'false') return 0;
+  }
+  return value ?? null;
+};
+
+const fetchSupabaseRows = async (
+  client: SupabaseClient,
+  tableName: string,
+  lastPulled: string | undefined,
+  syncStartedAt: string,
+): Promise<SupabaseRow[]> => {
+  const pageSize = 1000;
+  const rows: SupabaseRow[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    let query = client
+      .from(tableName)
+      .select('*')
+      // Keep offset-based pages deterministic. Without a stable order,
+      // Supabase/PostgREST may return a different row order between pages.
+      .order('id', { ascending: true });
+    if (lastPulled) {
+      query = query
+        .gt('updated_at', lastPulled)
+        .lte('updated_at', syncStartedAt);
+    }
+    const { data, error } = await query.range(offset, offset + pageSize - 1);
+    if (error) {
+      const rawError = error as unknown as Record<string, unknown>;
+      const details = [
+        rawError.message,
+        rawError.details,
+        rawError.hint,
+        rawError.code,
+        rawError.name,
+        String(error),
+      ]
+        .filter(Boolean)
+        .join(' | ');
+      throw new Error(
+        `Supabase ${tableName} query failed: ${details || JSON.stringify(error)}`,
+      );
+    }
+    const page = (data ?? []) as SupabaseRow[];
+    rows.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return rows;
+};
+
+const mergeSupabaseRows = (
+  table: ImportJsonTable,
+  rows: SupabaseRow[],
+): void => {
+  const columns = table.schema.map((column) => column.column);
+  const idIndex = columns.indexOf('id');
+  if (idIndex < 0) {
+    throw new Error(
+      `Incremental Supabase sync requires an id column: ${table.name}`,
+    );
+  }
+
+  const rowsById = new Map<string, unknown[]>();
+  for (const row of table.values ?? []) {
+    const id = row[idIndex];
+    if (id != null) rowsById.set(String(id), row);
+  }
+
+  for (const row of rows) {
+    const values = columns.map((column) => toImportValue(row[column], column));
+    const id = values[idIndex];
+    if (id == null) continue;
+    rowsById.set(String(id), values);
+  }
+
+  table.values = sortedRows([...rowsById.values()]);
+};
+
+const updatePullSyncInfo = (
+  importJson: ImportJson,
+  tableNames: readonly string[],
+  syncStartedAt: string,
+): void => {
+  const table = importJson.tables.find(
+    (candidate) => candidate.name === 'pull_sync_info',
+  );
+  if (!table) {
+    throw new Error('import.json is missing table schema: pull_sync_info');
+  }
+
+  const tableNameIndex = table.schema.findIndex(
+    (column) => column.column === 'table_name',
+  );
+  const lastPulledIndex = table.schema.findIndex(
+    (column) => column.column === 'last_pulled',
+  );
+  if (tableNameIndex < 0 || lastPulledIndex < 0) {
+    throw new Error(
+      'import.json pull_sync_info table must contain table_name and last_pulled columns',
+    );
+  }
+
+  const rowsByTable = new Map<string, unknown[]>();
+  for (const row of table.values ?? []) {
+    const tableName = row[tableNameIndex];
+    if (typeof tableName === 'string') rowsByTable.set(tableName, row);
+  }
+  for (const tableName of tableNames) {
+    const row = rowsByTable.get(tableName);
+    if (row) {
+      row[lastPulledIndex] = syncStartedAt;
+      continue;
+    }
+    const newRow: unknown[] = Array.from(
+      { length: table.schema.length },
+      () => null,
+    );
+    newRow[tableNameIndex] = tableName;
+    newRow[lastPulledIndex] = syncStartedAt;
+    rowsByTable.set(tableName, newRow);
+  }
+  table.values = sortedRows([...rowsByTable.values()]);
+};
+
+const validateGeneratedImportJson = (importJson: ImportJson): void => {
+  validateOfflineGraphTables(importJson);
+  const refreshedTables = new Set<string>(liveMetadataTables);
+  for (const table of importJson.tables) {
+    if (!refreshedTables.has(table.name)) continue;
+    const columnNames = table.schema.map((column) => column.column);
+    const idIndex = columnNames.indexOf('id');
+    const seenIds = new Set<unknown>();
+    for (const row of table.values ?? []) {
+      if (row.length !== columnNames.length) {
+        throw new Error(
+          `Generated import.json table ${table.name} has a row with ${row.length} values; expected ${columnNames.length}.`,
+        );
+      }
+      if (idIndex >= 0 && row[idIndex] != null) {
+        if (seenIds.has(row[idIndex])) {
+          throw new Error(
+            `Generated import.json table ${table.name} contains duplicate id ${String(row[idIndex])}.`,
+          );
+        }
+        seenIds.add(row[idIndex]);
+      }
+    }
+  }
+};
+
+const syncImportJsonFromProduction = async (
+  existing: ImportJson,
+  options: CliOptions,
+): Promise<ImportJson> => {
+  const supabaseUrl =
+    process.env.SUPABASE_URL?.trim() ||
+    process.env.REACT_APP_PROD_SUPABASE_URL?.trim();
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!supabaseUrl || !serviceRoleKey) {
+    throw new Error(
+      'Production Supabase credentials are required. Set SUPABASE_URL (or REACT_APP_PROD_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY before building the Open APK.',
+    );
+  }
+
+  const client = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const generated: ImportJson = {
+    ...existing,
+    tables: existing.tables.map((table) => ({
+      ...table,
+      values: table.values ? [...table.values] : table.values,
+    })),
+  };
+
+  console.log(
+    `[OPEN_APK][SUPABASE] Fetching production metadata for language=${options.language} subjects=${options.subjectIds.join(',') || '(none)'} courses=${options.courseIds.join(',') || '(none)'}`,
+  );
+  const syncStartedAt = new Date().toISOString();
+  const pullSyncRows = readRows<PullSyncInfoRow>(generated, 'pull_sync_info');
+  const lastPulledByTable = new Map(
+    pullSyncRows.map((row) => [row.table_name, row.last_pulled]),
+  );
+  for (const tableName of liveMetadataTables) {
+    const table = generated.tables.find(
+      (candidate) => candidate.name === tableName,
+    );
+    if (!table)
+      throw new Error(`import.json is missing table schema: ${tableName}`);
+    const candidateLastPulled = lastPulledByTable.get(tableName);
+    const lastPulled =
+      candidateLastPulled && !Number.isNaN(Date.parse(candidateLastPulled))
+        ? candidateLastPulled
+        : undefined;
+    const hasExistingRows = (table.values?.length ?? 0) > 0;
+    const changedRows = await fetchSupabaseRows(
+      client,
+      tableName,
+      hasExistingRows ? lastPulled : undefined,
+      syncStartedAt,
+    );
+    if (lastPulled && hasExistingRows) {
+      mergeSupabaseRows(table, changedRows);
+      console.log(
+        `[OPEN_APK][SUPABASE] ${tableName}: ${changedRows.length} changed rows since ${lastPulled}`,
+      );
+    } else {
+      // A missing/invalid watermark or empty local table requires a full
+      // refresh so the APK cannot silently omit existing Production rows.
+      const columns = table.schema.map((column) => column.column);
+      table.values = sortedRows(
+        changedRows.map((row) =>
+          columns.map((column) => toImportValue(row[column], column)),
+        ),
+      );
+      console.log(
+        `[OPEN_APK][SUPABASE] ${tableName}: ${changedRows.length} rows (full refresh)`,
+      );
+    }
+  }
+  updatePullSyncInfo(generated, liveMetadataTables, syncStartedAt);
+
+  const language = readRows<LanguageRow & { is_deleted?: unknown }>(
+    generated,
+    'language',
+  ).find(
+    (row) =>
+      isActiveRow(row) &&
+      row.code?.trim().toLowerCase() === options.language.trim().toLowerCase(),
+  );
+  if (!language?.id)
+    throw new Error(
+      `Language code not found in Production Supabase: ${options.language}`,
+    );
+
+  if (options.subjectIds.length > 0) {
+    const courses = readRows<CourseRow & { is_deleted?: unknown }>(
+      generated,
+      'course',
+    );
+    const available = new Set(
+      getSubjectRowsForCourses(generated, courses).map((row) => row.id),
+    );
+    const missing = options.subjectIds.filter((id) => !available.has(id));
+    if (missing.length > 0)
+      throw new Error(
+        `Subject ID(s) not found in Production Supabase: ${missing.join(', ')}`,
+      );
+  }
+
+  validateGeneratedImportJson(generated);
+  if (canonicalImportJson(existing) === canonicalImportJson(generated)) {
+    console.log(
+      '[OPEN_APK][SUPABASE] Metadata unchanged; import.json was not rewritten.',
+    );
+    return generated;
+  }
+
+  if (options.dryRun) {
+    console.log(
+      '[OPEN_APK][SUPABASE] Metadata changed, but --dry-run is enabled; import.json was not rewritten.',
+    );
+    return generated;
+  }
+
+  const serialized = `${JSON.stringify(generated, null, 2)}\n`;
+  await fs.writeFile(importJsonTempPath, serialized, 'utf8');
+  JSON.parse(await fs.readFile(importJsonTempPath, 'utf8'));
+  await fs.copyFile(importJsonTempPath, importJsonPath);
+  await fs.rm(importJsonTempPath, { force: true });
+  console.log(
+    '[OPEN_APK][SUPABASE] Production metadata changed; import.json was updated.',
+  );
+  return generated;
+};
+
 const resolveLanguage = (
   importJson: ImportJson,
   languageCode: string,
@@ -592,7 +906,7 @@ const resolveLessons = (
     .filter(
       (chapter) =>
         !!chapter.course_id &&
-        courseIds.includes(chapter.course_id) &&
+        foundCourseIds.has(chapter.course_id) &&
         isActiveRow(chapter),
     )
     .sort((a, b) => (a.sort_index ?? 0) - (b.sort_index ?? 0));
@@ -1010,6 +1324,7 @@ const packageZipForBundle = async (
   const normalizedNames = files.map((file) => file.name.replace(/\\/g, '/'));
   const commonRoot = detectCommonRoot(normalizedNames, bundleId);
   const packagedZip = new JSZip();
+  let removedCodeFileCount = 0;
 
   for (const file of files) {
     const normalizedName = file.name.replace(/\\/g, '/');
@@ -1025,7 +1340,21 @@ const packageZipForBundle = async (
       continue;
     }
 
+    // The app supplies the shared Lido player through
+    // /Lido-player-code-versions. Keep lesson assets and src/ intact, but do
+    // not duplicate a lesson's embedded runtime code in the packaged ZIP.
+    if (/^code(?:\/|$)/i.test(relativeName)) {
+      removedCodeFileCount += 1;
+      continue;
+    }
+
     packagedZip.file(relativeName, await file.async('nodebuffer'));
+  }
+
+  if (removedCodeFileCount > 0) {
+    console.log(
+      `[OPEN_APK][ZIP] bundle=${bundleId} removedCodeFiles=${removedCodeFileCount}`,
+    );
   }
 
   // Standard Lido lessons use index.xml, while Live Quiz bundles use
@@ -1174,9 +1503,18 @@ const main = async (): Promise<void> => {
   }
   await fs.mkdir(lessonBundlesDir, { recursive: true });
   await fs.mkdir(imageAssetsDir, { recursive: true });
+  const existingImportJsonContent = await fs.readFile(importJsonPath, 'utf8');
+  const existingImportJson = JSON.parse(
+    existingImportJsonContent,
+  ) as ImportJson;
+  validateOfflineGraphTables(existingImportJson);
+  const importJson = await syncImportJsonFromProduction(
+    existingImportJson,
+    options,
+  );
+  // Image rewriting is temporary. Restore the refreshed metadata (rather than
+  // the stale file that existed before the Supabase sync) after the build.
   const originalImportJsonContent = await fs.readFile(importJsonPath, 'utf8');
-  const importJson = JSON.parse(originalImportJsonContent) as ImportJson;
-  validateOfflineGraphTables(importJson);
   for (const table of importJson.tables) {
     console.warn(
       `[OPEN_APK][TABLE] name=${table.name} columns=${table.schema.length} rows=${table.values?.length ?? 0}`,

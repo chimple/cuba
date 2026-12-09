@@ -21,26 +21,21 @@
             android:resource="@mipmap/chimple_monkey_icon" />
         <meta-data android:name="com.getcapacitor.plugin.PortPlugin" android:value="true" />
 
-        <!-- ✅ Main Activity: Handles Deep Linking -->
-        <activity
-            android:name="org.chimple.bahama.SplashActivity"
-            android:theme="@style/AppTheme.NoActionBar"
-            android:screenOrientation="landscape"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-
+        <!-- MainActivity owns the launch artwork and WebView, so loading starts
+             immediately without a SplashActivity handoff. Its deep-link intent
+             filters below still handle links opened from outside the app. -->
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
             tools:ignore="LockedOrientationActivity"
             android:name="org.chimple.bahama.MainActivity"
             android:label="@string/title_activity_main"
-            android:theme="@style/AppTheme.NoActionBar"
+            android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
             android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
 
             <!-- ✅ App Launcher Intent -->
             <!-- intent for chimple-prod.firebaseapp.com  -->
@@ -119,6 +114,12 @@
                     android:pathPattern="/.*" />
             </intent-filter>
 
+            <!-- Offline lesson packages sent by the installer APK. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
 
         </activity>
 

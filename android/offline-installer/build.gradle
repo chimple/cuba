@@ -1,0 +1,16 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'org.chimple.bahama.offlineinstaller'
+    compileSdkVersion rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId project.findProperty('offlineInstallerApplicationId') ?: 'org.chimple.bahama.offlineinstaller'
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName '1.0'
+        manifestPlaceholders = [
+            offlineInstallerLabel: project.findProperty('offlineInstallerLabel') ?: 'Chimple Offline Content'
+        ]
+    }
+}
+dependencies { implementation "androidx.core:core:$androidxCoreVersion" }

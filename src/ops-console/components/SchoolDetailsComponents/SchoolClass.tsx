@@ -22,17 +22,19 @@ import {
 } from './ClassDetailsPageUtils';
 import SchoolClassTable from './SchoolClassTable';
 import SchoolClassHeader from './SchoolClassHeader';
+import SchoolClassDeletionControls from './SchoolClassDeletionControls';
 import { useSelectedClassDetails } from './useSelectedClassDetails';
 import { useSchoolClassAddStudent } from './useSchoolClassAddStudent';
 import { useSchoolClassMetrics } from './useSchoolClassMetrics';
+import { useSchoolClassDeletion } from './useSchoolClassDeletion';
 import type { ClassRow, SchoolDetailsData } from './SchoolClass.types';
+import ExistingStudentProfiles from './ExistingStudentProfiles';
 
 export type {
   ClassRow,
   SchoolData,
   SchoolDetailsData,
 } from './SchoolClass.types';
-
 interface Props {
   data: SchoolDetailsData;
   schoolId: string;
@@ -40,7 +42,6 @@ interface Props {
   onGenerateCode?: (classId: string) => void;
   refreshClasses?: () => void;
 }
-
 const SchoolClasses: React.FC<Props> = ({
   data,
   schoolId,
@@ -63,6 +64,7 @@ const SchoolClasses: React.FC<Props> = ({
   const [editingClass, setEditingClass] = useState<ClassRow | null>(null);
   const [selectedDateRange, setSelectedDateRange] =
     useState<DateRangeValue>(DEFAULT_DATE_RANGE);
+  const classDeletion = useSchoolClassDeletion({ api, refreshClasses });
 
   const allDataRef = useRef<SchoolDetailsData>(data);
   useEffect(() => {
@@ -74,8 +76,10 @@ const SchoolClasses: React.FC<Props> = ({
     [data.programData],
   );
   const safeClasses: ClassRow[] = useMemo(() => {
-    return filterByProgramGrades(data.classData, allowedGrades);
-  }, [data.classData, allowedGrades]);
+    return filterByProgramGrades(data.classData, allowedGrades).filter(
+      (classRow) => !classDeletion.deletedClassIds.has(classRow.id),
+    );
+  }, [data.classData, allowedGrades, classDeletion.deletedClassIds]);
   const effectiveClasses = useMemo(
     () =>
       safeClasses.map((classRow) => {
@@ -115,12 +119,17 @@ const SchoolClasses: React.FC<Props> = ({
   const {
     addStudentFields,
     classForStudent,
+    handleAddStudentFieldChange,
     handleCloseAddStudentModal,
+    handleSelectExistingStudent,
+    handleLinkExistingStudent,
     handleSubmitAddStudentModal,
     isAddStudentModalOpen,
     isStudentSubmitting,
     setClassForStudent,
     setIsAddStudentModalOpen,
+    studentProfileContact,
+    selectedExistingStudentId,
     studentErrorMessage,
   } = useSchoolClassAddStudent({
     api,
@@ -234,12 +243,40 @@ const SchoolClasses: React.FC<Props> = ({
               )}`
             : t('Add New Student')
         }
-        submitLabel={isStudentSubmitting ? t('Adding...') : t('Add Student')}
+        submitLabel={
+          selectedExistingStudentId
+            ? t('Link to this class')
+            : isStudentSubmitting
+              ? t('Adding...')
+              : t('Create New Profile')
+        }
         fields={addStudentFields}
         onClose={handleCloseAddStudentModal}
-        onSubmit={handleSubmitAddStudentModal}
+        onSubmit={(values) => {
+          if (selectedExistingStudentId) {
+            void handleLinkExistingStudent(
+              selectedExistingStudentId,
+              studentProfileContact,
+            );
+            return;
+          }
+          void handleSubmitAddStudentModal(values);
+        }}
+        onFieldChange={handleAddStudentFieldChange}
+        selectedExistingStudentId={selectedExistingStudentId}
         message={studentErrorMessage}
-      />
+        disabled={isStudentSubmitting}
+      >
+        <ExistingStudentProfiles
+          api={api}
+          classId={classForStudent?.id ?? ''}
+          contact={studentProfileContact}
+          disabled={isStudentSubmitting}
+          selectedStudentId={selectedExistingStudentId}
+          onSelectStudent={handleSelectExistingStudent}
+          open={isAddStudentModalOpen}
+        />
+      </FormCard>
 
       <SchoolClassTable
         classMetrics={classMetrics}
@@ -250,10 +287,12 @@ const SchoolClasses: React.FC<Props> = ({
         isExternalUser={isExternalUser}
         loadingIds={loadingIds}
         onAddStudent={handleAddStudent}
+        onDeleteClass={classDeletion.handleDeleteClass}
         onEditClass={handleEditClass}
         onSelectClass={setSelectedClassId}
         shouldShowClassCode={shouldShowClassCode}
       />
+      <SchoolClassDeletionControls deletion={classDeletion} />
     </div>
   );
 };

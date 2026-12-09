@@ -9,6 +9,7 @@ import { ServiceConfig } from '../../services/ServiceConfig';
 import { t } from 'i18next';
 import logger from '../../utility/logger';
 import { parsePath } from 'history';
+import { getTrackableProps, TRACKABLE_IDS } from '../../analytics/trackable';
 
 const AddTeacher: React.FC = () => {
   const history = useHistory();
@@ -138,7 +139,11 @@ const AddTeacher: React.FC = () => {
               <button
                 onClick={handleAddTeacher}
                 disabled={isLoading}
-                className="add-teacher-btn"
+                id={TRACKABLE_IDS.TEACHER_ADD_TEACHER_CONFIRM}
+                className={`add-teacher-btn ${TRACKABLE_IDS.TEACHER_ADD_TEACHER_CONFIRM}`}
+                {...getTrackableProps(
+                  TRACKABLE_IDS.TEACHER_ADD_TEACHER_CONFIRM,
+                )}
               >
                 {isLoading ? t('Adding') + '...' : t('Add')}
               </button>

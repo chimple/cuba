@@ -172,6 +172,7 @@ export class SupabaseApiCampaignAudience extends SupabaseApiCampaignListing {
       program_id: payload.programId,
       target_audience_id: targetAudienceId,
       name: payload.campaignName,
+      title_translations: payload.titleTranslations,
       objective: payload.objective,
       target_type: payload.targetType ?? null,
       target_value: payload.targetValue ?? null,

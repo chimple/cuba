@@ -87,7 +87,10 @@ const SelectCourse: FC<{
                   defaultSrc={'assets/icons/DefaultIcon.png'}
                   webSrc={course.image || 'assets/icons/DefaultIcon.png'}
                   imageWidth={'80%'}
-                  imageHeight={'auto'}
+                  // Reserve the card height before the image metadata loads.
+                  // This prevents the icon from briefly rendering at its
+                  // intrinsic (small) size and then jumping to full size.
+                  imageHeight={'100%'}
                 />
               </div>
               <div className="course-title">{t(course.name)}</div>

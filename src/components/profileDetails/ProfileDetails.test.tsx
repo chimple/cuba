@@ -46,6 +46,7 @@ jest.mock('i18next', () => ({
 }));
 jest.mock('@capacitor/core', () => ({
   Capacitor: { isNativePlatform: jest.fn(() => false) },
+  registerPlugin: jest.fn(() => ({})),
 }));
 jest.mock('@capacitor/screen-orientation', () => ({
   ScreenOrientation: { lock: jest.fn() },

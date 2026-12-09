@@ -33,15 +33,10 @@ import {
   reinitializeHardwareBackButton,
 } from '../common/backButtonRegistry';
 import logger from '../utility/logger';
-import {
-  getAppPathname,
-  getAppSearchParams,
-} from '../utility/routerLocation';
+import { getAppPathname, getAppSearchParams } from '../utility/routerLocation';
 import { schoolUtil } from '../utility/schoolUtil';
-import {
-  updateLocalAttributes,
-  useGbContext,
-} from '../growthbook/Growthbook';
+import { getStudentLanguagePreference } from '../utility/studentSchoolLanguage';
+import { updateLocalAttributes, useGbContext } from '../growthbook/Growthbook';
 
 const getModeFromFeature = (variation: string) => {
   switch (variation) {
@@ -116,7 +111,9 @@ export const useProfileDetails = () => {
       : undefined,
   );
   const [languageId, setLanguageId] = useState(
-    isEdit ? (currentStudent?.language_id ?? '') : '',
+    isEdit && currentStudent
+      ? (getStudentLanguagePreference(currentStudent) ?? '')
+      : '',
   );
   const [languages, setLanguages] = useState<TableTypes<'language'>[]>([]);
   const [hasChanges, setHasChanges] = useState(false);
@@ -126,7 +123,10 @@ export const useProfileDetails = () => {
     fullName: isEdit ? (currentStudent?.name ?? '') : '',
     age: isEdit ? (currentStudent?.age ?? undefined) : undefined,
     gender: isEdit ? (currentStudent?.gender as GENDER) : undefined,
-    languageId: isEdit ? (currentStudent?.language_id ?? '') : '',
+    languageId:
+      isEdit && currentStudent
+        ? (getStudentLanguagePreference(currentStudent) ?? '')
+        : '',
   });
 
   useEffect(() => {
@@ -135,7 +135,9 @@ export const useProfileDetails = () => {
         fullName: currentStudent?.name ?? '',
         age: currentStudent?.age ?? undefined,
         gender: currentStudent?.gender as GENDER,
-        languageId: currentStudent?.language_id ?? '',
+        languageId: currentStudent
+          ? (getStudentLanguagePreference(currentStudent) ?? '')
+          : '',
       };
     }
   }, [isEdit, currentStudent]);
@@ -155,7 +157,8 @@ export const useProfileDetails = () => {
           : {};
         const mappedStudent = editedStudentsMap[currentStudent.id];
         const studentToApply = mappedStudent ?? currentStudent;
-        const initialLanguageIdForEdit = studentToApply.language_id ?? '';
+        const initialLanguageIdForEdit =
+          getStudentLanguagePreference(studentToApply) ?? '';
 
         if (!isMounted) return;
 
@@ -369,7 +372,8 @@ export const useProfileDetails = () => {
     if (isEdit && !!currentStudent && !!currentStudent.id) {
       try {
         setIsCreatingProfile(true);
-        const selectedLanguageId = languageId || currentStudent.language_id!;
+        const selectedLanguageId =
+          languageId || getStudentLanguagePreference(currentStudent)!;
         const selectedLanguageCode =
           await resolveLanguageCodeById(selectedLanguageId);
         const user = await auth.getCurrentUser();

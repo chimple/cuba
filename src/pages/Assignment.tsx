@@ -1,8 +1,15 @@
 import './Assignment.css';
 import { useAssignmentPage } from '../hooks/useAssignmentPage';
 import { TRACKABLE_IDS, getTrackableProps } from '../analytics/trackable';
+import { HOMEWORK_PATHWAY_SKELETON_HEADER } from '../components/SkeltonLoading';
+import { schoolUtil } from '../utility/schoolUtil';
 
-const AssignmentPage = (props: Parameters<typeof useAssignmentPage>[0]) => {
+const AssignmentPage = (
+  props: Parameters<typeof useAssignmentPage>[0] & {
+    isLessonReturn?: boolean;
+    showUnlockPending?: boolean;
+  },
+) => {
   const {
     ActivationLessonBanner,
     Capacitor,
@@ -24,11 +31,14 @@ const AssignmentPage = (props: Parameters<typeof useAssignmentPage>[0]) => {
     downloadAllHomeWork,
     downloadButtonLoading,
     isHomeworkPathwayOnLocal,
+    isHomeworkModeResolved,
     isLinked,
+    isLinkStatusResolved,
     lessonChapterMap,
     lessonResultMap,
     lessons,
     loading,
+    hasLoadedAssignments,
     onPlayMoreHomework,
     online,
     presentToast,
@@ -42,7 +52,22 @@ const AssignmentPage = (props: Parameters<typeof useAssignmentPage>[0]) => {
     t,
   } = useAssignmentPage(props);
 
-  return !loading ? (
+  // HomeworkPathway needs the resolved class before it can show its scene.
+  const canRenderCurrentAssignmentView =
+    !isHomeworkPathwayOnLocal || !isLinked || Boolean(currentClass);
+  const showContent =
+    isHomeworkModeResolved &&
+    canRenderCurrentAssignmentView &&
+    (!loading ||
+      hasLoadedAssignments ||
+      (isLinked && isHomeworkPathwayOnLocal));
+  const showHomeworkSkeleton =
+    isLinkStatusResolved &&
+    isLinked &&
+    Boolean(currentClass ?? schoolUtil.getCurrentClass()) &&
+    (isHomeworkPathwayOnLocal || !isHomeworkModeResolved);
+
+  return showContent ? (
     <div>
       <div className={`assignment-main${isLinked ? '' : '-join-class'}`}>
         <div className={bodyClass}>
@@ -105,78 +130,85 @@ const AssignmentPage = (props: Parameters<typeof useAssignmentPage>[0]) => {
               </div>
             )}
 
-          {!loading && (
-            <div>
-              {!isLinked ? (
-                <JoinClass
-                  onClassJoin={() => {
-                    refreshAssignmentPageAfterJoin();
-                  }}
-                />
-              ) : showActivationLessonBanner ? (
-                <ActivationLessonBanner
-                  source={SOURCE.LEARNING_PATHWAY_HOMEWORK}
-                />
-              ) : (
-                <div>
-                  {!isHomeworkPathwayOnLocal ? (
-                    // ✅ Flag ON → old LessonSlider flow
-                    assignments.length > 0 ? (
-                      <LessonSlider
-                        key={assignments.length}
-                        lessonData={lessons}
-                        isHome={true}
-                        course={undefined}
-                        lessonsScoreMap={lessonResultMap || {}}
-                        startIndex={0}
-                        showSubjectName={true}
-                        showChapterName={true}
-                        assignments={assignments}
-                        downloadButtonLoading={downloadButtonLoading}
-                        showDate={true}
-                        onDownloadOrDelete={checkAllHomeworkDownloaded}
-                        lessonChapterMap={lessonChapterMap}
-                        lessonCourseMap={assignmentLessonCourseMap}
-                      />
-                    ) : (
-                      <div className="pending-assignment">
-                        {showHomeworkCompleteModal && (
-                          <HomeworkCompleteModal
-                            text={t(
-                              'Yay!! You have completed all the Homework!!',
-                            )}
-                            borderImageSrc="/pathwayAssets/homeworkCelebration.svg"
-                            onClose={() => setShowHomeworkCompleteModal(false)}
-                            onPlayMore={() => {
-                              setShowHomeworkCompleteModal(false);
-                              if (onPlayMoreHomework) {
-                                onPlayMoreHomework();
-                              }
-                            }}
-                          />
-                        )}
-                      </div>
-                    )
-                  ) : (
-                    // ✅ Pathway mode: always render HomeworkPathway.
-                    // It handles reward-transition and completion modal internally.
-                    <HomeworkPathway
-                      onPlayMoreHomework={onPlayMoreHomework}
-                      refreshToken={assignmentRefreshToken}
+          <div>
+            {!isLinked ? (
+              <JoinClass
+                onClassJoin={() => {
+                  refreshAssignmentPageAfterJoin();
+                }}
+              />
+            ) : showActivationLessonBanner ? (
+              <ActivationLessonBanner
+                source={SOURCE.LEARNING_PATHWAY_HOMEWORK}
+              />
+            ) : (
+              <div>
+                {!isHomeworkPathwayOnLocal ? (
+                  // ✅ Flag ON → old LessonSlider flow
+                  assignments.length > 0 ? (
+                    <LessonSlider
+                      key={assignments.length}
+                      lessonData={lessons}
+                      isHome={true}
+                      course={undefined}
+                      lessonsScoreMap={lessonResultMap || {}}
+                      startIndex={0}
+                      showSubjectName={true}
+                      showChapterName={true}
+                      assignments={assignments}
+                      downloadButtonLoading={downloadButtonLoading}
+                      showDate={true}
+                      onDownloadOrDelete={checkAllHomeworkDownloaded}
+                      lessonChapterMap={lessonChapterMap}
+                      lessonCourseMap={assignmentLessonCourseMap}
                     />
-                  )}
-
-                  {/* retained older commented logic in case you want to revert */}
-                </div>
-              )}
-            </div>
-          )}
+                  ) : (
+                    <div className="pending-assignment">
+                      {showHomeworkCompleteModal && (
+                        <HomeworkCompleteModal
+                          text={t(
+                            'Yay!! You have completed all the Homework!!',
+                          )}
+                          borderImageSrc="/pathwayAssets/homeworkCelebration.svg"
+                          onClose={() => setShowHomeworkCompleteModal(false)}
+                          onPlayMore={() => {
+                            setShowHomeworkCompleteModal(false);
+                            if (onPlayMoreHomework) {
+                              onPlayMoreHomework();
+                            }
+                          }}
+                        />
+                      )}
+                    </div>
+                  )
+                ) : (
+                  // ✅ Pathway mode: always render HomeworkPathway.
+                  // It handles reward-transition and completion modal internally.
+                  <HomeworkPathway
+                    isLessonReturn={props.isLessonReturn}
+                    showUnlockPending={props.showUnlockPending}
+                    classId={currentClass?.id ?? null}
+                    onPlayMoreHomework={onPlayMoreHomework}
+                    refreshToken={assignmentRefreshToken}
+                  />
+                )}
+                {/* retained older commented logic in case you want to revert */}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
   ) : (
     <div className="assignment-loading">
-      <SkeltonLoading isLoading={loading} header={HOMEHEADERLIST.ASSIGNMENT} />
+      <SkeltonLoading
+        isLoading={true}
+        header={
+          showHomeworkSkeleton
+            ? HOMEWORK_PATHWAY_SKELETON_HEADER
+            : HOMEHEADERLIST.ASSIGNMENT
+        }
+      />
     </div>
   );
 };

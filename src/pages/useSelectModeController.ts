@@ -42,6 +42,7 @@ import {
 } from '../utility/roleUtil';
 import { schoolUtil } from '../utility/schoolUtil';
 import { Util } from '../utility/util';
+import { applyStudentSchoolLanguage } from '../utility/studentSchoolLanguage';
 import { logClassTabClassChanged } from './selectModeAnalytics';
 import { getInitialSelectedClass } from './SelectMode.helpers';
 import { initializeSelectMode } from './SelectMode.init';
@@ -307,6 +308,7 @@ export const useSelectModeController = () => {
   };
 
   const continueToTeacherMode = async () => {
+    const currentMode = await schoolUtil.getCurrMode();
     const selectedSchoolRole = getSelectedSchoolRole();
     const selectedTeacherAppSchool = getSelectedTeacherAppSchool();
     const shouldUseAutoUserPermissions = shouldUseAutoUserForSelectedSchool();
@@ -327,7 +329,10 @@ export const useSelectModeController = () => {
     if (currClass) {
       await schoolUtil.setCurrentClass(currClass);
     }
-    if (shouldUseAutoUserPermissions) {
+    if (currentMode === MODES.TEACHER_SCHOOL && teacherMode === MODES.TEACHER) {
+      // Returning to regular teacher mode restores the signed-in user's language.
+      await Util.setParentLanguagetoLocal();
+    } else if (currentMode === MODES.SCHOOL || shouldUseAutoUserPermissions) {
       await applyAutoUserModeLanguage(api, selectedTeacherAppSchool);
     }
     api.currentMode = teacherMode;
@@ -420,8 +425,16 @@ export const useSelectModeController = () => {
     return;
   };
   const onStudentClick = async (student: TableTypes<'user'>) => {
-    await Util.ensureLidoCommonAudioForStudent(student);
     await Util.setCurrentStudent(student, undefined, true);
+    await applyStudentSchoolLanguage(
+      api,
+      student,
+      currentSchool ?? schoolUtil.getCurrentSchool(),
+      Util.setCurrentStudent,
+    );
+    await Util.ensureLidoCommonAudioForStudent(
+      Util.getCurrentStudent() ?? student,
+    );
     const resolvedSchoolIds = currClass?.school_id ? [currClass.school_id] : [];
     // School mode selection should target only the selected class's school.
     updateLocalAttributes({

@@ -13,6 +13,8 @@ import {
   PAGES,
 } from '../../common/constants';
 import { ClearCacheData } from '../../components/parent/DataClear';
+import { logClickAnalytics } from '../../analytics/clickUtil';
+import { TRACKABLE_IDS } from '../../analytics/trackable';
 import DialogBoxButtons from '../../components/parent/DialogBoxButtons';
 import {
   updateLocalAttributes,
@@ -26,6 +28,7 @@ import { ServiceConfig } from '../../services/ServiceConfig';
 import { logAuthDebug } from '../../utility/authDebug';
 import logger from '../../utility/logger';
 import { getAppPathname } from '../../utility/routerLocation';
+import { schoolUtil } from '../../utility/schoolUtil';
 import { Util } from '../../utility/util';
 import ClassSection from '../components/homePage/ClassSection';
 import ProfileSection from '../components/homePage/ProfileDetail';
@@ -39,7 +42,10 @@ const SWITCH_TO_KIDS_APP_SOURCE_SCREEN = {
 type SwitchToKidsAppSourceScreen =
   (typeof SWITCH_TO_KIDS_APP_SOURCE_SCREEN)[keyof typeof SWITCH_TO_KIDS_APP_SOURCE_SCREEN];
 
-export const useSideMenu = ({ handleManageSchoolClick, handleManageClassClick }: {
+export const useSideMenu = ({
+  handleManageSchoolClick,
+  handleManageClassClick,
+}: {
   handleManageSchoolClick: () => void;
   handleManageClassClick: () => void;
 }) => {
@@ -214,6 +220,12 @@ export const useSideMenu = ({ handleManageSchoolClick, handleManageClassClick }:
         logger.warn('Invalid ID or no ID provided for school selection');
         return;
       }
+      void logClickAnalytics(
+        TRACKABLE_IDS.TEACHER_MENU_SELECT_SCHOOL,
+        'click',
+        undefined,
+        name,
+      );
       const school = await api.getSchoolById(String(id));
       if (!school?.id) {
         logger.warn('School not found');
@@ -272,6 +284,12 @@ export const useSideMenu = ({ handleManageSchoolClick, handleManageClassClick }:
         logger.warn('Invalid ID or duplicate selection');
         return;
       }
+      void logClickAnalytics(
+        TRACKABLE_IDS.TEACHER_MENU_SELECT_CLASS,
+        'click',
+        undefined,
+        name,
+      );
 
       const classIdStr = String(id).trim();
       if (!classIdStr) {
@@ -331,6 +349,7 @@ export const useSideMenu = ({ handleManageSchoolClick, handleManageClassClick }:
     await auth.logOut();
     Util.unSubscribeToClassTopicForAllStudents();
     localStorage.removeItem(CURRENT_MODE);
+    schoolUtil.clearStartupMode();
     await ClearCacheData();
     logAuthDebug('Navigating to login after teacher side-menu logout.', {
       source: 'TeacherSideMenu.onSignOut',

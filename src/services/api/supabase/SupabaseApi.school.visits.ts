@@ -11,12 +11,33 @@ import { ServiceConfig } from '../../ServiceConfig';
 import { getQueuedVisitSnapshot } from '../../offline/fcTouchPointOfflineQueue';
 import { SupabaseApiAssignmentAssessments } from './SupabaseApi.assignment.assessments';
 import { recordSchoolVisit as recordFcTouchPointSchoolVisit } from '../../offline/fctouchpoints/fcTouchPointSchoolVisit';
+import {
+  getSchoolFieldCoordinators,
+  updateSchoolFieldCoordinators,
+} from './schoolFieldCoordinators';
 
 export interface SupabaseApiSchoolVisits {
   [key: string]: unknown;
 }
 
 export class SupabaseApiSchoolVisits extends SupabaseApiAssignmentAssessments {
+  async getSchoolFieldCoordinators(
+    schoolId: string,
+  ): Promise<TableTypes<'user'>[]> {
+    if (!this.supabase) throw new Error('Supabase client not initialized');
+    return getSchoolFieldCoordinators(this.supabase, schoolId);
+  }
+
+  async updateSchoolFieldCoordinators(
+    schoolId: string,
+    userIds: string[],
+  ): Promise<void> {
+    if (!this.supabase) throw new Error('Supabase client not initialized');
+    const user = await ServiceConfig.getI().authHandler.getCurrentUser();
+    if (!user) throw new Error('User not logged in');
+    await updateSchoolFieldCoordinators(this.supabase, schoolId, userIds);
+  }
+
   async updateSchoolLocation(
     schoolId: string,
     lat: number,
@@ -103,14 +124,26 @@ export class SupabaseApiSchoolVisits extends SupabaseApiAssignmentAssessments {
     program_id?: string | null,
     udise?: string | null,
     address?: string | null,
+    language?: string | null,
   ): Promise<TableTypes<'school'>> {
     if (!this.supabase) return {} as TableTypes<'school'>;
+    // A school can retain a language that has since been soft-deleted. Only
+    // validate a language when the operator is selecting a different one.
+    if (
+      language &&
+      language !== school.language &&
+      !(await this.getLanguageWithId(language))
+    ) {
+      throw new Error('Selected language is not available');
+    }
 
     const result = image
       ? await this.addProfileImages(school.id, image, PROFILETYPE.SCHOOL)
       : school.image;
-    // Prepare updated data
-    const updatedSchool: TableTypes<'school'> = {
+    // Profile editing must be a partial update. Sending a fully populated
+    // school record here used to null fields that are not editable in this
+    // flow, including academic_year.
+    const updatedSchool = {
       name: name ?? school.name,
       group1: group1 ?? school.group1,
       group2: group2 ?? school.group2,
@@ -121,22 +154,7 @@ export class SupabaseApiSchoolVisits extends SupabaseApiAssignmentAssessments {
       udise: udise ?? school.udise,
       address: address ?? school.address,
       updated_at: new Date().toISOString(),
-      created_at: school.created_at,
-      id: school.id,
-      is_deleted: false,
-      model: null,
-      academic_year: null,
-      firebase_id: null,
-      is_firebase: null,
-      is_ops: null,
-      language: null,
-      ops_created_by: null,
-      student_login_type: null,
-      status: null,
-      key_contacts: null,
-      country: null,
-      location_link: null,
-      whatsapp_bot_number: null,
+      language: language ?? school.language,
     };
 
     const { error } = await this.supabase
@@ -150,6 +168,6 @@ export class SupabaseApiSchoolVisits extends SupabaseApiAssignmentAssessments {
       logger.error('Error updating school profile:', error);
       throw error;
     }
-    return updatedSchool;
+    return { ...school, ...updatedSchool };
   }
 }

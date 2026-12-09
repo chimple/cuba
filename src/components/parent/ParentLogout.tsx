@@ -19,6 +19,7 @@ import { logAuthDebug } from '../../utility/authDebug';
 import { getAppPathname } from '../../utility/routerLocation';
 import logger from '../../utility/logger';
 import { TRACKABLE_IDS } from '../../analytics/trackable';
+import { schoolUtil } from '../../utility/schoolUtil';
 
 const ParentLogout: React.FC = () => {
   const [showDialogBox, setShowDialogBox] = useState(false);
@@ -35,6 +36,7 @@ const ParentLogout: React.FC = () => {
     localStorage.removeItem(SCHOOL);
     localStorage.removeItem(CLASS);
     localStorage.removeItem(CURRENT_MODE);
+    schoolUtil.clearStartupMode();
     localStorage.removeItem(SCHOOL_LOGIN);
     await ClearCacheData();
     logAuthDebug('Navigating to login after parent logout.', {

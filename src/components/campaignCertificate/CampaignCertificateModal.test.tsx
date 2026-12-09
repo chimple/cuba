@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { toPng } from 'html-to-image';
 import { EVENTS } from '../../common/constants';
@@ -35,7 +36,7 @@ const certificate = {
   campaignName: 'Chimple Summer League, Jun 2026',
   studentName: 'Madhavi',
   rank: 1 as const,
-  awardedAt: '2026-06-28T00:00:00.000Z',
+  campaignEndDate: '2026-06-28T00:00:00.000Z',
   languageCode: 'en',
   isNewlyEarned: true,
 };
@@ -71,11 +72,13 @@ describe('CampaignCertificateModal', () => {
     );
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText(certificate.campaignName)).toBeInTheDocument();
+    expect(
+      screen.getByText(certificate.campaignName.toUpperCase()),
+    ).toBeInTheDocument();
     // Student name is kept in the certificate context instead of being printed on the artwork.
     expect(screen.queryByText('Awarded to Madhavi')).not.toBeInTheDocument();
-    expect(screen.getByAltText('Campaign reward: 1')).toHaveAttribute(
-      'src',
+    expect(screen.getByTestId('campaign-certificate-rank')).toHaveAttribute(
+      'href',
       '/assets/campaignCompetition/Campaign rank1 t2.svg',
     );
     expect(Util.logEvent).toHaveBeenCalledWith(
@@ -113,16 +116,13 @@ describe('CampaignCertificateModal', () => {
         typeof Util.sendContentToAndroidOrWebShare
       >
     ).mockResolvedValue(undefined);
+    const onClose = jest.fn();
     render(
-      <CampaignCertificateModal
-        certificate={certificate}
-        onClose={jest.fn()}
-      />,
+      <CampaignCertificateModal certificate={certificate} onClose={onClose} />,
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Share' }));
-    // Share-only stars match the StickerBookPreview capture behavior.
-    // Hidden decorative stars expose a test id because aria-hidden excludes them from roles.
+    // Stars appear around the certificate preview, but are not in the capture node.
     expect(
       screen.getAllByTestId('campaign-certificate-share-star'),
     ).toHaveLength(2);
@@ -132,12 +132,16 @@ describe('CampaignCertificateModal', () => {
     );
 
     await act(async () => {
-      jest.advanceTimersByTime(900);
+      jest.advanceTimersByTime(1200);
       await Promise.resolve();
     });
     await waitFor(() =>
       expect(Util.sendContentToAndroidOrWebShare).toHaveBeenCalled(),
     );
+    const captureElement = (toPng as jest.Mock).mock.calls[0][0] as HTMLElement;
+    expect(
+      within(captureElement).queryByTestId('campaign-certificate-share-star'),
+    ).not.toBeInTheDocument();
     expect(toPng).toHaveBeenCalledWith(
       expect.any(HTMLElement),
       expect.objectContaining({ pixelRatio: 2 }),
@@ -146,6 +150,7 @@ describe('CampaignCertificateModal', () => {
       EVENTS.CAMPAIGN_CERTIFICATE_SHARE_SUCCESS,
       expect.any(Object),
     );
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('dispatches the public event used by completion flows', () => {

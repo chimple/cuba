@@ -17,12 +17,24 @@ export type CampaignRewardRankFormState = {
   reward: string;
 };
 
+export type CertificateTitleTranslation = {
+  heading: string;
+  subheading: string;
+};
+
+export type CertificateTitleTranslations = Record<
+  'en' | 'hi' | 'kn' | 'mr' | 'pt',
+  CertificateTitleTranslation
+>;
+
 export type CampaignSetupFormState = {
   objective: CampaignObjective | '';
   targetType: CampaignTargetType | '';
   targetValue: string;
   learningPathCount: string;
   campaignName: string;
+  campaignNameLanguage?: keyof CertificateTitleTranslations;
+  titleTranslations?: CertificateTitleTranslations;
   managerId: string;
   startDate: string;
   endDate: string;
@@ -62,6 +74,10 @@ export type CampaignDetailsSectionProps = {
   managers: CampaignOption[];
   onTextChange: (
     field: CampaignSetupFormField,
+  ) => CampaignSetupTextChangeHandler;
+  onCertificateTitleTranslationChange: (
+    language: keyof CertificateTitleTranslations,
+    field: keyof CertificateTitleTranslation,
   ) => CampaignSetupTextChangeHandler;
   onSelectChange: CampaignSetupSelectChange;
   fieldError: CampaignSetupFieldError;

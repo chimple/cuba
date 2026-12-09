@@ -8,7 +8,10 @@ import {
 import { Dialog, DialogContentText } from '@mui/material';
 import { t } from 'i18next';
 import ScoreCardProgressRows from '../components/scorecards/ScoreCardProgressRows';
-import type { ScoreCardProgressContext, ScoreCardProgressRowData } from '../components/scorecards/scoreCardTypes';
+import type {
+  ScoreCardProgressContext,
+  ScoreCardProgressRowData,
+} from '../components/scorecards/scoreCardTypes';
 import ScoreCardStarIcons from '../components/scorecards/ScoreCardStarIcons';
 import ScoreCardTitle from '../components/scorecards/ScoreCardTitle';
 import { EVENTS, TableTypes } from '../common/constants';
@@ -81,7 +84,7 @@ export const useScoreCard = ({
     !hasProvidedGoals;
   const {
     goals,
-    isLoadingRows,
+    isLoadingRows: areGoalRowsLoading,
     isPending,
     nonPathwayOverride,
   } = usePostLessonGoals({
@@ -89,6 +92,8 @@ export const useScoreCard = ({
     progressRows,
     progressContext,
   });
+  // Open the completed-lesson card while goal data loads, but keep its CTA gated.
+  const isLoadingRows = areGoalRowsLoading || isPending;
   const displayedProgressRows = showProgressRows ? goals : EMPTY_GOALS;
   const hasProgressRows = displayedProgressRows.length > 0;
   const useProgressLayout = variant === 'progress' || hasProgressRows;
@@ -111,14 +116,16 @@ export const useScoreCard = ({
         }`,
     )
     .join('|');
-  const [areProgressRowsAnimationComplete, setAreProgressRowsAnimationComplete] =
-    useState(true);
+  const [
+    areProgressRowsAnimationComplete,
+    setAreProgressRowsAnimationComplete,
+  ] = useState(true);
   const progressContinueStateClass = useProgressLayout
     ? areProgressRowsAnimationComplete
       ? 'score-card-continue--ready'
       : 'score-card-continue--pending'
     : '';
-  const shouldRenderDialog = showDialogBox && !isPending;
+  const shouldRenderDialog = showDialogBox;
   const hasLoggedGoalProgressRef = useRef(false);
 
   const logGoalProgressShown = useCallback(async () => {
@@ -202,15 +209,15 @@ export const useScoreCard = ({
   ]);
 
   useEffect(() => {
-    if (!shouldRenderDialog) {
-      hasLoggedGoalProgressRef.current = false;
+    if (!shouldRenderDialog || isLoadingRows) {
+      if (!shouldRenderDialog) hasLoggedGoalProgressRef.current = false;
       void AudioUtil.stopAudioUrlOrTtsPlayback();
       return;
     }
 
     void AudioUtil.playAudioOrTts({ audioUrl, delayMs: 300, loop: false });
     return () => void AudioUtil.stopAudioUrlOrTtsPlayback();
-  }, [audioUrl, lessonName, message, shouldRenderDialog]);
+  }, [audioUrl, isLoadingRows, lessonName, message, shouldRenderDialog]);
 
   useEffect(() => {
     if (

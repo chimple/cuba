@@ -11,6 +11,7 @@ const mockPresentToast = jest.fn();
 
 jest.mock('../utility/util', () => ({
   Util: {
+    syncImportedLessonIds: jest.fn(async () => []),
     getStoredLessonIds: jest.fn(() => []),
     getLessonBundleId: jest.fn(
       (lesson) => lesson?.lido_lesson_id ?? lesson?.cocos_lesson_id ?? null,

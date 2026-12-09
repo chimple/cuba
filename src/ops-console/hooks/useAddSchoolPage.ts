@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { t } from 'i18next';
 import { useHistory, useLocation } from 'react-router-dom';
 import { PAGES } from '../../common/constants';
+import type { EnumType } from '../../common/constants';
 import { RoleType } from '../../interface/modelInterfaces';
 import { ServiceConfig } from '../../services/ServiceConfig';
 import logger from '../../utility/logger';
@@ -60,15 +61,22 @@ export const useAddSchoolPage = () => {
     initialSelectedCourseIds,
     isCoursesLoading,
     selectedCourseIds,
-    selectedGradeId,
-    setSelectedGradeId,
+    selectedGradeIds,
+    setSelectedGradeIds,
     toggleCourse,
   } = useSchoolCourseSelection({ api, editData });
   const latestUdiseValue = useRef('');
   const [loading, setLoading] = useState(true);
   const [schoolName, setSchoolName] = useState('');
   const [udise, setUdise] = useState('');
+  const [studentLoginType, setStudentLoginType] = useState<
+    EnumType<'login_type'> | ''
+  >('');
   const [schoolModel, setSchoolModel] = useState('');
+  const [language, setLanguage] = useState('');
+  const [languages, setLanguages] = useState<{ id: string; name: string }[]>(
+    [],
+  );
   const [program, setProgram] = useState<any>(null);
   const [programs, setPrograms] = useState<any[]>([]);
   const [fieldCoordinator, setFieldCoordinator] = useState<any>(null);
@@ -94,6 +102,7 @@ export const useAddSchoolPage = () => {
     schoolName,
     udise,
     schoolModel,
+    language,
     address,
     selectedCourseIds,
     initialSelectedCourseIds,
@@ -111,6 +120,7 @@ export const useAddSchoolPage = () => {
     setSchoolName(school?.name || '');
     setUdise(school?.udise || '');
     setSchoolModel(school?.model || '');
+    setLanguage(school?.language || '');
     setAddress({
       state: school?.group1 || '',
       district: school?.group2 || '',
@@ -229,8 +239,10 @@ export const useAddSchoolPage = () => {
       udise.length === UDISE_LENGTH &&
       !!schoolModel &&
       isSchoolModelAllowedForProgram(program?.model, schoolModel) &&
+      (Boolean(editData) || Boolean(studentLoginType)) &&
       !!address.state &&
       !!address.district &&
+      !!address.block.trim() &&
       !!program &&
       !!fieldCoordinator &&
       !!contacts[0].fields[0].value &&
@@ -238,6 +250,7 @@ export const useAddSchoolPage = () => {
       contacts[0].fields[1].value?.length === 10 &&
       (contacts[1].fields[1].value?.length === 0 ||
         contacts[1].fields[1].value?.length === 10) &&
+      selectedGradeIds.length > 0 &&
       selectedCourseIds.length > 0 &&
       !isCoursesLoading &&
       !courseLoadError &&
@@ -303,6 +316,16 @@ export const useAddSchoolPage = () => {
         if (data?.length === 1) setProgram(data[0]);
       } catch {
         setPrograms([]);
+      }
+      try {
+        const data = await api.getAllLanguages();
+        setLanguages(
+          Array.isArray(data)
+            ? data.map((item) => ({ id: item.id, name: item.name }))
+            : [],
+        );
+      } catch {
+        setLanguages([]);
       }
       setLoading(false);
     }
@@ -374,7 +397,14 @@ export const useAddSchoolPage = () => {
   }, [api, editData, program]);
 
   async function handleApprove() {
-    if (isCoursesLoading || courseLoadError || selectedCourseIds.length === 0) {
+    if ((!editData && !studentLoginType) || !address.block.trim()) return;
+
+    if (
+      isCoursesLoading ||
+      courseLoadError ||
+      selectedGradeIds.length === 0 ||
+      selectedCourseIds.length === 0
+    ) {
       return;
     }
 
@@ -411,6 +441,7 @@ export const useAddSchoolPage = () => {
           program.id,
           udise,
           address.address,
+          language || null,
         );
         await api.insertSchoolDetails(
           editData.schoolData.id,
@@ -450,6 +481,8 @@ export const useAddSchoolPage = () => {
           DEFAULT_COUNTRY,
           true,
           false,
+          language || null,
+          studentLoginType || null,
         );
         await api.insertSchoolDetails(
           school.id,
@@ -515,21 +548,26 @@ export const useAddSchoolPage = () => {
     isSaving,
     isStatesLoading,
     loading,
+    language,
+    languages,
     lockDropdowns,
     program,
     programs,
     schoolModel,
     schoolModelOptions,
     schoolName,
+    studentLoginType,
+    setStudentLoginType,
     grades,
     selectedCourseIds,
-    selectedGradeId,
+    selectedGradeIds,
     setFieldCoordinator,
     setProgram,
     setSchoolModel,
+    setLanguage,
     setSchoolName,
     states,
-    setSelectedGradeId,
+    setSelectedGradeIds,
     toggleCourse,
     udise,
   };

@@ -321,6 +321,15 @@ export const useCampaignSetupPage = () => {
       const campaign = {
         programId: campaignSetup.form.programId,
         campaignName: campaignSetup.form.campaignName.trim(),
+        titleTranslations: {
+          ...(campaignSetup.form.titleTranslations ?? {}),
+          [campaignSetup.form.campaignNameLanguage ?? 'en']: {
+            ...(campaignSetup.form.titleTranslations?.[
+              campaignSetup.form.campaignNameLanguage ?? 'en'
+            ] ?? { subheading: '' }),
+            heading: campaignSetup.form.campaignName.trim(),
+          },
+        },
         frequency: campaignSetup.assignmentFrequency,
         objective: campaignSetup.form.objective as CampaignObjective,
         targetType:

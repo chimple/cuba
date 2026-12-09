@@ -115,6 +115,36 @@ describe('LessonCompletionRewards', () => {
     );
   });
 
+  it('opens earned badge details and closes without affecting the list', () => {
+    render(
+      <LessonCompletionRewards studentId="student-1" progress={progress} />,
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'View 100 lesson badge details' }),
+    );
+
+    expect(
+      screen.getByRole('dialog', { name: 'Lesson Completion Badge Received' }),
+    ).toHaveTextContent('You completed 100 lessons!');
+    expect(screen.getByAltText('Flower pathway element')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByTestId('badge-100')).toBeInTheDocument();
+  });
+
+  it('does not make locked badges interactive', () => {
+    render(
+      <LessonCompletionRewards studentId="student-1" progress={progress} />,
+    );
+
+    expect(
+      screen.queryByRole('button', { name: 'View 200 lesson badge details' }),
+    ).not.toBeInTheDocument();
+  });
+
   it('does not render a milestone beyond the maximum', () => {
     render(
       <LessonCompletionRewards
@@ -128,7 +158,6 @@ describe('LessonCompletionRewards', () => {
   });
 
   it('records a successful share outcome', async () => {
-    jest.useFakeTimers();
     mockedToPng.mockResolvedValue('data:image/png;base64,AA==');
     render(
       <LessonCompletionRewards studentId="student-1" progress={progress} />,
@@ -136,7 +165,11 @@ describe('LessonCompletionRewards', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /share 100/i }));
     await act(async () => {
-      jest.advanceTimersByTime(1000);
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Share 100 lesson badge preview',
+        }),
+      );
       await Promise.resolve();
       await Promise.resolve();
     });
@@ -150,7 +183,7 @@ describe('LessonCompletionRewards', () => {
       ),
     );
     expect(mockedShare).toHaveBeenCalledWith(
-      '100 lessons complete!',
+      'I have completed 100 lessons!',
       'My Chimple Badge',
       undefined,
       expect.arrayContaining([expect.any(File)]),
@@ -159,7 +192,6 @@ describe('LessonCompletionRewards', () => {
   });
 
   it('records a failed share outcome with its error', async () => {
-    jest.useFakeTimers();
     mockedToPng.mockResolvedValue('data:image/png;base64,AA==');
     mockedShare.mockRejectedValue(new Error('Native share unavailable'));
     render(
@@ -168,7 +200,11 @@ describe('LessonCompletionRewards', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /share 50/i }));
     await act(async () => {
-      jest.advanceTimersByTime(1000);
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: 'Share 50 lesson badge preview',
+        }),
+      );
       await Promise.resolve();
       await Promise.resolve();
     });

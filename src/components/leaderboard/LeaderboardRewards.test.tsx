@@ -12,8 +12,16 @@ import logger from '../../utility/logger';
 
 const mockGetUserBadgeProgress = jest.fn();
 const mockMarkUserBadgeSeen = jest.fn();
+const mockGetCachedCampaignRewards = jest.fn();
+const mockSyncCampaignRewards = jest.fn();
 const mockDispatch = jest.fn();
 let mockHasUnseenBadge = false;
+let mockLocationSearch = '';
+
+jest.mock('react-router', () => ({
+  ...jest.requireActual('react-router'),
+  useLocation: () => ({ search: mockLocationSearch }),
+}));
 
 jest.mock('../../services/ServiceConfig', () => ({
   ServiceConfig: {
@@ -37,7 +45,15 @@ jest.mock('../../common/Badges/badgeAnalytics', () => ({
 }));
 jest.mock('../../utility/logger', () => ({
   __esModule: true,
-  default: { error: jest.fn() },
+  default: { error: jest.fn(), info: jest.fn() },
+}));
+jest.mock('../../services/api/SqliteApi', () => ({
+  SqliteApi: {
+    getI: () => ({
+      getCachedCampaignRewards: mockGetCachedCampaignRewards,
+      syncCampaignRewards: mockSyncCampaignRewards,
+    }),
+  },
 }));
 jest.mock('./LessonCompletionRewards', () => ({
   __esModule: true,
@@ -47,6 +63,20 @@ jest.mock('./LessonCompletionRewards', () => ({
       data-milestone={progress.latest_badge_milestone}
     >
       Lesson rewards
+    </div>
+  ),
+}));
+jest.mock('./CompetitionRewardCards', () => ({
+  __esModule: true,
+  default: ({
+    rewards,
+  }: {
+    rewards: Array<{ campaign_id: string; campaign_name?: string }>;
+  }) => (
+    <div>
+      {rewards.map((reward) => (
+        <div key={reward.campaign_id}>{reward.campaign_name}</div>
+      ))}
     </div>
   ),
 }));
@@ -61,13 +91,23 @@ describe('LeaderboardRewards', () => {
     has_unseen_badge: false,
   };
 
+  const previousDev = process.env.DEV;
+  afterEach(() => {
+    if (previousDev === undefined) delete process.env.DEV;
+    else process.env.DEV = previousDev;
+  });
+
   beforeEach(() => {
+    delete process.env.DEV;
     mockHasUnseenBadge = false;
+    mockLocationSearch = '';
     mockDispatch.mockImplementation(() => {
       mockHasUnseenBadge = false;
     });
     mockGetUserBadgeProgress.mockResolvedValue(progress);
     mockMarkUserBadgeSeen.mockResolvedValue(undefined);
+    mockGetCachedCampaignRewards.mockResolvedValue([]);
+    mockSyncCampaignRewards.mockResolvedValue(undefined);
   });
 
   it('records the page view and both tab selections', async () => {
@@ -83,11 +123,14 @@ describe('LeaderboardRewards', () => {
 
     const tabs = screen.getAllByRole('tab');
     fireEvent.click(tabs[1]);
+    await waitFor(() =>
+      expect(mockGetCachedCampaignRewards).toHaveBeenCalledWith('student-1'),
+    );
     expect(logBadgeEvent).toHaveBeenCalledWith(
-      EVENTS.REWARDS_TAB_CLICKED,
+      EVENTS.COMPETITIONS_TAB_CLICKED,
       'student-1',
       progress,
-      { target_tab: 'stickers' },
+      { target_tab: 'competitions', number_of_competitions: 0 },
     );
 
     fireEvent.click(tabs[0]);
@@ -96,6 +139,20 @@ describe('LeaderboardRewards', () => {
       'student-1',
       progress,
       { target_tab: 'lesson_completion_badges' },
+    );
+  });
+
+  it('switches to Competitions when sidebar navigation updates the rewards query', async () => {
+    const view = render(<LeaderboardRewards />);
+
+    mockLocationSearch = '?tab=rewards&rewards=competitions';
+    view.rerender(<LeaderboardRewards />);
+
+    await waitFor(() =>
+      expect(screen.getAllByRole('tab')[1]).toHaveAttribute(
+        'aria-selected',
+        'true',
+      ),
     );
   });
 
@@ -163,5 +220,62 @@ describe('LeaderboardRewards', () => {
       'data-milestone',
       '150',
     );
+  });
+  it('displays saved rewards loaded from the local cache', async () => {
+    mockGetCachedCampaignRewards.mockResolvedValue([
+      { campaign_id: 'real-campaign', campaign_name: 'Real saved competition' },
+    ]);
+    render(<LeaderboardRewards />);
+    await screen.findByText('Lesson rewards');
+    fireEvent.click(screen.getAllByRole('tab')[1]);
+    expect(
+      await screen.findByText('Real saved competition'),
+    ).toBeInTheDocument();
+    expect(mockSyncCampaignRewards).not.toHaveBeenCalled();
+    expect(mockGetCachedCampaignRewards).toHaveBeenCalledWith('student-1');
+    expect(logBadgeEvent).toHaveBeenCalledWith(
+      EVENTS.COMPETITIONS_TAB_CLICKED,
+      'student-1',
+      progress,
+      { target_tab: 'competitions', number_of_competitions: 1 },
+    );
+  });
+
+  it('loads cached rewards while offline', async () => {
+    mockGetCachedCampaignRewards.mockResolvedValue([
+      { campaign_id: 'cached', campaign_name: 'Offline competition' },
+    ]);
+    render(<LeaderboardRewards />);
+    await screen.findByText('Lesson rewards');
+    fireEvent.click(screen.getAllByRole('tab')[1]);
+    expect(await screen.findByText('Offline competition')).toBeInTheDocument();
+    expect(mockSyncCampaignRewards).not.toHaveBeenCalled();
+  });
+
+  it('reads cached rewards immediately without synchronization', async () => {
+    mockGetCachedCampaignRewards.mockResolvedValue([
+      { campaign_id: 'cached', campaign_name: 'Cached competition' },
+    ]);
+    render(<LeaderboardRewards />);
+    await screen.findByText('Lesson rewards');
+    fireEvent.click(screen.getAllByRole('tab')[1]);
+    expect(mockGetCachedCampaignRewards).toHaveBeenCalledWith('student-1');
+    expect(await screen.findByText('Cached competition')).toBeInTheDocument();
+    expect(mockSyncCampaignRewards).not.toHaveBeenCalled();
+  });
+
+  it('displays only saved rewards outside development', async () => {
+    mockGetCachedCampaignRewards.mockResolvedValue([
+      { campaign_id: 'real-campaign', campaign_name: 'Real saved competition' },
+    ]);
+    render(<LeaderboardRewards />);
+    await screen.findByText('Lesson rewards');
+    fireEvent.click(screen.getAllByRole('tab')[1]);
+    expect(
+      await screen.findByText('Real saved competition'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Chimple India Competition'),
+    ).not.toBeInTheDocument();
   });
 });

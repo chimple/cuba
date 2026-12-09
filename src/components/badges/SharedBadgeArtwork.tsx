@@ -1,6 +1,5 @@
-import { forwardRef } from 'react';
+import { forwardRef, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { t } from 'i18next';
 import Badge from '../../common/Badges/Badge';
 import sharedBadgeSvg from '../../assets/images/badges/Shared Badge.svg?raw';
 import InlineSvg from '../InlineSvg';
@@ -9,97 +8,77 @@ type SharedBadgeArtworkProps = {
   milestone: number;
   heading: string;
   completedText: string;
+  languageCode?: string;
   badge?: ReactNode;
 };
 
 const SharedBadgeArtwork = forwardRef<HTMLDivElement, SharedBadgeArtworkProps>(
-  ({ milestone, heading, completedText, badge }, ref) => {
-    const encouragement = t('Keep learning and exploring!', {
-      defaultValue: 'Keep learning and exploring!',
-    });
+  (
+    { milestone, heading: _heading, completedText, languageCode = 'en', badge },
+    ref,
+  ) => {
+    const completedTextRef = useRef<HTMLDivElement>(null);
+    const [isCompletedTextMultiline, setIsCompletedTextMultiline] =
+      useState(false);
+    const isKannada = languageCode.toLowerCase().split('-')[0] === 'kn';
+
+    useLayoutEffect(() => {
+      const textElement = completedTextRef.current;
+      if (!textElement) return;
+
+      const updateLineState = () => {
+        setIsCompletedTextMultiline(textElement.clientHeight > 22);
+      };
+
+      updateLineState();
+      if (typeof ResizeObserver === 'undefined') return;
+
+      const observer = new ResizeObserver(updateLineState);
+      observer.observe(textElement);
+      return () => observer.disconnect();
+    }, [completedText]);
 
     return (
       <div ref={ref} className="BadgeCelebrationModal-share-card">
-        <div className="BadgeCelebrationModal-badge-art">
+        <div
+          className={`BadgeCelebrationModal-badge-art${
+            isCompletedTextMultiline
+              ? ' BadgeCelebrationModal-badge-art--multiline'
+              : ''
+          }`}
+        >
           <InlineSvg ariaHidden svg={sharedBadgeSvg} />
-          <svg
-            className="BadgeCelebrationModal-copy-art"
-            width="350"
-            height="320"
-            viewBox="0 0 350 320"
-            preserveAspectRatio="xMidYMid meet"
-            aria-hidden="true"
-            style={{
-              position: 'absolute',
-              inset: 0,
-              zIndex: 2,
-              width: '100%',
-              height: '100%',
-              overflow: 'visible',
-              pointerEvents: 'none',
-            }}
-          >
-            <text
-              className="BadgeCelebrationModal-copy-heading"
-              x="175"
-              y="82.78"
-              textAnchor="middle"
-              fill="#182A4F"
-              fontFamily="BalooRegular, sans-serif"
-              fontSize="16"
-              fontStyle="normal"
-              fontWeight="600"
-            >
-              {heading}
-            </text>
-            <text
-              className="BadgeCelebrationModal-copy-completed"
-              x="175"
-              y="212"
-              textAnchor="middle"
-              fill="#182A4F"
-              fontFamily="BalooRegular, sans-serif"
-              fontSize="13"
-              fontStyle="normal"
-              fontWeight="600"
-              style={{ lineHeight: 'normal' }}
+          <div className="BadgeCelebrationModal-copy-content">
+            <div
+              ref={completedTextRef}
+              className={[
+                'BadgeCelebrationModal-copy-completed',
+                isKannada
+                  ? 'BadgeCelebrationModal-copy-completed--kannada'
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
             >
               {completedText}
-            </text>
-            <line
-              x1="85"
-              y1="220"
-              x2="265"
-              y2="220"
-              stroke="#DADADA"
-              strokeWidth="0.554"
+            </div>
+            <div
+              className="BadgeCelebrationModal-copy-divider BadgeCelebrationModal-copy-divider--first"
+              aria-hidden="true"
             />
-            <text
-              className="BadgeCelebrationModal-copy-encouragement"
-              x="175"
-              y="234"
-              textAnchor="middle"
-              fill="#182A4F"
-              fontFamily="BalooRegular, sans-serif"
-              fontSize="13"
-              fontStyle="normal"
-              fontWeight="600"
-              style={{ lineHeight: 'normal' }}
-            >
-              {encouragement}
-            </text>
-            <line
-              x1="90"
-              y1="242"
-              x2="260"
-              y2="242"
-              stroke="#DADADA"
-              strokeWidth="0.554"
+            <div
+              className="BadgeCelebrationModal-copy-divider BadgeCelebrationModal-copy-divider--second"
+              aria-hidden="true"
             />
-          </svg>
+          </div>
           <div className="BadgeCelebrationModal-generated-badge">
             {badge ?? <Badge number={milestone} />}
           </div>
+          <img
+            className="BadgeCelebrationModal-logo"
+            src="assets/icons/chimpleLearningLogo.svg"
+            alt="Chimple Learning"
+          />
         </div>
       </div>
     );

@@ -7,17 +7,20 @@
   display: flex;
   justify-content: center;
 }
+
 .skelton-join-class-div {
   display: flex;
   flex-direction: column;
   align-items: center;
 }
+
 .skelton-join-class {
   width: 63vw;
   border-radius: 4vw;
   height: 10vh;
   margin-top: 1vh;
 }
+
 .skelton-join-class-button {
   align-items: center;
 
@@ -30,20 +33,24 @@
   width: 50%;
   width: 20vw;
 }
+
 .skelton-body {
   position: relative;
   min-height: 100vh;
   align-items: center;
 }
+
 .skelton-body-cards {
   display: flex;
   flex-direction: row;
 }
+
 .skelton-card-display {
   display: flex;
   flex-direction: column;
   align-items: center;
 }
+
 .skelton-subject-card-size {
   width: 66.66vh;
   height: 50vh;
@@ -53,12 +60,14 @@
   display: flex;
   justify-content: center;
 }
+
 .skelton-search-bar {
   width: 95vw;
   height: 10vh;
   border-radius: 40vw;
   margin: 5vh;
 }
+
 .skelton-home-page-app-bar {
   display: flex;
   justify-content: center;
@@ -70,6 +79,7 @@
   height: 8vh;
   align-self: 'center';
 }
+
 .skelton-home-page-app-ba-div {
   text-align: -webkit-center;
   flex-direction: column;
@@ -78,6 +88,7 @@
   bottom: 20vh;
   width: 100%;
 }
+
 .skelton-subject-card {
   margin-top: 3vh;
   width: clamp(26vh, 32vh, 37vh);
@@ -87,16 +98,19 @@
   max-width: 22vw;
   padding: 0% 4% 0% 4%;
 }
+
 .skelton-size-card {
   width: 56.66vh;
   height: 40vh;
 }
+
 .skelton-back-button {
   width: clamp(30px, 12vh, 44px);
   height: clamp(30px, 12vh, 44px);
   padding: 2%;
   border-radius: 100%;
 }
+
 .skelton-switch-user {
   width: clamp(60px, 20vh, 44px);
   height: clamp(60px, 20vh, 44px);
@@ -110,11 +124,13 @@
   margin: var(--margin);
   margin-bottom: 0;
 }
+
 .skelton-leaderboard-title {
   margin-right: 2vh;
   height: clamp(30px, 12vh, 44px);
   width: 19vw;
 }
+
 .skelton-leaderboard-body {
   display: flex;
   align-items: center;
@@ -123,47 +139,55 @@
   flex-wrap: wrap;
   flex-direction: column;
 }
+
 .skelton-leaderboard-right {
   width: 65vw;
   height: 75vh;
 
   border-radius: 4vh;
 }
+
 .skelton-leaderboard-left {
   width: 30vw;
   height: 75vh;
   display: contents;
   align-items: center;
 }
+
 .skelton-leaderboard-dropdown {
   width: 26vw;
   height: 10vh;
   margin-left: 2vh;
 }
+
 .skelton-leaderboard-avatar {
   width: 16vh;
   height: 16vh;
   border-radius: 100%;
   margin-top: 3vh;
 }
+
 .skelton-leaderboard-avatar-name {
   width: 16vh;
   height: 2vh;
   border-radius: 5%;
   margin-bottom: 3vh;
 }
+
 .skelton-leaderboard-avatar-details {
   width: 26vw;
   height: 3vh;
   border-radius: 5%;
   margin: 1vh;
 }
+
 .skelton-home-screen {
   margin-bottom: 2vh;
   display: flex;
   justify-content: space-around;
   align-items: center;
 }
+
 .skelton-home-screen-avatar {
   width: 35vw;
   height: 65vh;
@@ -172,11 +196,13 @@
   justify-content: center;
   border-radius: 5vh;
 }
+
 .skelton-home-screen-diloag {
   width: 50vw;
   height: 75vh;
   border-radius: 6vh;
 }
+
 .skelton-display-students {
   margin: 0.4vh;
   gap: 10vh;
@@ -188,6 +214,7 @@
   /* margin-top: 3vh; */
   justify-content: center;
 }
+
 .skelton-student-profile {
   gap: 10vh;
   align-items: center;
@@ -196,6 +223,7 @@
   width: 16vh;
   height: 16vh;
 }
+
 .skelton-display-chapters {
   display: grid;
   gap: min(10px, 1vh);
@@ -206,21 +234,25 @@
     minmax(clamp(150px, 40vh, 200px), 1fr)
   );
 }
+
 .skelton-subject-name {
   width: 20vw;
   min-height: 44px;
 }
+
 .skelton-grade-name {
   height: 9vh;
   width: 15vw;
   border-radius: 0.8vw;
 }
+
 .skelton-chapter-icon {
   background-position: 50%;
   width: min(70vh, 130px);
   height: min(70vh, 130px);
   border-radius: 50%;
 }
+
 .skelton-chapter-name {
   top: 5px;
   align-self: center;
@@ -238,20 +270,24 @@
   width: auto;
   height: 55vh;
 }
+
 .skeleton-student-lessonname {
   width: 28vh;
   height: 4vh;
   margin-bottom: 3vh;
 }
+
 .skeleton-student-score {
   width: 18vh;
   height: 4vh;
   margin-bottom: 3vh;
 }
+
 .skeleton-progress-report {
   display: flex;
   margin: 3vw 1vw 1vw 8vw;
 }
+
 .skeleton-school-list-wrapper {
   padding: 16px;
   display: flex;
@@ -278,6 +314,68 @@
   height: auto;
   display: block;
   overflow: visible;
+}
+
+.skeleton-learning-pathway-flower {
+  filter: grayscale(1);
+  animation: skeleton-learning-flower-wave 1.8s ease-in-out infinite;
+}
+
+@keyframes skeleton-learning-flower-wave {
+  0%,
+  60%,
+  100% {
+    opacity: 0.55;
+  }
+  30% {
+    opacity: 0.95;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-learning-pathway-flower {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
+.skeleton-homework-pathway-wrapper {
+  top: 38%;
+  left: 18%;
+  height: 40vh;
+  justify-content: flex-end;
+}
+
+.skeleton-homework-pathway-vine {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
+.skeleton-homework-pathway-fruit {
+  opacity: 0.9;
+}
+
+.skeleton-homework-pathway-fruit-node {
+  filter: grayscale(1) brightness(0.58);
+  animation: skeleton-homework-fruit-wave 1.8s ease-in-out infinite;
+}
+
+@keyframes skeleton-homework-fruit-wave {
+  0%,
+  60%,
+  100% {
+    opacity: 0.7;
+  }
+  30% {
+    opacity: 0.95;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-homework-pathway-fruit-node {
+    animation: none;
+    opacity: 0.7;
+  }
 }
 
 .skeleton-rectangle {

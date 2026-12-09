@@ -6,9 +6,12 @@ import { EVENTS } from '../../common/constants';
 import { TRACKABLE_IDS, getTrackableProps } from '../../analytics/trackable';
 import { AudioUtil } from '../../utility/AudioUtil';
 import { Util } from '../../utility/util';
-import AudioButton from '../common/AudioButton';
 import CampaignCertificateArtwork from './CampaignCertificateArtwork';
 import { logCampaignCertificateEvent } from './campaignCertificateAnalytics';
+import {
+  dataUrlToFile,
+  scheduleNativeSharePreviewRelease,
+} from './campaignCertificateSharePreview';
 import type {
   CampaignCertificateData,
   CampaignCertificateLabels,
@@ -18,11 +21,9 @@ import './CampaignCertificateModal.css';
 const ASSET_ROOT = '/assets/campaignCompetition';
 const POPUP_SOUND = '/assets/audios/common/generic_sound_effect.mp3';
 const CHEER_SOUND = '/assets/audios/common/crowd_cheer.mp3';
-// Match BadgeCelebrationModal's non-overlapping celebration sequence.
 const CHEER_DELAY_MS = 2000;
 const VOICEOVER_DELAY_MS = 4000;
-// StickerBookSaveModal reveals its stars for 700ms before taking the snapshot.
-const SHARE_PREVIEW_DELAY_MS = 700;
+const SHARE_PREVIEW_DELAY_MS = 1200;
 
 const voiceovers: Record<string, string> = {
   en: `${ASSET_ROOT}/Competition English v3.mp3`,
@@ -32,19 +33,11 @@ const voiceovers: Record<string, string> = {
   pt: `${ASSET_ROOT}/Competition reward Portuguese v3.mp3`,
 };
 
-const translated = (key: string, defaultValue: string) =>
-  String(t(key, { defaultValue }) || defaultValue);
-
-const dataUrlToFile = (dataUrl: string, campaignId: string) => {
-  const [header, encoded] = dataUrl.split(',');
-  const mime = header.match(/:(.*?);/)?.[1] ?? 'image/png';
-  const bytes = Uint8Array.from(window.atob(encoded), (character) =>
-    character.charCodeAt(0),
-  );
-  return new File([bytes], `chimple-certificate-${campaignId}.png`, {
-    type: mime,
-  });
-};
+const translated = (
+  key: string,
+  defaultValue: string,
+  variables: Record<string, string | number> = {},
+) => String(t(key, { ...variables, defaultValue }) || defaultValue);
 
 type Props = {
   certificate: CampaignCertificateData;
@@ -62,8 +55,10 @@ const CampaignCertificateModal = ({
   const captureRef = useRef<HTMLDivElement>(null);
   const popupAudioRef = useRef<HTMLAudioElement | null>(null);
   const cheerAudioRef = useRef<HTMLAudioElement | null>(null);
+  const cheerTimerRef = useRef<number | null>(null);
+  const voiceTimerRef = useRef<number | null>(null);
   const [isSharing, setIsSharing] = useState(false);
-  const [showStars, setShowStars] = useState(false);
+  const [showShareCapture, setShowShareCapture] = useState(false);
   const language = (certificate.languageCode ?? 'en')
     .toLowerCase()
     .split('-')[0];
@@ -90,16 +85,20 @@ const CampaignCertificateModal = ({
     cheerAudioRef.current = cheerAudio;
     void popupAudio.play().catch(() => undefined);
 
-    const cheerTimer = window.setTimeout(() => {
+    cheerTimerRef.current = window.setTimeout(() => {
       void cheerAudio.play().catch(() => undefined);
     }, CHEER_DELAY_MS);
-    const voiceTimer = window.setTimeout(() => {
+    voiceTimerRef.current = window.setTimeout(() => {
       void AudioUtil.playAudioOrTts({ audioUrl: voiceoverUrl });
     }, VOICEOVER_DELAY_MS);
 
     return () => {
-      window.clearTimeout(cheerTimer);
-      window.clearTimeout(voiceTimer);
+      if (cheerTimerRef.current !== null) {
+        window.clearTimeout(cheerTimerRef.current);
+      }
+      if (voiceTimerRef.current !== null) {
+        window.clearTimeout(voiceTimerRef.current);
+      }
       popupAudio.pause();
       cheerAudio.pause();
       void AudioUtil.stopAudioUrlOrTtsPlayback();
@@ -111,30 +110,47 @@ const CampaignCertificateModal = ({
     void AudioUtil.playAudioOrTts({ audioUrl: voiceoverUrl });
   };
 
-  const close = () => {
-    if (isSharing) return;
-    onClose();
-  };
+  const close = () => !isSharing && onClose();
 
   const share = async () => {
-    if (!captureRef.current || isSharing) return;
+    if (isSharing) return;
+    if (cheerTimerRef.current !== null) {
+      window.clearTimeout(cheerTimerRef.current);
+      cheerTimerRef.current = null;
+    }
+    if (voiceTimerRef.current !== null) {
+      window.clearTimeout(voiceTimerRef.current);
+      voiceTimerRef.current = null;
+    }
+    popupAudioRef.current?.pause();
+    cheerAudioRef.current?.pause();
+    void AudioUtil.stopAudioUrlOrTtsPlayback();
     setIsSharing(true);
-    setShowStars(true);
+    setShowShareCapture(true);
     void logCampaignCertificateEvent(
       EVENTS.CAMPAIGN_CERTIFICATE_SHARE_CLICKED,
       certificate,
     );
 
+    let isNativeShare = false;
     try {
       await new Promise<void>((resolve) =>
         window.setTimeout(resolve, SHARE_PREVIEW_DELAY_MS),
       );
+      if (!captureRef.current) {
+        throw new Error('Certificate share preview is unavailable');
+      }
       const dataUrl = await toPng(captureRef.current, {
         cacheBust: true,
         pixelRatio: 2,
       });
+      isNativeShare = scheduleNativeSharePreviewRelease(onClose);
       await Util.sendContentToAndroidOrWebShare(
-        `I earned a certificate in ${certificate.campaignName}!`,
+        translated(
+          'certificate_share_message',
+          'I earned a certificate in {{campaignName}}!',
+          { campaignName: certificate.campaignName },
+        ),
         'My Chimple Certificate',
         undefined,
         [dataUrlToFile(dataUrl, certificate.campaignId)],
@@ -153,13 +169,18 @@ const CampaignCertificateModal = ({
         },
       );
     } finally {
-      setShowStars(false);
-      setIsSharing(false);
+      if (!isNativeShare) {
+        onClose();
+      }
     }
   };
 
   return (
-    <div className="campaign-certificate-overlay" role="presentation">
+    <div
+      id="campaign-certificate-overlay"
+      className="campaign-certificate-overlay"
+      role="presentation"
+    >
       <Confetti
         className="campaign-certificate-confetti"
         width={window.innerWidth}
@@ -167,61 +188,113 @@ const CampaignCertificateModal = ({
         numberOfPieces={320}
         recycle={false}
       />
-      <div
-        className="campaign-certificate-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={translated('Campaign certificate', 'Campaign certificate')}
-      >
-        <div className="campaign-certificate-audio">
-          <AudioButton
-            size="3.6rem"
-            backgroundColor="#fff"
-            onClick={replayVoiceover}
-            ariaLabel={translated('Replay audio', 'Replay audio')}
-          />
-        </div>
-        <button
-          type="button"
-          className="campaign-certificate-close"
-          onClick={close}
-          disabled={isSharing}
-          aria-label={translated('Close', 'Close')}
-        />
-        <img
-          className={`campaign-certificate-share-star campaign-certificate-share-star-left${
-            showStars ? ' campaign-certificate-share-star--visible' : ''
-          }`}
-          data-testid="campaign-certificate-share-star"
-          src="/assets/icons/StickerBookStar.svg"
-          alt=""
-          aria-hidden="true"
-        />
-        <img
-          className={`campaign-certificate-share-star campaign-certificate-share-star-right${
-            showStars ? ' campaign-certificate-share-star--visible' : ''
-          }`}
-          data-testid="campaign-certificate-share-star"
-          src="/assets/icons/StickerBookStar.svg"
-          alt=""
-          aria-hidden="true"
-        />
-        <CampaignCertificateArtwork
-          ref={captureRef}
-          certificate={certificate}
-          labels={labels}
-        />
-        <button
-          type="button"
-          className="campaign-certificate-share"
-          onClick={share}
-          disabled={isSharing}
-          {...getTrackableProps(TRACKABLE_IDS.CAMPAIGN_CERTIFICATE_SHARE)}
+      {!showShareCapture && (
+        <div
+          id="campaign-certificate-dialog"
+          className="campaign-certificate-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-label={translated(
+            'Campaign certificate',
+            'Campaign certificate',
+          )}
         >
-          <img src="/assets/icons/ShareNetwork.svg" alt="" aria-hidden="true" />
-          {labels?.share ?? translated('Share', 'Share')}
-        </button>
-      </div>
+          <div
+            id="campaign-certificate-audio"
+            className="campaign-certificate-audio"
+          >
+            <button
+              type="button"
+              className="campaign-certificate-audio-button"
+              id="campaign-certificate-audio-button"
+              onClick={replayVoiceover}
+              aria-label={translated('Replay audio', 'Replay audio')}
+            >
+              <img
+                src="/assets/icons/SpeakerIcon.svg"
+                alt=""
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+          <button
+            type="button"
+            className="campaign-certificate-close"
+            id="campaign-certificate-close"
+            onClick={close}
+            disabled={isSharing}
+            aria-label={translated('Close', 'Close')}
+          />
+          <div
+            id="campaign-certificate-share-preview"
+            className="campaign-certificate-share-preview"
+          >
+            <CampaignCertificateArtwork
+              certificate={certificate}
+              labels={labels}
+            />
+          </div>
+          <button
+            type="button"
+            className="campaign-certificate-share"
+            id="campaign-certificate-share"
+            onClick={share}
+            disabled={isSharing}
+            {...getTrackableProps(TRACKABLE_IDS.CAMPAIGN_CERTIFICATE_SHARE)}
+          >
+            <img
+              src="/assets/icons/ShareNetwork.svg"
+              alt=""
+              aria-hidden="true"
+            />
+            {labels?.share ?? translated('Share', 'Share')}
+          </button>
+        </div>
+      )}
+      {showShareCapture && (
+        <div
+          id="campaign-certificate-share-capture-overlay"
+          className="campaign-certificate-share-capture-overlay"
+          role="presentation"
+        >
+          <div
+            id="campaign-certificate-share-stage"
+            className="campaign-certificate-share-stage"
+          >
+            <img
+              id="campaign-certificate-share-star-left"
+              className="campaign-certificate-share-star campaign-certificate-share-star-left campaign-certificate-share-star--visible"
+              data-testid="campaign-certificate-share-star"
+              src="/assets/icons/StickerBookStar.svg"
+              alt=""
+              aria-hidden="true"
+            />
+            <div
+              ref={captureRef}
+              id="campaign-certificate-share-capture"
+              className="campaign-certificate-share-capture"
+            >
+              <CampaignCertificateArtwork
+                certificate={certificate}
+                labels={labels}
+              />
+            </div>
+            <img
+              id="campaign-certificate-share-star-right"
+              className="campaign-certificate-share-star campaign-certificate-share-star-right campaign-certificate-share-star--visible"
+              data-testid="campaign-certificate-share-star"
+              src="/assets/icons/StickerBookStar.svg"
+              alt=""
+              aria-hidden="true"
+            />
+            <div
+              id="campaign-certificate-share-flash"
+              className="campaign-certificate-share-flash campaign-certificate-share-flash--active"
+              aria-hidden="true"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

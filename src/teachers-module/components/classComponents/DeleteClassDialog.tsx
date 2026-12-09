@@ -12,23 +12,38 @@ import { t } from 'i18next';
 import './DeleteClassDialog.css';
 import { Util } from '../../../utility/util';
 import logger from '../../../utility/logger';
+import { getTrackableProps, TRACKABLE_IDS } from '../../../analytics/trackable';
+
+const CLASS_HAS_CONNECTED_USERS_MESSAGE =
+  'Cannot delete this class because students or teachers are still connected to it. Please remove or migrate them to a different class before deleting the class.';
+const getClassHasConnectedUsersMessage = (): string => {
+  const message = t(CLASS_HAS_CONNECTED_USERS_MESSAGE);
+  return typeof message === 'string'
+    ? message
+    : CLASS_HAS_CONNECTED_USERS_MESSAGE;
+};
 
 const DeleteClassDialog: FC<{ classId: string }> = ({ classId }) => {
   const api = ServiceConfig.getI()?.apiHandler;
   const [showConfirm, setShowConfirm] = useState(false);
   const [showAlert, setShowAlert] = useState(false);
+  const [deleteErrorMessage, setDeleteErrorMessage] = useState('');
   const history = useHistory();
 
   const handleDeleteClass = async () => {
     try {
-      const students = await api.getStudentsForClass(classId);
-      if (students.length > 0) {
+      const [students, teachers] = await Promise.all([
+        api.getStudentsForClass(classId),
+        api.getTeachersForClass(classId),
+      ]);
+      if (students.length > 0 || (teachers?.length ?? 0) > 0) {
+        setDeleteErrorMessage(getClassHasConnectedUsersMessage());
         setShowAlert(true);
       } else {
         setShowConfirm(true);
       }
     } catch (error) {
-      logger.error('Failed to fetch students for class', error);
+      logger.error('Failed to fetch class users for deletion', error);
     }
   };
 
@@ -55,13 +70,26 @@ const DeleteClassDialog: FC<{ classId: string }> = ({ classId }) => {
       window.dispatchEvent(new Event(CLASS_OR_SCHOOL_CHANGE_EVENT));
       history.replace(PAGES.MANAGE_CLASS);
     } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message.includes('CLASS_HAS_ACTIVE_STUDENTS_OR_TEACHERS')
+      ) {
+        setDeleteErrorMessage(getClassHasConnectedUsersMessage());
+        setShowAlert(true);
+        return;
+      }
       logger.error('Failed to delete class', error);
     }
   };
 
   return (
     <div>
-      <div onClick={handleDeleteClass} className="del-class-dialog">
+      <div
+        id={TRACKABLE_IDS.TEACHER_CLASS_PROFILE_DELETE}
+        className={`del-class-dialog ${TRACKABLE_IDS.TEACHER_CLASS_PROFILE_DELETE}`}
+        {...getTrackableProps(TRACKABLE_IDS.TEACHER_CLASS_PROFILE_DELETE)}
+        onClick={handleDeleteClass}
+      >
         {t('Delete')}
       </div>
 
@@ -71,7 +99,7 @@ const DeleteClassDialog: FC<{ classId: string }> = ({ classId }) => {
           <div className="modal-box">
             <div className="modal-header">{t('Cannot Delete Class')}</div>
             <div className="modal-message delete-class-modal-message">
-              {t('Delete all students to delete class')}
+              {deleteErrorMessage || t('Delete all students to delete class')}
             </div>
             <div className="modal-buttons">
               <button
@@ -96,12 +124,23 @@ const DeleteClassDialog: FC<{ classId: string }> = ({ classId }) => {
             </div>
             <div className="modal-buttons">
               <button
-                className="modal-button-cancel"
+                id={TRACKABLE_IDS.TEACHER_CLASS_DELETE_CANCEL}
+                className={`modal-button-cancel ${TRACKABLE_IDS.TEACHER_CLASS_DELETE_CANCEL}`}
+                {...getTrackableProps(
+                  TRACKABLE_IDS.TEACHER_CLASS_DELETE_CANCEL,
+                )}
                 onClick={() => setShowConfirm(false)}
               >
                 {t('Cancel')}
               </button>
-              <button className="modal-button-confirm" onClick={confirmDelete}>
+              <button
+                id={TRACKABLE_IDS.TEACHER_CLASS_DELETE_CONFIRM}
+                className={`modal-button-confirm ${TRACKABLE_IDS.TEACHER_CLASS_DELETE_CONFIRM}`}
+                {...getTrackableProps(
+                  TRACKABLE_IDS.TEACHER_CLASS_DELETE_CONFIRM,
+                )}
+                onClick={confirmDelete}
+              >
                 {t('Delete')}
               </button>
             </div>

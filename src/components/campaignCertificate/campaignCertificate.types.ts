@@ -1,11 +1,13 @@
-export type CampaignCertificateRank = 1 | 2 | 3 | 'participation' | 'progress';
+export type CampaignCertificateRank = 1 | 2 | 3 | 'progress' | 'participation';
 
 export type CampaignCertificateData = {
   campaignId: string;
   campaignName: string;
+  certificateHeading?: string;
+  certificateSubheading?: string;
   studentName: string;
   rank: CampaignCertificateRank;
-  awardedAt: string | Date;
+  campaignEndDate: string | Date;
   // IDs are retained for the required analytics base context payload.
   studentId?: string;
   schoolId?: string;

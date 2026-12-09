@@ -3,6 +3,7 @@ import i18n from '../i18n';
 import type { ServiceApi } from '../services/api/ServiceApi';
 import { schoolUtil } from '../utility/schoolUtil';
 import { Util } from '../utility/util';
+import { applyStudentSchoolLanguage } from '../utility/studentSchoolLanguage';
 import logger from '../utility/logger';
 
 type AutoUserModeLanguageApi = Pick<
@@ -77,16 +78,41 @@ const resolveAutoUserModeLanguageCode = async (
     }
   }
 
-  return LANG.ENGLISH;
+  // If the school has no configured language, preserve the current app preference.
+  return localStorage.getItem(LANGUAGE) || i18n.language || LANG.ENGLISH;
 };
 
 export const applyAutoUserModeLanguage = async (
   apiHandler: AutoUserModeLanguageApi,
   school?: TableTypes<'school'>,
 ): Promise<void> => {
+  const candidateSchool =
+    school ?? schoolUtil.getCurrentSchool() ?? Util.getCurrentSchool();
+  const student = Util.getCurrentStudent();
+
+  if (student) {
+    let languageSchool = candidateSchool;
+    if (!languageSchool?.language && languageSchool?.id) {
+      try {
+        languageSchool =
+          (await apiHandler.getSchoolById(languageSchool.id)) ?? languageSchool;
+      } catch (error) {
+        logger.error('Failed to refresh auto user school language:', error);
+      }
+    }
+
+    await applyStudentSchoolLanguage(
+      apiHandler,
+      student,
+      languageSchool,
+      Util.setCurrentStudent,
+    );
+    return;
+  }
+
   const languageCode = await resolveAutoUserModeLanguageCode(
     apiHandler,
-    school,
+    candidateSchool,
   );
   localStorage.setItem(LANGUAGE, languageCode);
   await i18n.changeLanguage(languageCode);

@@ -24,10 +24,10 @@ const AddButton: React.FC<{
   return (
     <Fab
       aria-label={String(t('Add'))}
-      className="custom-fab"
+      className={`custom-fab ${trackableId ?? ''}`.trim()}
       onClick={onClick}
       sx={fabGreenStyle}
-      id="custom-add-icon"
+      id={trackableId ?? 'custom-add-icon'}
       {...(trackableId ? getTrackableProps(trackableId) : {})}
     >
       <AddIcon style={{ fontSize: '5vh' }} />

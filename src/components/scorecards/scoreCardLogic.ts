@@ -1,7 +1,4 @@
-import {
-  DAILY_REWARD_ROW_ID,
-  SOURCE,
-} from '../../common/constants';
+import { DAILY_REWARD_ROW_ID, SOURCE } from '../../common/constants';
 import type { TableTypes } from '../../common/constants';
 import { ServiceConfig } from '../../services/ServiceConfig';
 import { SqliteApi } from '../../services/api/SqliteApi';
@@ -33,9 +30,8 @@ export const resolveScoreCardStudent = async (): Promise<{
   return { student, studentId: student?.id ?? currentUser?.id };
 };
 
-export const makeGoalLookupKey = (
-  context?: ScoreCardProgressContext,
-): string => JSON.stringify(context ?? {});
+export const makeGoalLookupKey = (context?: ScoreCardProgressContext): string =>
+  JSON.stringify(context ?? {});
 
 export const isPathwayResult = (source?: string): boolean =>
   (source?.includes('learning_pathway') ?? false) ||
@@ -62,9 +58,8 @@ const resolvePathwayAssignments = async (
           .filter((id): id is string => Boolean(id)),
       ),
     );
-    const localAssignments = await SqliteApi.getI().getAssignmentsByIds(
-      assignmentIds,
-    );
+    const localAssignments =
+      await SqliteApi.getI().getAssignmentsByIds(assignmentIds);
     const assignmentsById = new Map(
       localAssignments.map((assignment) => [assignment.id, assignment]),
     );
@@ -143,8 +138,8 @@ export const buildScoreCardProgressRows = async ({
           completedCourseId,
           resolvedPathwayAssignments
             ? resolvedPathwayAssignments
-            .map((assignment) => assignment.assignmentId)
-            .filter((id): id is string => Boolean(id))
+                .map((assignment) => assignment.assignmentId)
+                .filter((id): id is string => Boolean(id))
             : [],
         ),
         buildBadgeRow(
@@ -156,7 +151,6 @@ export const buildScoreCardProgressRows = async ({
         ),
       ])
     : [null, null];
-
   // Keep the Figma row slots stable when a daily, sticker, campaign, or badge goal is inactive.
   return [dailyRewardRow, stickerRow, campaignRow, badgeRow].filter(
     (row): row is ScoreCardProgressRowData => Boolean(row),

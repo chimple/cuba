@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import fs from 'fs';
 import path from 'path';
 import DisplayChapters from './DisplayChapters';
+import { resetDisplayChaptersCache } from '../hooks/useDisplayChapters';
 import { ServiceConfig } from '../services/ServiceConfig';
 import logger from '../utility/logger';
 import {
@@ -234,6 +235,7 @@ describe('DisplayChapters', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    resetDisplayChaptersCache();
     localStorage.clear();
     mockHistory.block.mockImplementation(() => jest.fn());
 

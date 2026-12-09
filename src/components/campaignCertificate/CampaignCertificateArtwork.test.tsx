@@ -10,19 +10,45 @@ describe('CampaignCertificateArtwork', () => {
           campaignName: 'Summer League',
           studentName: 'Madhavi',
           rank: 2,
-          awardedAt: '2026-06-28T00:00:00.000Z',
+          campaignEndDate: '2026-06-28T00:00:00.000Z',
         }}
       />,
     );
 
-    // The artwork chooses the rank-specific SVG supplied by campaignCompetition.
-    expect(screen.getByAltText('Campaign reward: 2')).toHaveAttribute(
-      'src',
+    // The fixed viewBox places the selected rank SVG in the same coordinates
+    // on every viewport.
+    expect(screen.getByTestId('campaign-certificate-rank')).toHaveAttribute(
+      'href',
       '/assets/campaignCompetition/Campaign rank2 t2.svg',
     );
     // Dates are rendered in the certificate's compact reference format.
     expect(screen.getByText('28-06-2026')).toBeInTheDocument();
     // The revised artwork intentionally omits the student's printed name.
     expect(screen.queryByText(/Awarded to/i)).not.toBeInTheDocument();
+  });
+
+  it('renders the participation artwork and certificate title', () => {
+    render(
+      <CampaignCertificateArtwork
+        certificate={{
+          campaignId: 'campaign-participation',
+          campaignName: 'Summer League',
+          studentName: 'Madhavi',
+          rank: 'progress',
+          campaignEndDate: '2026-06-28T00:00:00.000Z',
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('campaign-certificate-rank')).toHaveAttribute(
+      'href',
+      '/assets/campaignCompetition/Campaign participation t.svg',
+    );
+    expect(
+      screen.getByText('CERTIFICATE OF PARTICIPATION'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Congratulations on participating!'),
+    ).toBeInTheDocument();
   });
 });

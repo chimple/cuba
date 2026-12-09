@@ -3,84 +3,8 @@ import { Box, FormLabel, Grid, TextField, Typography } from '@mui/material';
 import { t } from 'i18next';
 import DropdownField from '../DropdownField';
 
-export const AddSchoolDetailsSection = ({
-  errorMessage,
-  handleUdiseChange,
-  schoolModelDisabled,
-  schoolModelOptions,
-  schoolModel,
-  schoolName,
-  setSchoolModel,
-  setSchoolName,
-  udise,
-}: {
-  errorMessage: string;
-  handleUdiseChange: (value: string) => void;
-  schoolModelDisabled: boolean;
-  schoolModelOptions: { label: string; value: string }[];
-  schoolModel: string;
-  schoolName: string;
-  setSchoolModel: (value: string) => void;
-  setSchoolName: (value: string) => void;
-  udise: string;
-}) => (
-  <Box className="add-school-section-box">
-    <Typography
-      variant="subtitle2"
-      fontWeight="bold"
-      sx={{ marginBottom: '16px', fontSize: '1rem', color: '#111827' }}
-    >
-      {t('School Details')}
-    </Typography>
-
-    <Grid container spacing={2}>
-      <Grid size={{ xs: 12, md: 4.5 }}>
-        <FormLabel sx={{ color: '#111827' }}>
-          {t('School Name')} <span className="add-school-requird">*</span>
-        </FormLabel>
-        <TextField
-          fullWidth
-          size="small"
-          value={schoolName}
-          placeholder={t('School Name') ?? ''}
-          onChange={(event) => setSchoolName(event.target.value)}
-        />
-      </Grid>
-
-      <Grid size={{ xs: 12, md: 4.5 }}>
-        <FormLabel sx={{ color: '#111827' }}>
-          {t('School ID (UDISE)')} <span className="add-school-requird">*</span>
-        </FormLabel>
-        <TextField
-          fullWidth
-          size="small"
-          value={udise}
-          inputProps={{
-            maxLength: 11,
-            inputMode: 'numeric',
-            pattern: '[0-9]*',
-          }}
-          placeholder={t('Enter 11 digit UDISE code') ?? ''}
-          onChange={(event) => handleUdiseChange(event.target.value)}
-        />
-        {errorMessage && <div className="class-form-error">{errorMessage}</div>}
-      </Grid>
-
-      <Grid size={{ xs: 12, md: 3 }}>
-        <DropdownField
-          label={t('School') + ' ' + t('Model')}
-          required
-          value={schoolModel}
-          onChange={setSchoolModel}
-          placeholder={t('Select Model') ?? ''}
-          options={schoolModelOptions}
-          disabled={schoolModelDisabled}
-          openDirection="down"
-        />
-      </Grid>
-    </Grid>
-  </Box>
-);
+type NamedOption = { id: string; name: string };
+type ProgramOption = NamedOption & { model?: string };
 
 export const AddSchoolAddressSection = ({
   address,
@@ -90,6 +14,7 @@ export const AddSchoolAddressSection = ({
   isBlocksLoading,
   isDistrictsLoading,
   isStatesLoading,
+  requireBlock,
   states,
 }: {
   address: {
@@ -105,6 +30,7 @@ export const AddSchoolAddressSection = ({
   isBlocksLoading: boolean;
   isDistrictsLoading: boolean;
   isStatesLoading: boolean;
+  requireBlock: boolean;
   states: string[];
 }) => (
   <Box className="add-school-section-box">
@@ -150,6 +76,7 @@ export const AddSchoolAddressSection = ({
       <Grid size={{ xs: 12, md: 6 }}>
         <DropdownField
           label={t('Block')}
+          required={requireBlock}
           value={address.block}
           onChange={(value) => handleAddressChange('block', value)}
           options={blocks}
@@ -201,13 +128,13 @@ export const AddSchoolProgramSection = ({
   setFieldCoordinator,
   setProgram,
 }: {
-  fieldCoordinator: any;
-  fieldCoordinators: any[];
+  fieldCoordinator: NamedOption | null;
+  fieldCoordinators: NamedOption[];
   lockDropdowns: boolean;
-  program: any;
-  programs: any[];
-  setFieldCoordinator: (value: any) => void;
-  setProgram: (value: any) => void;
+  program: ProgramOption | null;
+  programs: ProgramOption[];
+  setFieldCoordinator: (value: NamedOption | null) => void;
+  setProgram: (value: ProgramOption | null) => void;
 }) => (
   <Box className="add-school-dropdown-container">
     <Typography variant="h6" className="add-school-dropdown-title">

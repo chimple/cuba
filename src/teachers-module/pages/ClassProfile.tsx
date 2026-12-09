@@ -8,6 +8,7 @@ import { t } from 'i18next';
 import DeleteClassDialog from '../components/classComponents/DeleteClassDialog';
 import { schoolUtil } from '../../utility/schoolUtil';
 import { parsePath } from 'history';
+import { getTrackableProps, TRACKABLE_IDS } from '../../analytics/trackable';
 
 const ClassProfile: FC = () => {
   const history = useHistory();
@@ -61,7 +62,14 @@ const ClassProfile: FC = () => {
 
       {!isTeacherSchoolMode && (
         <div className="edit-delete-section">
-          <div onClick={handleEditClass}>{t('Edit')}</div>
+          <div
+            id={TRACKABLE_IDS.TEACHER_CLASS_PROFILE_EDIT}
+            className={TRACKABLE_IDS.TEACHER_CLASS_PROFILE_EDIT}
+            {...getTrackableProps(TRACKABLE_IDS.TEACHER_CLASS_PROFILE_EDIT)}
+            onClick={handleEditClass}
+          >
+            {t('Edit')}
+          </div>
           <div className="vertical-line"></div>
           <DeleteClassDialog classId={currentClass?.id!} />
         </div>

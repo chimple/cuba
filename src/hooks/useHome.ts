@@ -1,3 +1,7 @@
+import {
+  getCachedHomeActivationEligibility,
+  getHomeActivationEligibility,
+} from './getHomeActivationEligibility';
 import { IonPage, IonHeader, useIonViewWillEnter } from '@ionic/react';
 import { FC, useEffect, useRef, useState } from 'react';
 import {
@@ -12,11 +16,9 @@ import {
   IS_CONECTED,
   TableTypes,
   LANGUAGE,
-  LANG,
   IS_REWARD_FEATURE_ON,
   GENERIC_POP_UP,
   SOURCE,
-  STUDENT_RESULT,
   CURRENT_HEADER,
 } from '../common/constants';
 import HomeHeader from '../components/HomeHeader';
@@ -52,6 +54,10 @@ import { getAppSearchParams } from '../utility/routerLocation';
 import { PopupConfig } from '../components/GenericPopUp/GenericPopUpType';
 const localData: any = {};
 export const useHome = () => {
+  const initialStudentId = Util.getCurrentStudent()?.id ?? null;
+  const cachedActivationEligibility = initialStudentId
+    ? getCachedHomeActivationEligibility(initialStudentId)
+    : undefined;
   const [dataCourse, setDataCourse] = useState<HomeworkPathwayLesson[]>([]);
   const [isStudentLinked, setIsStudentLinked] = useState<boolean>();
   const [refreshKey, setRefreshKey] = useState(0);
@@ -67,8 +73,11 @@ export const useHome = () => {
   const [pendingLiveQuizCount, setPendingLiveQuizCount] = useState<number>(0);
   const [pendingAssignmentCount, setPendingAssignmentCount] =
     useState<number>(0);
+  const [activationStudentId, setActivationStudentId] = useState<string | null>(
+    cachedActivationEligibility === undefined ? null : initialStudentId,
+  );
   const [showActivationLessonBanner, setShowActivationLessonBanner] =
-    useState<boolean>(false);
+    useState<boolean>(cachedActivationEligibility ?? false);
   const history = useHistory();
   const { setGbUpdated } = useGbContext();
   const isRewardFeatureOn = useFeatureIsOn(IS_REWARD_FEATURE_ON);
@@ -81,7 +90,7 @@ export const useHome = () => {
     isReturnFromSwitchProfileReturn ||
     urlParams.get('isReload') === 'true';
   const [isLoading, setIsLoading] = useState<boolean>(
-    !isReturnFromSwitchProfileReturn,
+    !isReturnFromLidoOrSwitchProfile || !Util.getCurrentStudent(),
   );
   if (isRewardFeatureOn === true) {
     localStorage.setItem(IS_REWARD_FEATURE_ON, 'true');
@@ -137,6 +146,7 @@ export const useHome = () => {
     if (currentHeader && params.get('tab') !== currentHeader) {
       history.replace({
         pathname: location.pathname,
+        state: location.state,
         search: `?${new URLSearchParams({
           ...Object.fromEntries(params.entries()),
           tab: currentHeader,
@@ -163,6 +173,9 @@ export const useHome = () => {
       return;
     }
     if (isReturnFromLidoOrSwitchProfile) {
+      void resolveActivationEligibility(student);
+      // Keep reward data current without delaying the lesson-return screen.
+      void fetchData();
       setIsLoading(false);
       return;
     }
@@ -212,55 +225,41 @@ export const useHome = () => {
         : currentHeader,
     );
     localStorage.setItem(CURRENT_HEADER, currentHeader);
-    if (currentHeader !== HOMEHEADERLIST.HOME) {
-      fetchData();
-    }
   }, [currentHeader]);
   // adding background image for learning-pathway
   useEffect(() => {
     Util.loadBackgroundImage();
   }, [currentHeader, canShowAvatar]);
   const handleJoinClassEvent = async (event: Event) => {
+    // The join flow applies language from its fetched school record directly.
+    await Util.updateSchStdAttb(false);
     await getAssignments(true);
-    // Rebuild student-school attributes immediately after a class join.
-    await Util.updateSchStdAttb();
     setGbUpdated(true);
     setCanShowAvatar(true);
     setIsStudentLinked(true);
     setRefreshKey((oldKey) => oldKey + 1);
     window.removeEventListener('JoinClassListner', handleJoinClassEvent);
   };
+  const resolveActivationEligibility = async (student: TableTypes<'user'>) => {
+    setShowActivationLessonBanner(
+      await getHomeActivationEligibility(student.id, api),
+    );
+    setActivationStudentId(student.id);
+  };
+
   const initData = async () => {
-    const student = Util.getCurrentStudent();
-    if (!student) {
+    const selectedStudent = Util.getCurrentStudent();
+    if (!selectedStudent) {
       history.replace(PAGES.SELECT_MODE);
       return;
     }
-    const langDoc = await api.getLanguageWithId(student.language_id ?? '');
-    if (langDoc) {
-      const tempLangCode = langDoc.code ?? LANG.ENGLISH;
-      localStorage.setItem(LANGUAGE, tempLangCode);
-      await i18n.changeLanguage(tempLangCode);
-    }
-    const hasStudentResult =
-      typeof api.hasStudentResult === 'function'
-        ? await api.hasStudentResult(student.id)
-        : true;
-
-    let playedNow = false;
-    try {
-      const studentResultStr = sessionStorage.getItem(STUDENT_RESULT);
-      if (studentResultStr) {
-        const studentResultObj = JSON.parse(studentResultStr);
-        if (studentResultObj && studentResultObj[student.id] === true) {
-          playedNow = true;
-        }
-      }
-    } catch (e) {
-      logger.error('Failed to parse studentResult from sessionStorage', e);
-    }
-
-    setShowActivationLessonBanner(!hasStudentResult && !playedNow);
+    await Util.updateSchStdAttb();
+    setGbUpdated(true);
+    const student = Util.getCurrentStudent() ?? selectedStudent;
+    // Reapply the resolved app language without fetching the language again.
+    const tempLangCode = localStorage.getItem(LANGUAGE);
+    if (tempLangCode) await i18n.changeLanguage(tempLangCode);
+    await resolveActivationEligibility(student);
     const studentResult = await api.getStudentResultInMap(student.id);
     if (!!studentResult) {
       setLessonResultMap(studentResult);
@@ -292,16 +291,9 @@ export const useHome = () => {
       ]),
     );
     setLessonCourseMap(lessonCourseMap);
-    fetchData();
+    await fetchData();
     await isLinked();
     await getAssignments(true);
-
-    // Call these to ensure attributes are set on Home load
-    const updateAtb = async () => {
-      await Util.updateSchStdAttb();
-      setGbUpdated(true);
-    };
-    updateAtb();
 
     const urlParams = getAppSearchParams();
     if (urlParams.get('page') === PAGES.JOIN_CLASS) {
@@ -330,10 +322,19 @@ export const useHome = () => {
   }
 
   const fetchData = async () => {
-    setIsLoading(true);
-    AvatarObj.getInstance().unlockedRewards =
-      (await Util.getAllUnlockedRewards()) || [];
-    setIsLoading(false);
+    // Refresh rewards without covering the existing tab after a lesson return.
+    if (!isReturnFromLidoOrSwitchProfile) setIsLoading(true);
+    try {
+      const unlockedRewards = await Util.getAllUnlockedRewards();
+      // Undefined means no refresh data; preserve rewards already in memory.
+      if (unlockedRewards) {
+        AvatarObj.getInstance().unlockedRewards = unlockedRewards;
+      }
+    } catch (error) {
+      logger.warn('Unlocked rewards could not be refreshed', error);
+    } finally {
+      if (!isReturnFromLidoOrSwitchProfile) setIsLoading(false);
+    }
   };
 
   async function isLinked() {
@@ -358,8 +359,6 @@ export const useHome = () => {
 
       localStorage.setItem(IS_CONECTED, JSON.stringify(parsedConectedData));
     }
-    AvatarObj.getInstance().unlockedRewards =
-      (await Util.getAllUnlockedRewards()) || [];
   }
 
   const api = ServiceConfig.getI().apiHandler;
@@ -594,5 +593,6 @@ export const useHome = () => {
     setPendingAssignmentCount,
     setPendingLiveQuizCount,
     showActivationLessonBanner,
+    isActivationResolved: activationStudentId === Util.getCurrentStudent()?.id,
   };
 };

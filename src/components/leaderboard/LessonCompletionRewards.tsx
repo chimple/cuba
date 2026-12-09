@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { toPng } from 'html-to-image';
 import { t } from 'i18next';
 import { getGeneratedBadge } from '../../common/Badges/badgeGenerator';
 import type { BadgeAnalyticsProgress } from '../../common/Badges/badgeAnalytics';
@@ -7,6 +6,7 @@ import { logBadgeEvent } from '../../common/Badges/badgeAnalytics';
 import { EVENTS } from '../../common/constants';
 import { Util } from '../../utility/util';
 import { SharedBadgeArtwork } from '../badges/BadgeCelebrationModal';
+import { createShareFile } from '../badges/badgeShareUtils';
 import { TRACKABLE_IDS, getTrackableProps } from '../../analytics/trackable';
 import LessonCompletionBadge from './LessonCompletionBadge';
 import './LessonCompletionRewards.css';
@@ -16,19 +16,15 @@ type Props = {
   progress: BadgeAnalyticsProgress;
 };
 
-const SHARE_PREVIEW_DURATION_MS = 1000;
-
-const dataUrlToFile = (dataUrl: string, milestone: number) => {
-  const [header, encoded] = dataUrl.split(',');
-  const mime = header.match(/:(.*?);/)?.[1] ?? 'image/png';
-  const binary = window.atob(encoded);
-  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  return new File([bytes], `chimple-badge-${milestone}.png`, { type: mime });
-};
-
 const LessonCompletionRewards = ({ studentId, progress }: Props) => {
+  const [detailsMilestone, setDetailsMilestone] = useState<number | null>(null);
   const [shareMilestone, setShareMilestone] = useState<number | null>(null);
   const captureRef = useRef<HTMLDivElement>(null);
+  const preparedShareRef = useRef<{
+    milestone: number;
+    filePromise: Promise<File>;
+  } | null>(null);
+  const languageCode = localStorage.getItem('language') ?? 'en';
   const earnedBadges = Array.from(
     { length: Math.max(0, Math.floor(progress.latest_badge_milestone / 50)) },
     (_, index) => (index + 1) * 50,
@@ -69,58 +65,85 @@ const LessonCompletionRewards = ({ studentId, progress }: Props) => {
     setShareMilestone(milestone);
   };
 
+  const openDetails = (milestone: number) => {
+    setDetailsMilestone(milestone);
+  };
+
   useEffect(() => {
-    if (shareMilestone === null || !captureRef.current || !studentId) return;
-    let active = true;
-    const share = async () => {
-      try {
-        const dataUrl = await toPng(captureRef.current!, {
-          cacheBust: true,
-          pixelRatio: 2,
-        });
-        await Util.sendContentToAndroidOrWebShare(
-          `${shareMilestone} lessons complete!`,
-          'My Chimple Badge',
-          undefined,
-          [dataUrlToFile(dataUrl, shareMilestone)],
-          { rethrowOnError: true },
-        );
-        void logBadgeEvent(
-          EVENTS.REWARD_BADGE_SHARE_SUCCESS,
-          studentId,
-          progress,
-          { shared_milestone_number: shareMilestone },
-        );
-      } catch (error) {
-        void logBadgeEvent(
-          EVENTS.REWARD_BADGE_SHARE_FAILED,
-          studentId,
-          progress,
-          {
-            shared_milestone_number: shareMilestone,
-            error_message:
-              error instanceof Error ? error.message : String(error),
-          },
-        );
-      } finally {
-        if (active) setShareMilestone(null);
-      }
+    if (detailsMilestone === null) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDetailsMilestone(null);
     };
-    const shareTimer = window.setTimeout(
-      () => void share(),
-      SHARE_PREVIEW_DURATION_MS,
-    );
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [detailsMilestone]);
+
+  useEffect(() => {
+    preparedShareRef.current = null;
+    if (shareMilestone === null) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled || !captureRef.current) return;
+      preparedShareRef.current = {
+        milestone: shareMilestone,
+        filePromise: createShareFile(captureRef.current, shareMilestone),
+      };
+    }, 0);
+
     return () => {
-      active = false;
-      window.clearTimeout(shareTimer);
+      cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [progress, shareMilestone, studentId]);
+  }, [shareMilestone]);
+
+  const sharePreview = async () => {
+    if (shareMilestone === null || !captureRef.current || !studentId) return;
+    const milestone = shareMilestone;
+    try {
+      const preparedShare = preparedShareRef.current;
+      const file =
+        preparedShare?.milestone === milestone
+          ? await preparedShare.filePromise
+          : await createShareFile(captureRef.current, milestone);
+      await Util.sendContentToAndroidOrWebShare(
+        `I have completed ${milestone} lessons!`,
+        'My Chimple Badge',
+        undefined,
+        [file],
+        { rethrowOnError: true },
+      );
+      void logBadgeEvent(
+        EVENTS.REWARD_BADGE_SHARE_SUCCESS,
+        studentId,
+        progress,
+        { shared_milestone_number: milestone },
+      );
+    } catch (error) {
+      void logBadgeEvent(
+        EVENTS.REWARD_BADGE_SHARE_FAILED,
+        studentId,
+        progress,
+        {
+          shared_milestone_number: milestone,
+          error_message: error instanceof Error ? error.message : String(error),
+        },
+      );
+    } finally {
+      setShareMilestone(null);
+    }
+  };
 
   return (
     <section
       className="lesson-completion-rewards-root"
       aria-label="Lesson completion badges"
     >
+      <div className="lesson-completion-rewards-subheading">
+        {t('lessons_completed_title', {
+          defaultValue: 'Lessons Completed',
+        })}
+      </div>
       <div className="lesson-completion-rewards-grid">
         {displayedBadges.map((milestone) => {
           const isLocked = milestone === upcomingBadge;
@@ -132,11 +155,27 @@ const LessonCompletionRewards = ({ studentId, progress }: Props) => {
               }`}
             >
               <div className="lesson-completion-rewards-badge-art">
-                <LessonCompletionBadge
-                  number={milestone}
-                  isLocked={isLocked}
-                  generatedBadge={generatedBadges.get(milestone)}
-                />
+                {isLocked ? (
+                  <LessonCompletionBadge
+                    number={milestone}
+                    isLocked
+                    generatedBadge={generatedBadges.get(milestone)}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className="lesson-completion-rewards-badge-trigger"
+                    id="lesson-completion-rewards-badge-trigger"
+                    aria-label={`View ${milestone} lesson badge details`}
+                    onClick={() => openDetails(milestone)}
+                  >
+                    <LessonCompletionBadge
+                      number={milestone}
+                      isLocked={false}
+                      generatedBadge={generatedBadges.get(milestone)}
+                    />
+                  </button>
+                )}
               </div>
               {!isLocked && (
                 <button
@@ -154,31 +193,102 @@ const LessonCompletionRewards = ({ studentId, progress }: Props) => {
         })}
       </div>
 
+      {detailsMilestone !== null && (
+        <div
+          className="lesson-completion-rewards-details-overlay"
+          id="lesson-completion-rewards-details-overlay"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setDetailsMilestone(null);
+          }}
+        >
+          <div
+            className="lesson-completion-rewards-details-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="lesson-completion-details-title"
+          >
+            <button
+              type="button"
+              className="lesson-completion-rewards-details-close"
+              id="lesson-completion-rewards-details-close"
+              aria-label={String(t('Close', { defaultValue: 'Close' }))}
+              onClick={() => setDetailsMilestone(null)}
+            >
+              <img src="/assets/icons/LessonCompletionBadgeClose.svg" alt="" />
+            </button>
+            <h2 id="lesson-completion-details-title">
+              {t('Lesson Completion Badge Received', {
+                defaultValue: 'Lesson Completion Badge Received',
+              })}
+            </h2>
+            <p>
+              {t('You completed {{count}} lessons!', {
+                count: detailsMilestone,
+                defaultValue: `You completed ${detailsMilestone} lessons!`,
+              })}
+            </p>
+            <div className="lesson-completion-rewards-pathway-elements">
+              <img
+                src="/pathwayAssets/English/FlowerActive.svg"
+                alt="Flower pathway element"
+              />
+              <img
+                src="/pathwayAssets/English/ActiveFruit.svg"
+                alt="Fruit pathway element"
+              />
+            </div>
+            <button
+              type="button"
+              className="lesson-completion-rewards-details-share"
+              id="lesson-completion-rewards-details-share"
+              aria-label={`Share ${detailsMilestone} lesson badge`}
+              onClick={() => {
+                const milestone = detailsMilestone;
+                setDetailsMilestone(null);
+                openShare(milestone);
+              }}
+            >
+              <img src="/assets/icons/share button icon.svg" alt="" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {shareMilestone !== null && (
         <div
           className="lesson-completion-rewards-share-artwork"
-          aria-hidden="true"
+          role="presentation"
         >
-          <SharedBadgeArtwork
-            ref={captureRef}
-            milestone={shareMilestone}
-            heading={String(
-              t('Congratulations!', { defaultValue: 'Congratulations!' }),
-            )}
-            completedText={String(
-              t('{{count}} lessons complete!', {
-                count: shareMilestone,
-                defaultValue: `${shareMilestone} lessons complete!`,
-              }),
-            )}
-            badge={
-              <LessonCompletionBadge
-                number={shareMilestone}
-                isShared
-                generatedBadge={generatedBadges.get(shareMilestone)}
-              />
-            }
-          />
+          <button
+            type="button"
+            className="lesson-completion-rewards-share-preview-trigger"
+            id="lesson-completion-rewards-share-preview-trigger"
+            aria-label={`Share ${shareMilestone} lesson badge preview`}
+            onClick={() => void sharePreview()}
+          >
+            <SharedBadgeArtwork
+              ref={captureRef}
+              milestone={shareMilestone}
+              heading={String(
+                t('Congratulations!', { defaultValue: 'Congratulations!' }),
+              )}
+              completedText={String(
+                t('I have completed {{count}} lessons!', {
+                  count: shareMilestone,
+                  defaultValue: `I have completed ${shareMilestone} lessons!`,
+                }),
+              )}
+              languageCode={languageCode}
+              badge={
+                <LessonCompletionBadge
+                  number={shareMilestone}
+                  isShared
+                  generatedBadge={generatedBadges.get(shareMilestone)}
+                />
+              }
+            />
+          </button>
         </div>
       )}
     </section>

@@ -115,6 +115,7 @@ jest.mock('../utility/schoolUtil', () => ({
 const mockGetCurrentStudent = jest.fn();
 const mockEnsureLidoCommonAudioForStudent = jest.fn();
 const mockSetCurrentStudent = jest.fn();
+const mockSetParentLanguageToLocal = jest.fn();
 const mockLoadBackgroundImage = jest.fn();
 const mockGetCurrentSchool = jest.fn();
 const mockUtilSetCurrentSchool = jest.fn();
@@ -126,6 +127,7 @@ jest.mock('../utility/util', () => ({
     getCurrentSchool: () => mockGetCurrentSchool(),
     ensureLidoCommonAudioForStudent: mockEnsureLidoCommonAudioForStudent,
     setCurrentStudent: mockSetCurrentStudent,
+    setParentLanguagetoLocal: () => mockSetParentLanguageToLocal(),
     setCurrentSchool: (...args: Parameters<typeof mockUtilSetCurrentSchool>) =>
       mockUtilSetCurrentSchool(...args),
     logEvent: (eventName: string, eventParams?: Record<string, string>) =>
@@ -422,6 +424,137 @@ describe('SelectMode page', () => {
       expect(i18n.changeLanguage).toHaveBeenLastCalledWith(LANG.ENGLISH),
     );
     expect(localStorage.getItem(LANGUAGE)).toBe(LANG.ENGLISH);
+  });
+
+  it('preserves the current app language when school language is not configured', async () => {
+    const school = { id: 'school-1', name: 'School 1', language: null };
+    localStorage.setItem(LANGUAGE, LANG.HINDI);
+    mockApiHandler.getSchoolById.mockResolvedValue(school);
+    renderAutoUserSchoolMode(school);
+
+    await waitFor(() =>
+      expect(i18n.changeLanguage).toHaveBeenLastCalledWith(LANG.HINDI),
+    );
+    expect(localStorage.getItem(LANGUAGE)).toBe(LANG.HINDI);
+  });
+
+  it('applies school language before listing profiles from Teacher app School mode', async () => {
+    mockLanguageLookup();
+    const school = {
+      id: 'school-1',
+      name: 'Teacher School',
+      language: HINDI_LANGUAGE_ID,
+    };
+    const students = [
+      { id: 'student-1', name: 'Student 1' },
+      { id: 'student-2', name: 'Student 2' },
+    ];
+    mockGetCurrMode.mockResolvedValue(MODES.TEACHER_SCHOOL);
+    mockSchoolUtilGetCurrentSchool.mockReturnValue(school);
+    mockAuthHandler.getCurrentUser.mockResolvedValue({
+      id: 'user-1',
+      name: 'Teacher User',
+    });
+    mockApiHandler.getSchoolsForUser.mockResolvedValue([
+      { school, role: 'TEACHER' },
+    ]);
+    mockApiHandler.getClassesForSchool.mockResolvedValue([classData]);
+    mockApiHandler.getStudentsForClass.mockResolvedValue(students);
+    window.history.replaceState(
+      {},
+      '',
+      'http://localhost/#/select-mode?schoolKids=true',
+    );
+
+    render(<SelectMode />);
+
+    expect(await screen.findByText('Student 1')).toBeInTheDocument();
+    expect(await screen.findByText('Student 2')).toBeInTheDocument();
+    expect(i18n.changeLanguage).toHaveBeenCalledWith(LANG.HINDI);
+    expect(localStorage.getItem(LANGUAGE)).toBe(LANG.HINDI);
+  });
+
+  it('applies school language before listing profiles on direct school login', async () => {
+    mockLanguageLookup();
+    const school = {
+      id: 'school-1',
+      name: 'School 1',
+      language: HINDI_LANGUAGE_ID,
+    };
+    mockGetCurrMode.mockResolvedValue(MODES.SCHOOL);
+    mockAuthHandler.getCurrentUser.mockResolvedValue({ id: 'user-1' });
+    mockApiHandler.getSchoolsForUser.mockResolvedValue([
+      { school, role: 'AUTOUSER' },
+    ]);
+    mockApiHandler.getSchoolsWithRoleAutouser.mockResolvedValue([
+      { id: school.id },
+    ]);
+    mockApiHandler.getClassesForSchool.mockResolvedValue([classData]);
+    mockApiHandler.getStudentsForClass.mockResolvedValue([
+      { id: 'student-1', name: 'Student 1' },
+    ]);
+
+    render(<SelectMode />);
+
+    expect(await screen.findByText('Student 1')).toBeInTheDocument();
+    expect(i18n.changeLanguage).toHaveBeenCalledWith(LANG.HINDI);
+    expect(localStorage.getItem(LANGUAGE)).toBe(LANG.HINDI);
+  });
+
+  it('keeps school language when SCHOOL mode automatically enters Teacher mode', async () => {
+    mockLanguageLookup();
+    const school = {
+      id: 'school-1',
+      name: 'Teacher School',
+      language: HINDI_LANGUAGE_ID,
+    };
+    mockGetCurrMode.mockResolvedValue(MODES.SCHOOL);
+    mockSchoolUtilGetCurrentSchool.mockReturnValue(school);
+    mockAuthHandler.getCurrentUser.mockResolvedValue({
+      id: 'user-1',
+      name: 'Teacher User',
+    });
+    mockApiHandler.getSchoolsForUser.mockResolvedValue([
+      { school, role: 'TEACHER' },
+    ]);
+    mockApiHandler.getSchoolsWithRoleAutouser.mockResolvedValue([]);
+
+    render(<SelectMode />);
+
+    await waitFor(() =>
+      expect(mockHistoryReplace).toHaveBeenCalledWith(PAGES.HOME_PAGE),
+    );
+    expect(i18n.changeLanguage).toHaveBeenCalledWith(LANG.HINDI);
+    expect(localStorage.getItem(LANGUAGE)).toBe(LANG.HINDI);
+    expect(mockSetParentLanguageToLocal).not.toHaveBeenCalled();
+  });
+
+  it('refreshes a missing school language when selecting a profile after a switch', async () => {
+    mockLanguageLookup();
+    const school = { id: 'school-1', name: 'School 1' };
+    mockApiHandler.getSchoolById.mockResolvedValue({
+      ...school,
+      language: HINDI_LANGUAGE_ID,
+    });
+    mockApiHandler.getStudentsForClass.mockResolvedValue([
+      {
+        id: 'student-1',
+        name: 'Student 1',
+        language_id: ENGLISH_LANGUAGE_ID,
+      },
+    ]);
+    renderAutoUserSchoolMode(school);
+
+    expect(await screen.findByText('Student 1')).toBeInTheDocument();
+    mockApiHandler.getSchoolById.mockClear();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Play' }));
+
+    await waitFor(() =>
+      expect(i18n.changeLanguage).toHaveBeenLastCalledWith(LANG.HINDI),
+    );
+    expect(mockApiHandler.getSchoolById).toHaveBeenCalledWith('school-1');
+    expect(localStorage.getItem(LANGUAGE)).toBe(LANG.HINDI);
   });
 
   it('loads the shared app background image', async () => {
@@ -853,6 +986,62 @@ describe('SelectMode page', () => {
     });
     expect(mockApiHandler.getClassesForSchool).not.toHaveBeenCalled();
     expect(mockApiHandler.getStudentsForClass).not.toHaveBeenCalled();
+  });
+
+  it('restores the signed-in user language when leaving TEACHER_SCHOOL for TEACHER', async () => {
+    const user = userEvent.setup();
+    const school = { id: 'school-1', name: 'Teacher School' };
+    window.history.replaceState(
+      {},
+      '',
+      'http://localhost/#/select-mode?schoolKids=true',
+    );
+    mockGetCurrMode.mockResolvedValue(MODES.TEACHER_SCHOOL);
+    mockRequireTeacherModeAuth.mockResolvedValue('success');
+    mockAuthHandler.getCurrentUser.mockResolvedValue({
+      id: 'user-1',
+      name: 'Teacher User',
+      language_id: 'language-en',
+    });
+    mockApiHandler.getSchoolsForUser.mockResolvedValue([
+      { school, role: 'TEACHER' },
+    ]);
+    mockApiHandler.getSchoolsWithRoleAutouser.mockResolvedValue([]);
+    mockApiHandler.getClassesForSchool.mockResolvedValue([]);
+
+    render(<SelectMode />);
+
+    await user.click(await screen.findByRole('button', { name: /teacher/i }));
+
+    await waitFor(() => {
+      expect(mockSetParentLanguageToLocal).toHaveBeenCalledTimes(1);
+      expect(mockApiHandler.currentMode).toBe(MODES.TEACHER);
+      expect(mockHistoryReplace).toHaveBeenCalledWith(PAGES.HOME_PAGE);
+    });
+    expect(mockApiHandler.getLanguageWithId).not.toHaveBeenCalled();
+  });
+
+  it('restores the signed-in user language on TEACHER_SCHOOL automatic teacher entry', async () => {
+    const school = { id: 'school-1', name: 'Teacher School' };
+    mockGetCurrMode.mockResolvedValue(MODES.TEACHER_SCHOOL);
+    mockSchoolUtilGetCurrentSchool.mockReturnValue(school);
+    mockAuthHandler.getCurrentUser.mockResolvedValue({
+      id: 'user-1',
+      name: 'Teacher User',
+      language_id: 'language-en',
+    });
+    mockApiHandler.getSchoolsForUser.mockResolvedValue([
+      { school, role: 'TEACHER' },
+    ]);
+    mockApiHandler.getSchoolsWithRoleAutouser.mockResolvedValue([]);
+
+    render(<SelectMode />);
+
+    await waitFor(() => {
+      expect(mockHistoryReplace).toHaveBeenCalledWith(PAGES.HOME_PAGE);
+      expect(mockSetParentLanguageToLocal).toHaveBeenCalledTimes(1);
+    });
+    expect(i18n.changeLanguage).not.toHaveBeenCalledWith(LANG.HINDI);
   });
 
   it('keeps teacher app access when stored principal school was removed but teacher role remains', async () => {

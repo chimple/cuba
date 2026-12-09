@@ -1,9 +1,9 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { LiveUpdate } from '@capawesome/capacitor-live-update';
 import { Preferences } from '@capacitor/preferences';
-import { ScreenOrientation } from '@capacitor/screen-orientation';
 import { SplashScreen } from '@capacitor/splash-screen';
-import { VERSION_KEY } from '../common/constants';
+import { CURRENT_MODE, MODES, VERSION_KEY } from '../common/constants';
+import { ScreenOrientation } from '../utility/screenOrientation';
 import { ensureSocialLoginInitialized } from '../services/auth/SocialLoginInit';
 import logger from '../utility/logger';
 
@@ -25,7 +25,11 @@ export const initializeNativeRuntime = () => {
 };
 
 export const hideNativeSplashScreen = (): void => {
-  void SplashScreen.hide();
+  if (!isNativePlatform) return;
+  // Android extends this plugin to dismiss MainActivity's startup artwork.
+  void SplashScreen.hide().catch((error) => {
+    logger.error('Native startup splash hide failed', error);
+  });
 };
 
 export const finalizeFirstRenderNativeRuntime = (): void => {
@@ -33,21 +37,37 @@ export const finalizeFirstRenderNativeRuntime = (): void => {
 };
 
 const finalizeFirstRender = async (): Promise<void> => {
-  const isRespectLessonLaunch = await isRespectLessonLaunchPending();
-  if (!isRespectLessonLaunch) {
-    hideNativeSplashScreen();
+  if (!isNativePlatform) return;
+  // RESPECT has its own splash handoff. Preserve its original landscape lock
+  // and do not run the normal-app startup finalization below.
+  if (await isRespectLessonLaunchPending()) {
+    await ScreenOrientation.lock({ orientation: 'landscape' });
+    return;
   }
+  // JavaScript's saved mode overrides the native startup cache and seeds upgrades.
+  const mode = localStorage.getItem(CURRENT_MODE);
+  const saveMode = mode
+    ? Preferences.set({ key: 'startupMode', value: mode })
+    : Preferences.remove({ key: 'startupMode' });
+  void saveMode.catch((error) =>
+    logger.warn('Unable to save startup mode', error),
+  );
 
-  if (isNativePlatform) {
-    void ScreenOrientation.lock({ orientation: 'landscape' }).catch((error) => {
-      logger.error('ScreenOrientation lock failed', error);
+  if (mode === MODES.OPS_CONSOLE) {
+    await ScreenOrientation.unlock();
+  } else {
+    const isKidsMode =
+      mode === MODES.PARENT ||
+      mode === MODES.SCHOOL ||
+      mode === MODES.TEACHER_HOME ||
+      mode === MODES.TEACHER_SCHOOL;
+    await ScreenOrientation.lock({
+      orientation: isKidsMode ? 'landscape' : 'portrait',
     });
   }
 };
 
 const isRespectLessonLaunchPending = async (): Promise<boolean> => {
-  if (!isNativePlatform) return false;
-
   try {
     const launchData = await respectLaunchPlugin.sendLaunchData();
     return Boolean(launchData.lessonId);

@@ -12,6 +12,7 @@ import {
 } from '../hooks/useLearningPath';
 import {
   CURRENT_PATHWAY_MODE,
+  COURSE_CHANGED,
   LEARNING_PATHWAY_MODE,
   LATEST_STARS,
   STARS_COUNT,
@@ -21,9 +22,14 @@ import logger from '../utility/logger';
 jest.mock('./Home/DropdownMenu', () => () => (
   <div data-testid="dropdown-menu" />
 ));
-jest.mock('./learningPathway/PathwayStructure', () => () => (
-  <div data-testid="pathway-structure" />
-));
+jest.mock(
+  './learningPathway/PathwayStructure',
+  () => (props: { showPathwaySkeleton?: boolean }) => (
+    <div data-testid="pathway-structure">
+      {props.showPathwaySkeleton && <div data-testid="pathway-skeleton" />}
+    </div>
+  ),
+);
 jest.mock('./learningPathway/chapterLessonBox', () => () => (
   <div data-testid="chapter-lesson-box" />
 ));
@@ -158,7 +164,7 @@ describe('LearningPathway', () => {
     });
   });
 
-  test('shows loading state while async init is in progress', async () => {
+  test('shows pathway skeleton while async init is in progress', async () => {
     let resolver: any;
     mockApi.getCoursesForPathway.mockReturnValue(
       new Promise((res) => {
@@ -167,12 +173,50 @@ describe('LearningPathway', () => {
     );
 
     render(<LearningPathway />);
-    expect(screen.getByTestId('loading')).toBeInTheDocument();
+    expect(screen.getByTestId('pathway-skeleton')).toBeInTheDocument();
+    expect(screen.getByTestId('dropdown-menu')).toBeInTheDocument();
+    expect(screen.getByTestId('chapter-lesson-box')).toBeInTheDocument();
 
     resolver([{ id: 'c1', name: 'Course 1' }]);
     await waitFor(() => {
-      expect(screen.queryByTestId('loading')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('pathway-skeleton')).not.toBeInTheDocument();
     });
+  });
+
+  test('refreshes the mounted pathway after creating the first learning path', async () => {
+    let currentStudent: {
+      id: string;
+      stars: number;
+      language_id: string;
+    } = { id: 'stu-1', stars: 5, language_id: 'en' };
+    (Util.getCurrentStudent as jest.Mock).mockImplementation(
+      () => currentStudent,
+    );
+    (Util.setCurrentStudent as jest.Mock).mockImplementation(
+      async (student) => {
+        currentStudent = student;
+      },
+    );
+    getPath.mockImplementation(async () => {
+      currentStudent = {
+        ...currentStudent,
+        learning_path: JSON.stringify({ courses: { courseList: [] } }),
+      };
+    });
+    const onCourseChanged = jest.fn();
+    window.addEventListener(COURSE_CHANGED, onCourseChanged);
+
+    try {
+      render(<LearningPathway />);
+      await waitFor(() => {
+        expect(onCourseChanged).toHaveBeenCalledTimes(1);
+        expect(
+          screen.queryByTestId('pathway-skeleton'),
+        ).not.toBeInTheDocument();
+      });
+    } finally {
+      window.removeEventListener(COURSE_CHANGED, onCourseChanged);
+    }
   });
 
   test('handles init errors and recovers UI', async () => {
@@ -182,7 +226,7 @@ describe('LearningPathway', () => {
 
     await waitFor(() => {
       expect(spy).toHaveBeenCalled();
-      expect(screen.queryByTestId('loading')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('pathway-skeleton')).not.toBeInTheDocument();
       expect(screen.getByTestId('dropdown-menu')).toBeInTheDocument();
     });
     spy.mockRestore();

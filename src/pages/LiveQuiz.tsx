@@ -17,27 +17,43 @@ interface LiveQuizProps {
   liveQuizCount: (count: number) => void;
 }
 
+type QuizSnapshot = {
+  lessons: TableTypes<'lesson'>[];
+  assignments: TableTypes<'assignment'>[];
+  results: { [lessonDocId: string]: TableTypes<'result'> };
+};
+const quizSnapshots = new Map<string, QuizSnapshot>();
+
 const LiveQuiz: React.FC<LiveQuizProps> = ({ liveQuizCount }) => {
   const history = useHistory();
-  const [loading, setLoading] = useState(true);
-  const [liveQuizzes, setLiveQuizzes] = useState<TableTypes<'lesson'>[]>([]);
-  const [lessonResultMap, setLessonResultMap] = useState<{
-    [lessonDocId: string]: TableTypes<'result'>;
-  }>();
+  const historyRef = useRef(history);
+  historyRef.current = history;
+  const studentId = Util.getCurrentStudent()?.id;
+  const classId = Util.getCurrentClass()?.id ?? '';
+  const snapshotKey = studentId ? `${studentId}:${classId}` : null;
+  const snapshot = snapshotKey ? quizSnapshots.get(snapshotKey) : undefined;
+  const [loading, setLoading] = useState(!snapshot);
+  const [liveQuizzes, setLiveQuizzes] = useState<TableTypes<'lesson'>[]>(
+    snapshot?.lessons ?? [],
+  );
+  const [lessonResultMap, setLessonResultMap] = useState<
+    QuizSnapshot['results'] | undefined
+  >(snapshot?.results);
   const [assignments, setAssignments] = useState<TableTypes<'assignment'>[]>(
-    [],
+    snapshot?.assignments ?? [],
   );
   const [currentClass, setCurrentClass] = useState<TableTypes<'class'>>();
   const api = ServiceConfig.getI().apiHandler;
   const debounceTimer = useRef<NodeJS.Timeout | null>(null);
+  const hasLoadedRef = useRef(!!snapshot);
 
   const isMounted = useRef(true);
 
   const init = useCallback(async () => {
-    setLoading(true);
+    if (!hasLoadedRef.current) setLoading(true);
     const student = Util.getCurrentStudent();
     if (!student) {
-      history.replace(PAGES.SELECT_MODE);
+      historyRef.current.replace(PAGES.SELECT_MODE);
       return;
     }
 
@@ -48,12 +64,25 @@ const LiveQuiz: React.FC<LiveQuizProps> = ({ liveQuizCount }) => {
 
     const linkedData = await api.getStudentClassesAndSchools(student.id);
     if (!linkedData?.classes?.length) {
+      if (snapshotKey) {
+        quizSnapshots.set(snapshotKey, {
+          assignments: [],
+          lessons: [],
+          results: studentResult ?? {},
+        });
+      }
+      setAssignments([]);
+      setLiveQuizzes([]);
+      liveQuizCount?.(0);
+      hasLoadedRef.current = true;
       setLoading(false);
       return;
     }
 
     const classDoc = linkedData.classes[0];
-    setCurrentClass(classDoc);
+    setCurrentClass((current) =>
+      current?.id === classDoc.id ? current : classDoc,
+    );
 
     const quizChunks = await Promise.all(
       linkedData.classes.map((_class) =>
@@ -74,11 +103,19 @@ const LiveQuiz: React.FC<LiveQuizProps> = ({ liveQuizCount }) => {
       (lesson): lesson is TableTypes<'lesson'> => lesson !== null,
     );
 
+    if (snapshotKey) {
+      quizSnapshots.set(snapshotKey, {
+        assignments: allLiveQuizzes,
+        lessons: _lessons,
+        results: studentResult ?? {},
+      });
+    }
+    hasLoadedRef.current = true;
     setAssignments(allLiveQuizzes);
     liveQuizCount?.(allLiveQuizzes.length);
     setLiveQuizzes(_lessons);
     setLoading(false);
-  }, [api, history]);
+  }, [api, snapshotKey]);
 
   useEffect(() => {
     init();

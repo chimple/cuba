@@ -5,6 +5,9 @@ import type { TableTypes } from '../common/constants';
 import Loading from '../components/Loading';
 import ScoreCard from '../components/scorecards/ScoreCard';
 import { useLidoPlayerController } from './useLidoPlayerController';
+import { StorageManager } from '../utility/storageManager';
+
+const LIDO_HOME_TAG = 'lido-home';
 
 interface LidoPlayerViewProps {
   basePath?: string;
@@ -18,7 +21,7 @@ interface LidoPlayerViewProps {
   lessonDetail?: TableTypes<'lesson'>;
   lessonId?: string;
   playerLanguage: string;
-  push: () => void;
+  push: (completedLesson?: boolean) => void;
   scoreCardProgressState: {
     isAborted: boolean;
     isFullPathwayTerminated: boolean;
@@ -66,6 +69,13 @@ const LidoPlayer: FC = () => {
   const playerRef = useRef<HTMLElement | null>(null);
   const [isPlayerLoaded, setIsPlayerLoaded] = useState(false);
 
+  // Storage cleanup may run in the background while a child is playing.
+  // Keep this lesson's extracted folder intact until the player unmounts.
+  useEffect(() => {
+    if (!lessonId) return;
+    return StorageManager.protectActiveLesson(lessonId);
+  }, [lessonId]);
+
   useEffect(() => {
     if (!isReady || showDialogBox) {
       setIsPlayerLoaded(false);
@@ -74,7 +84,7 @@ const LidoPlayer: FC = () => {
 
     const player = playerRef.current as
       | (HTMLElement & {
-          componentOnReady?: () => Promise<unknown>;
+          componentOnReady?: () => Promise<HTMLElement>;
         })
       | null;
 
@@ -86,6 +96,14 @@ const LidoPlayer: FC = () => {
         if (player.componentOnReady) {
           await player.componentOnReady();
         }
+        // The wrapper resolves before its child finishes extracting and parsing the lesson.
+        await customElements.whenDefined(LIDO_HOME_TAG);
+        const game = player.querySelector(LIDO_HOME_TAG) as
+          | (HTMLElement & {
+              componentOnReady?: () => Promise<HTMLElement>;
+            })
+          | null;
+        if (game?.componentOnReady) await game.componentOnReady();
       } finally {
         if (!cancelled) setIsPlayerLoaded(true);
       }
@@ -99,7 +117,9 @@ const LidoPlayer: FC = () => {
 
   return (
     <IonPage>
-      <Loading isLoading={isLoading || (isReady && !isPlayerLoaded)} />
+      <Loading
+        isLoading={isLoading || (isReady && !showDialogBox && !isPlayerLoaded)}
+      />
       {showDialogBox && (
         <ScoreCard
           score={
@@ -114,7 +134,10 @@ const LidoPlayer: FC = () => {
           handleClose={() => setShowDialogBox(false)}
           onContinueButtonClicked={() => {
             setIsLoading(true);
-            push();
+            push(
+              !scoreCardProgressState.isAborted &&
+                !scoreCardProgressState.isFullPathwayTerminated,
+            );
           }}
           progressContext={{
             completedCourseId: courseDetail?.id ?? courseDocId,

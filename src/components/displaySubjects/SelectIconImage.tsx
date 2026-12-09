@@ -34,6 +34,9 @@ const SelectIconImage = (props: Parameters<typeof useSelectIconImage>[0]) => {
         <CachedImage
           src={activeSrc}
           alt=""
+          // Subject/chapter icons are visible immediately when the screen
+          // opens; lazy loading makes them appear to grow in after layout.
+          loading="eager"
           className={`select-icon-image ${!isLoading ? 'imageLoaded' : ''}`}
           style={{
             width: imageWidth,

@@ -260,6 +260,7 @@ export type CampaignAudiencePayload = {
 
 export type CreateCampaignSetupPayload = CampaignAudiencePayload & {
   campaignName: string;
+  titleTranslations: Record<string, { heading: string; subheading: string }>;
   frequency: CampaignFrequency;
   objective: CampaignObjective;
   targetType?: CampaignTargetType;
@@ -289,7 +290,12 @@ export type CampaignRewardsPayload = {
 
 /** Existing campaign-configuration change returned by getActiveCampaigns. */
 export type CampaignActiveChange =
-  Database['public']['Functions']['get_active_campaigns']['Returns'][number];
+  Database['public']['Functions']['get_active_campaigns']['Returns'][number] & {
+    objective?: string | null;
+    target_value?: number | null;
+    rewards?: Json;
+    title_translations?: Json;
+  };
 
 /** Assignment counts for one active campaign in the currently played subject. */
 export type CampaignGoalProgress = {

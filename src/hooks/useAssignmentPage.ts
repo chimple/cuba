@@ -2,9 +2,6 @@ import { IonButton } from '@ionic/react';
 import JoinClass from '../components/assignment/JoinClass';
 import { useCallback, useEffect, useState, useRef } from 'react';
 import {
-  ALL_LESSON_DOWNLOAD_SUCCESS_EVENT,
-  DOWNLOADED_LESSON_ID,
-  DOWNLOAD_BUTTON_LOADING_STATUS,
   HOMEHEADERLIST,
   LIVE_QUIZ,
   PAGES,
@@ -31,6 +28,22 @@ import { useGbContext } from '../growthbook/Growthbook';
 import logger from '../utility/logger';
 import ActivationLessonBanner from '../components/activationLesson/ActivationLessonBanner';
 import { fetchLessonsById } from '../components/assignment/homeworkPathwayHelpers';
+import { schoolUtil } from '../utility/schoolUtil';
+import { useHomeworkDownloads } from './useHomeworkDownloads';
+import getCachedLinkStatus from './getCachedLinkStatus';
+
+type HomeworkSnapshot = {
+  assignments: TableTypes<'assignment'>[];
+  lessons: TableTypes<'lesson'>[];
+  lessonChapterMap: Record<string, TableTypes<'chapter'>>;
+  assignmentLessonCourseMap: Record<string, { course_id: string }>;
+  currentClass?: TableTypes<'class'>;
+  schoolName: string;
+  isLinked: boolean;
+  showActivationLessonBanner: boolean;
+};
+const homeworkSnapshots = new Map<string, HomeworkSnapshot>();
+const homeworkPathwayModeByStudent = new Map<string, boolean>();
 
 const waitForJoinRefresh = (delayMs: number) =>
   new Promise((resolve) => setTimeout(resolve, delayMs));
@@ -39,23 +52,42 @@ const waitForJoinRefresh = (delayMs: number) =>
 interface AssignmentPageProps {
   assignmentCount: any;
   onPlayMoreHomework?: () => void;
+  isActive?: boolean;
 }
 
 export const useAssignmentPage = ({
   assignmentCount,
   onPlayMoreHomework, // ✅ grab it from props
+  isActive = true,
 }: AssignmentPageProps) => {
   const growthbook = useGrowthBook();
-  const [loading, setLoading] = useState(true);
+  const studentId = Util.getCurrentStudent()?.id;
+  const classId = schoolUtil.getCurrentClass()?.id ?? '';
+  const snapshotKey = studentId ? `${studentId}:${classId}` : null;
+  const snapshot = snapshotKey ? homeworkSnapshots.get(snapshotKey) : undefined;
+  const cachedLinkStatus = getCachedLinkStatus(studentId);
+  const [loading, setLoading] = useState(!snapshot);
+  const [hasLoadedAssignments, setHasLoadedAssignments] = useState(!!snapshot);
   const [showActivationLessonBanner, setShowActivationLessonBanner] =
-    useState<boolean>(false);
-  const [isLinked, setIsLinked] = useState(true);
-  const [currentClass, setCurrentClass] = useState<TableTypes<'class'>>();
-  const [lessons, setLessons] = useState<TableTypes<'lesson'>[]>([]);
+    useState<boolean>(snapshot?.showActivationLessonBanner ?? false);
+  const [isLinked, setIsLinked] = useState(
+    snapshot?.isLinked ?? cachedLinkStatus ?? true,
+  );
+  const [isLinkStatusResolved, setIsLinkStatusResolved] = useState(
+    snapshot !== undefined || cachedLinkStatus !== undefined,
+  );
+  const [currentClass, setCurrentClass] = useState<
+    TableTypes<'class'> | undefined
+  >(snapshot?.currentClass);
+  const [lessons, setLessons] = useState<TableTypes<'lesson'>[]>(
+    snapshot?.lessons ?? [],
+  );
   const [lessonChapterMap, setLessonChapterMap] = useState<{
     [lessonId: string]: TableTypes<'chapter'>;
-  }>({});
-  const [schoolName, setSchoolName] = useState<string>('');
+  }>(snapshot?.lessonChapterMap ?? {});
+  const [schoolName, setSchoolName] = useState<string>(
+    snapshot?.schoolName ?? '',
+  );
   const history = useHistory();
   const api = ServiceConfig.getI().apiHandler;
   const [lessonResultMap, setLessonResultMap] = useState<{
@@ -67,21 +99,32 @@ export const useAssignmentPage = ({
   const [showDownloadHomeworkButton, setShowDownloadHomeworkButton] =
     useState(true);
   const [assignments, setAssignments] = useState<TableTypes<'assignment'>[]>(
-    [],
+    snapshot?.assignments ?? [],
   );
   const [assignmentLessonCourseMap, setAssignmentLessonCourseMap] = useState<{
     [lessonId: string]: { course_id: string };
-  }>({});
+  }>(snapshot?.assignmentLessonCourseMap ?? {});
   const [showHomeworkCompleteModal, setShowHomeworkCompleteModal] =
     useState(false);
   const [assignmentRefreshToken, setAssignmentRefreshToken] = useState(0);
   const debounceTimer = useRef<NodeJS.Timeout | null>(null);
   const isMounted = useRef(true);
+  const wasActive = useRef(isActive);
   const { gbUpdated, setGbUpdated } = useGbContext();
 
   const isHomeworkPathwayOnHook = useFeatureIsOn('homework-learning-pathway');
   const [isHomeworkPathwayOnLocal, setIsHomeworkPathwayOnLocal] =
-    useState<boolean>(false);
+    useState<boolean>(() =>
+      studentId
+        ? (homeworkPathwayModeByStudent.get(studentId) ??
+          Boolean(isHomeworkPathwayOnHook))
+        : false,
+    );
+  const [isHomeworkModeResolved, setIsHomeworkModeResolved] = useState(
+    () =>
+      Boolean(isHomeworkPathwayOnHook) ||
+      (studentId ? homeworkPathwayModeByStudent.has(studentId) : false),
+  );
 
   // used to avoid re-evaluating for same student repeatedly
   const lastEvaluatedStudentId = useRef<string | null>(null);
@@ -130,136 +173,149 @@ export const useAssignmentPage = ({
         }
       });
       setAssignmentLessonCourseMap(lessonCourseMap);
+      return { chapterMap, lessonCourseMap };
     },
     [api],
   );
 
-  const init = useCallback(
-    async (fromCache: boolean = true, fullRefresh: boolean = true) => {
-      if (fullRefresh) setLoading(true);
+  const init = useCallback(async () => {
+    if (!hasLoadedAssignments) setLoading(true);
 
-      const student = Util.getCurrentStudent();
-      if (!student) {
-        history.replace(PAGES.SELECT_MODE);
-        return;
-      }
-      const hasStudentResult =
-        typeof api.hasStudentResult === 'function'
-          ? await api.hasStudentResult(student.id)
-          : true;
+    const student = Util.getCurrentStudent();
+    if (!student) {
+      history.replace(PAGES.SELECT_MODE);
+      return;
+    }
+    const [hasStudentResult, linkedData] = await Promise.all([
+      typeof api.hasStudentResult === 'function'
+        ? api.hasStudentResult(student.id)
+        : Promise.resolve(true),
+      api.getStudentClassesAndSchools(student.id),
+    ]);
 
-      let playedNow = false;
-      try {
-        const studentResultStr = sessionStorage.getItem(STUDENT_RESULT);
-        if (studentResultStr) {
-          const studentResultObj = JSON.parse(studentResultStr);
-          if (studentResultObj && studentResultObj[student.id] === true) {
-            playedNow = true;
-          }
-        }
-      } catch (e) {
-        logger.error('Failed to parse studentResult from sessionStorage', e);
-      }
-
-      setShowActivationLessonBanner(!hasStudentResult && !playedNow);
-      const linkedData = await api.getStudentClassesAndSchools(student.id);
-      if (!linkedData?.classes.length) {
-        setIsLinked(false);
-        setLoading(false);
-        return;
-      }
-      const classDoc = linkedData.classes[0];
-      setCurrentClass(classDoc);
-      Util.setCurrentClass(classDoc);
-      setSchoolName(
-        linkedData.schools.find((s) => s.id === classDoc.school_id)?.name || '',
-      );
-      const classId = classDoc.id;
-      const studentId = student.id;
-      // Fetch assignments
-      try {
-        const all = await api.getPendingAssignments(classId, studentId);
-        const homeworkAssignments = all.filter((a) => a.type !== LIVE_QUIZ);
-        const lessonById = await fetchLessonsById(
-          homeworkAssignments.map((assignment) => assignment.lesson_id),
-          api.getLessonsBylessonIds.bind(api),
-        );
-        const resolvedAssignments = homeworkAssignments.map((assignment) => {
-          const lesson = assignment.lesson_id
-            ? lessonById.get(assignment.lesson_id)
-            : null;
-          if (!lesson) {
-            logger.warn(
-              '[AssignmentPage] Skipping stale pending homework assignment with missing lesson metadata',
-              {
-                assignmentId: assignment.id ?? null,
-                lessonId: assignment.lesson_id ?? null,
-              },
-            );
-            return null;
-          }
-
-          return { assignment, lesson };
-        });
-        const validAssignments = resolvedAssignments
-          .filter(
-            (
-              item,
-            ): item is {
-              assignment: TableTypes<'assignment'>;
-              lesson: TableTypes<'lesson'>;
-            } => item !== null,
-          )
-          .map((item) => item.assignment);
-        // Update only if length or content has changed
-        const assignmentIds = assignments.map((a) => a.id);
-        const newAssignments = validAssignments.filter(
-          (a) => !assignmentIds.includes(a.id),
-        );
-        const updatedAssignments = fullRefresh
-          ? validAssignments
-          : [...assignments, ...newAssignments];
-
-        setAssignments(updatedAssignments);
-        assignmentCount(updatedAssignments.length);
-
-        await updateLessonChapterAndCourseMaps(updatedAssignments);
-
-        const newLessonMap = new Map(
-          resolvedAssignments
-            .filter(
-              (
-                item,
-              ): item is {
-                assignment: TableTypes<'assignment'>;
-                lesson: TableTypes<'lesson'>;
-              } => item !== null,
-            )
-            .map((item) => [item.assignment.id, item.lesson] as const),
-        );
-        const filteredLessons = newAssignments
-          .map((assignment) => newLessonMap.get(assignment.id))
-          .filter(
-            (lesson): lesson is TableTypes<'lesson'> => lesson !== undefined,
-          );
-        const mergedLessons = fullRefresh
-          ? filteredLessons
-          : [...lessons, ...filteredLessons];
-        setLessons(mergedLessons);
-      } catch (error) {
-        logger.error('Failed to load pending assignments:', error);
-        if (fullRefresh) {
-          setAssignments([]);
-          assignmentCount(0);
-          setLessonChapterMap({});
-          setAssignmentLessonCourseMap({});
+    let playedNow = false;
+    try {
+      const studentResultStr = sessionStorage.getItem(STUDENT_RESULT);
+      if (studentResultStr) {
+        const studentResultObj = JSON.parse(studentResultStr);
+        if (studentResultObj && studentResultObj[student.id] === true) {
+          playedNow = true;
         }
       }
+    } catch (e) {
+      logger.error('Failed to parse studentResult from sessionStorage', e);
+    }
+
+    const activationBanner = !hasStudentResult && !playedNow;
+    setShowActivationLessonBanner(activationBanner);
+    if (!linkedData?.classes.length) {
+      homeworkSnapshots.set(`${student.id}:`, {
+        assignments: [],
+        lessons: [],
+        lessonChapterMap: {},
+        assignmentLessonCourseMap: {},
+        schoolName: '',
+        isLinked: false,
+        showActivationLessonBanner: activationBanner,
+      });
+      setIsLinked(false);
+      setIsLinkStatusResolved(true);
+      setHasLoadedAssignments(true);
       setLoading(false);
-      setIsLinked(true);
-    },
-    [api, history, assignmentCount, updateLessonChapterAndCourseMaps],
-  );
+      return;
+    }
+    const classDoc = linkedData.classes[0];
+    setIsLinked(true);
+    setIsLinkStatusResolved(true);
+    setCurrentClass(classDoc);
+    Util.setCurrentClass(classDoc);
+    const nextSchoolName =
+      linkedData.schools.find((s) => s.id === classDoc.school_id)?.name || '';
+    setSchoolName(nextSchoolName);
+    const classId = classDoc.id;
+    const studentId = student.id;
+    // Fetch assignments
+    try {
+      const all = await api.getPendingAssignments(classId, studentId);
+      const homeworkAssignments = all.filter((a) => a.type !== LIVE_QUIZ);
+      const lessonById = await fetchLessonsById(
+        homeworkAssignments.map((assignment) => assignment.lesson_id),
+        api.getLessonsBylessonIds.bind(api),
+      );
+      const resolvedAssignments = homeworkAssignments.map((assignment) => {
+        const lesson = assignment.lesson_id
+          ? lessonById.get(assignment.lesson_id)
+          : null;
+        if (!lesson) {
+          logger.warn(
+            '[AssignmentPage] Skipping stale pending homework assignment with missing lesson metadata',
+            {
+              assignmentId: assignment.id ?? null,
+              lessonId: assignment.lesson_id ?? null,
+            },
+          );
+          return null;
+        }
+
+        return { assignment, lesson };
+      });
+      const validResolvedAssignments = resolvedAssignments.filter(
+        (
+          item,
+        ): item is {
+          assignment: TableTypes<'assignment'>;
+          lesson: TableTypes<'lesson'>;
+        } => item !== null,
+      );
+      const validAssignments = validResolvedAssignments.map(
+        (item) => item.assignment,
+      );
+      setAssignments(validAssignments);
+      assignmentCount(validAssignments.length);
+
+      const { chapterMap, lessonCourseMap } =
+        await updateLessonChapterAndCourseMaps(validAssignments);
+
+      const newLessonMap = new Map(
+        validResolvedAssignments.map(
+          (item) => [item.assignment.id, item.lesson] as const,
+        ),
+      );
+      const filteredLessons = validAssignments
+        .map((assignment) => newLessonMap.get(assignment.id))
+        .filter(
+          (lesson): lesson is TableTypes<'lesson'> => lesson !== undefined,
+        );
+      setLessons(filteredLessons);
+      homeworkSnapshots.set(`${studentId}:${classId}`, {
+        assignments: validAssignments,
+        lessons: filteredLessons,
+        lessonChapterMap: chapterMap,
+        assignmentLessonCourseMap: lessonCourseMap,
+        currentClass: classDoc,
+        schoolName: nextSchoolName,
+        isLinked: true,
+        showActivationLessonBanner: activationBanner,
+      });
+    } catch (error) {
+      logger.error('Failed to load pending assignments:', error);
+      if (!hasLoadedAssignments) {
+        setAssignments([]);
+        assignmentCount(0);
+        setLessonChapterMap({});
+        setAssignmentLessonCourseMap({});
+      }
+    }
+    setLoading(false);
+    setHasLoadedAssignments(true);
+    setIsLinked(true);
+  }, [
+    api,
+    history,
+    assignmentCount,
+    updateLessonChapterAndCourseMaps,
+    hasLoadedAssignments,
+  ]);
 
   // --- Debounced handler for assignment updates ---
   const handleAssignmentUpdate = useCallback(() => {
@@ -289,7 +345,7 @@ export const useAssignmentPage = ({
         try {
           await api.syncDB([TABLES.Assignment]);
           setAssignmentRefreshToken((prev) => prev + 1);
-          await init(false, true);
+          await init();
         } catch {
           // Ignore resume sync failures and let the next refresh retry.
         }
@@ -320,12 +376,12 @@ export const useAssignmentPage = ({
 
       const linkedData = await api.getStudentClassesAndSchools(student.id);
       if (linkedData?.classes?.length) {
-        await init(false, true);
+        await init();
         return;
       }
     }
 
-    await init(false, true);
+    await init();
   }, [api, history, init]);
 
   useEffect(() => {
@@ -338,7 +394,7 @@ export const useAssignmentPage = ({
   useEffect(() => {
     isMounted.current = true;
     const student = Util.getCurrentStudent();
-    if (!currentClass || !student) return;
+    if (!isActive || !currentClass || !student) return;
 
     api.assignmentListner(currentClass.id, async (payload) => {
       if (payload && payload.type !== LIVE_QUIZ) {
@@ -367,6 +423,7 @@ export const useAssignmentPage = ({
       api.removeAssignmentChannel();
     };
   }, [
+    isActive,
     currentClass,
     api,
     handleAssignmentUpdate,
@@ -375,85 +432,43 @@ export const useAssignmentPage = ({
   ]);
 
   useEffect(() => {
+    if (isActive && !wasActive.current) {
+      void api
+        .syncDB([TABLES.Assignment])
+        .catch((error) => {
+          logger.error('Error syncing assignments after tab return:', error);
+        })
+        .then(async () => {
+          await init();
+          setAssignmentRefreshToken((current) => current + 1);
+        });
+    }
+    wasActive.current = isActive;
+  }, [isActive, api, init]);
+
+  useEffect(() => {
     Util.loadBackgroundImage();
-    init(false, true);
+    const initialLoad = init();
 
     api
       .syncDB([TABLES.Assignment])
-      .then(() => {
+      .then(async () => {
+        await initialLoad;
         setAssignmentSyncDone(true);
-        init(false, false);
+        await init();
+        setAssignmentRefreshToken((current) => current + 1);
       })
       .catch((error) => {
         logger.error('Error syncing assignments:', error);
       });
   }, []);
 
-  useEffect(() => {
-    checkAllHomeworkDownloaded();
-  }, [lessons]);
-
-  const checkAllHomeworkDownloaded = async () => {
-    if (lessons.length === 0) {
-      setShowDownloadHomeworkButton(false);
-      return;
-    }
-    const downloadedLessonIds = JSON.parse(
-      localStorage.getItem(DOWNLOADED_LESSON_ID) || '[]',
+  const { checkAllHomeworkDownloaded, downloadAllHomeWork } =
+    useHomeworkDownloads(
+      lessons,
+      setShowDownloadHomeworkButton,
+      setDownloadButtonLoading,
     );
-    const allLessonIdPresent = lessons.every((lesson) =>
-      downloadedLessonIds.includes(lesson.cocos_lesson_id),
-    );
-    setShowDownloadHomeworkButton(!allLessonIdPresent);
-    setDownloadButtonLoading(
-      JSON.parse(
-        localStorage.getItem(DOWNLOAD_BUTTON_LOADING_STATUS) || 'false',
-      ),
-    );
-    window.removeEventListener(
-      ALL_LESSON_DOWNLOAD_SUCCESS_EVENT,
-      checkAllHomeworkDownloaded,
-    );
-  };
-  async function downloadAllHomeWork(lessons: TableTypes<'lesson'>[]) {
-    setDownloadButtonLoading(true);
-    localStorage.setItem(DOWNLOAD_BUTTON_LOADING_STATUS, JSON.stringify(true));
-    try {
-      const storedLessonIds = Util.getStoredLessonIds();
-      const filteredLessons = lessons.filter((lesson) => {
-        const lessonId = Util.getLessonBundleId(lesson);
-        return !!lessonId && !storedLessonIds.includes(lessonId);
-      });
-      const uniqueFilteredLessons = Array.from(
-        new Map(
-          filteredLessons.map((lesson) => [
-            Util.getLessonBundleId(lesson) ?? lesson.id,
-            lesson,
-          ]),
-        ).values(),
-      );
-      await Util.downloadZipBundle(uniqueFilteredLessons);
-
-      localStorage.setItem(
-        DOWNLOAD_BUTTON_LOADING_STATUS,
-        JSON.stringify(false),
-      );
-      setDownloadButtonLoading(false);
-      checkAllHomeworkDownloaded();
-    } catch (error) {
-      logger.error('Error downloading homework:', error);
-      localStorage.setItem(
-        DOWNLOAD_BUTTON_LOADING_STATUS,
-        JSON.stringify(false),
-      );
-      setDownloadButtonLoading(false);
-    }
-  }
-
-  window.addEventListener(
-    ALL_LESSON_DOWNLOAD_SUCCESS_EVENT,
-    checkAllHomeworkDownloaded,
-  );
 
   useEffect(() => {
     if (Capacitor.isNativePlatform()) {
@@ -476,6 +491,7 @@ export const useAssignmentPage = ({
       if (!studentId) {
         lastEvaluatedStudentId.current = null;
         setIsHomeworkPathwayOnLocal(false);
+        setIsHomeworkModeResolved(true);
         // If gbUpdated was used as a trigger, clear it now (optional)
         if (gbUpdated && typeof setGbUpdated === 'function')
           setGbUpdated(false);
@@ -484,6 +500,7 @@ export const useAssignmentPage = ({
 
       // If nothing changed and no manual refresh requested, skip
       if (lastEvaluatedStudentId.current === studentId && !gbUpdated) {
+        setIsHomeworkModeResolved(true);
         return;
       }
 
@@ -510,15 +527,18 @@ export const useAssignmentPage = ({
       ) ?? false) as boolean;
 
       setIsHomeworkPathwayOnLocal(Boolean(val));
+      homeworkPathwayModeByStudent.set(studentId, Boolean(val));
+      setIsHomeworkModeResolved(true);
       lastEvaluatedStudentId.current = studentId;
 
       // reset the gbUpdated flag after handling it
       if (gbUpdated && typeof setGbUpdated === 'function') setGbUpdated(false);
     } catch (e) {
       logger.warn('GrowthBook evaluation error:', e);
+      setIsHomeworkModeResolved(true);
     }
     // Run on mount and whenever gbUpdated changes
-  }, [growthbook, gbUpdated]);
+  }, [growthbook, gbUpdated, studentId]);
 
   // ⬆ inside AssignmentPage component, before JSX:
   const bodyClass = !isLinked
@@ -552,11 +572,14 @@ export const useAssignmentPage = ({
     downloadAllHomeWork,
     downloadButtonLoading,
     isHomeworkPathwayOnLocal,
+    isHomeworkModeResolved,
     isLinked,
+    isLinkStatusResolved,
     lessonChapterMap,
     lessonResultMap,
     lessons,
     loading,
+    hasLoadedAssignments,
     onPlayMoreHomework,
     online,
     presentToast,

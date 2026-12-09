@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { toPng } from 'html-to-image';
 import Confetti from 'react-confetti';
 import { t } from 'i18next';
 import AudioButton from '../common/AudioButton';
@@ -8,9 +7,11 @@ import { logBadgeEvent } from '../../common/Badges/badgeAnalytics';
 import type { BadgeAnalyticsProgress } from '../../common/Badges/badgeAnalytics';
 import { AudioUtil } from '../../utility/AudioUtil';
 import { Util } from '../../utility/util';
-import SharedBadgeArtwork from './SharedBadgeArtwork';
+import CelebrationBadgeArtwork from './CelebrationBadgeArtwork';
+import BadgeSharePreview from './BadgeSharePreview';
 import './BadgeCelebrationModal.css';
 import { TRACKABLE_IDS, getTrackableProps } from '../../analytics/trackable';
+import { createShareFile } from './badgeShareUtils';
 
 export { default as SharedBadgeArtwork } from './SharedBadgeArtwork';
 
@@ -43,14 +44,6 @@ type BadgeCelebrationModalProps = {
   onClose: () => void;
 };
 
-const dataUrlToFile = (dataUrl: string, milestone: number): File => {
-  const [header, encoded] = dataUrl.split(',');
-  const mime = header.match(/:(.*?);/)?.[1] ?? 'image/png';
-  const binary = window.atob(encoded);
-  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  return new File([bytes], `chimple-badge-${milestone}.png`, { type: mime });
-};
-
 const getVoiceoverUrl = (languageCode: string, milestone: number) => {
   const language = languageCode.toLowerCase().split('-')[0];
   if (milestone === 3000) {
@@ -71,15 +64,20 @@ const BadgeCelebrationModal = ({
   const cheerAudioRef = useRef<HTMLAudioElement | null>(null);
   const [isSharing, setIsSharing] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
+  const [isSharePreviewOpen, setIsSharePreviewOpen] = useState(false);
 
   const voiceoverUrl =
     milestone === null ? null : getVoiceoverUrl(languageCode, milestone);
   const badgeMilestone = progress?.latest_badge_milestone || milestone || 0;
   const lessonsPlayedCount = progress?.lessons_played_count ?? milestone ?? 0;
   const heading = t('Congratulations!', { defaultValue: 'Congratulations!' });
-  const completedText = t('{{count}} lessons complete!', {
+  const celebrationCompletedText = t('{{count}} lessons complete!', {
     count: lessonsPlayedCount,
     defaultValue: `${lessonsPlayedCount} lessons complete!`,
+  });
+  const shareCompletedText = t('I have completed {{count}} lessons!', {
+    count: lessonsPlayedCount,
+    defaultValue: `I have completed ${lessonsPlayedCount} lessons!`,
   });
   const analyticsProgress = useMemo<BadgeAnalyticsProgress>(
     () =>
@@ -169,18 +167,13 @@ const BadgeCelebrationModal = ({
     logPopupButtonClick('share_button');
     setIsSharing(true);
     try {
-      const dataUrl = await toPng(captureRef.current, {
-        cacheBust: true,
-        pixelRatio: 2,
-      });
       await Util.sendContentToAndroidOrWebShare(
-        `${heading} ${completedText}`,
+        `${heading} ${shareCompletedText}`,
         'My Chimple Badge',
         undefined,
-        [dataUrlToFile(dataUrl, milestone)],
+        [await createShareFile(captureRef.current, milestone)],
         { rethrowOnError: true },
       );
-      // The share helper rethrows native/web dismissal errors for outcome tracking.
       void logBadgeEvent(
         EVENTS.BADGE_SHARE_SUCCESS,
         analyticsStudentId,
@@ -201,10 +194,31 @@ const BadgeCelebrationModal = ({
       );
     } finally {
       setIsSharing(false);
+      setIsSharePreviewOpen(false);
+      onClose();
     }
   };
 
+  const openSharePreview = () => {
+    if (isSharing) return;
+    logPopupButtonClick('share_button');
+    setIsSharePreviewOpen(true);
+  };
+
   if (milestone === null) return null;
+
+  if (isSharePreviewOpen) {
+    return (
+      <BadgeSharePreview
+        captureRef={captureRef}
+        milestone={badgeMilestone}
+        heading={heading}
+        completedText={shareCompletedText}
+        languageCode={languageCode}
+        onShare={() => void shareBadge()}
+      />
+    );
+  }
 
   return (
     <div
@@ -246,17 +260,17 @@ const BadgeCelebrationModal = ({
           onClick={closeModal}
           aria-label={String(t('Close', { defaultValue: 'Close' }))}
         />
-        <SharedBadgeArtwork
-          ref={captureRef}
+        <CelebrationBadgeArtwork
           milestone={badgeMilestone}
           heading={heading}
-          completedText={completedText}
+          completedText={celebrationCompletedText}
         />
         <button
           type="button"
           className="BadgeCelebrationModal-share"
+          id="BadgeCelebrationModal-share"
           {...getTrackableProps(TRACKABLE_IDS.BADGE_CELEBRATION_SHARE)}
-          onClick={shareBadge}
+          onClick={openSharePreview}
           disabled={isSharing}
         >
           <img

@@ -596,6 +596,7 @@ export type Database = {
             | null;
           cancelled_by: string | null;
           comments: string | null;
+          title_translations: Json | null;
           created_at: string | null;
           end_date: string;
           frequency: 'daily' | 'alternate_days' | 'alternate_week';
@@ -618,6 +619,7 @@ export type Database = {
             | null;
           cancelled_by?: string | null;
           comments?: string | null;
+          title_translations?: Json | null;
           created_at?: string | null;
           end_date: string;
           frequency?: 'daily' | 'alternate_days' | 'alternate_week';
@@ -640,6 +642,7 @@ export type Database = {
             | null;
           cancelled_by?: string | null;
           comments?: string | null;
+          title_translations?: Json | null;
           created_at?: string | null;
           end_date?: string;
           frequency?: 'daily' | 'alternate_days' | 'alternate_week';
@@ -983,7 +986,7 @@ export type Database = {
         ];
       };
       // Cached Supabase outcome for each student/campaign pair.
-      campaign_student_rewards: {
+      user_campaign_rewards: {
         Row: {
           id: string;
           campaign_id: string;
@@ -994,6 +997,7 @@ export type Database = {
           created_at: string;
           updated_at: string;
           is_deleted: boolean;
+          is_certificate_popup_seen: boolean;
         };
         Insert: {
           id?: string;
@@ -1005,6 +1009,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           is_deleted?: boolean;
+          is_certificate_popup_seen?: boolean;
         };
         Update: {
           id?: string;
@@ -1016,6 +1021,7 @@ export type Database = {
           created_at?: string;
           updated_at?: string;
           is_deleted?: boolean;
+          is_certificate_popup_seen?: boolean;
         };
         Relationships: [
           {
@@ -5066,6 +5072,7 @@ export type Database = {
           stickers_metadata: Json;
           svg_url: string;
           title: string;
+          title_translations: Json | null;
           total_stickers: number;
           updated_at: string | null;
         };
@@ -5077,6 +5084,7 @@ export type Database = {
           stickers_metadata: Json;
           svg_url: string;
           title: string;
+          title_translations?: Json | null;
           total_stickers: number;
           updated_at?: string | null;
         };
@@ -5088,6 +5096,7 @@ export type Database = {
           stickers_metadata?: Json;
           svg_url?: string;
           title?: string;
+          title_translations?: Json | null;
           total_stickers?: number;
           updated_at?: string | null;
         };
@@ -6587,6 +6596,7 @@ export type Database = {
           change_type: string;
           campaign_id: string;
           campaign_name: string;
+          title_translations: Json | null;
           objective: string | null;
           target_type: string | null;
           target_value: number | null;

@@ -236,7 +236,8 @@
   margin-left: 0;
 }
 
-.campaign-setup-page .campaign-setup-date-button {
+.campaign-setup-page .campaign-setup-start-date-button,
+.campaign-setup-page .campaign-setup-end-date-button {
   width: 2rem;
   height: 2rem;
   color: #21272a;

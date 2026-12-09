@@ -5,6 +5,23 @@
   padding: 6px clamp(16px, 8vw, 88px) 24px;
 }
 
+.lesson-completion-rewards-subheading {
+  display: flex;
+  width: min(633px, 100%);
+  height: 31px;
+  margin: 0 auto 10px;
+  padding: 0 14.14px;
+  box-sizing: border-box;
+  align-items: center;
+  border-radius: 10px;
+  background: #fffdee;
+  color: #182a4f;
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: normal;
+}
+
 .lesson-completion-rewards-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 207px));
@@ -29,6 +46,21 @@
 
 .lesson-completion-rewards-badge-art {
   height: 154px;
+}
+
+.lesson-completion-rewards-badge-trigger {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.lesson-completion-rewards-badge-trigger:focus-visible {
+  outline: 3px solid #182a4f;
+  outline-offset: 4px;
+  border-radius: 12px;
 }
 
 .lesson-completion-rewards-card:not(.lesson-completion-rewards-card--locked)
@@ -57,38 +89,236 @@
   height: 32px;
 }
 
+.lesson-completion-rewards-details-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  display: grid;
+  padding: 16px 64px;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.lesson-completion-rewards-details-modal {
+  position: relative;
+  display: flex;
+  width: min(
+    353px,
+    calc((100vw - 128px) * 0.8465),
+    calc((100dvh - 32px) * 1.2518)
+  );
+  min-width: 0;
+  aspect-ratio: 353 / 282;
+  box-sizing: border-box;
+  padding: 20px 25px 15px;
+  align-items: center;
+  flex-direction: column;
+  /* The attached close section completes the top-right corner. */
+  border-radius: 30px 0 30px 30px;
+  background: #fffdee;
+  color: #182a4f;
+  text-align: center;
+  transform: translateX(-9.065%);
+}
+
+.lesson-completion-rewards-details-modal h2,
+.lesson-completion-rewards-details-modal p {
+  margin: 0;
+  font-family: 'Baloo 2', BalooRegular, sans-serif;
+  font-style: normal;
+  font-weight: 600;
+  line-height: normal;
+}
+
+.lesson-completion-rewards-details-modal h2 {
+  max-width: 100%;
+  font-size: 18px;
+  white-space: normal;
+  overflow-wrap: normal;
+  text-wrap: balance;
+}
+
+.lesson-completion-rewards-details-modal p {
+  margin-top: 15px;
+  font-size: 16px;
+}
+
+.lesson-completion-rewards-pathway-elements {
+  display: flex;
+  width: 100%;
+  margin-top: 16.92px;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+}
+
+.lesson-completion-rewards-pathway-elements img {
+  width: min(90px, 43%);
+  height: 96px;
+  object-fit: contain;
+}
+
+.lesson-completion-rewards-details-close {
+  position: absolute;
+  top: 0;
+  right: calc(-18.13% + 1px);
+  display: block;
+  width: 18.13%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  z-index: 1;
+}
+
+.lesson-completion-rewards-details-close img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lesson-completion-rewards-details-share {
+  display: grid;
+  width: 83px;
+  height: 48px;
+  margin-top: 16.92px;
+  padding: 0;
+  place-items: center;
+  border: 2px solid #f34d08;
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.lesson-completion-rewards-details-share img {
+  width: 32px;
+  height: 32px;
+}
+
+@media (max-width: 520px) {
+  .lesson-completion-rewards-details-overlay {
+    padding-inline: 16px;
+  }
+
+  .lesson-completion-rewards-details-modal {
+    width: min(
+      353px,
+      calc((100vw - 32px) * 0.8465),
+      calc((100dvh - 32px) * 1.2518)
+    );
+    height: min(282px, calc(100dvh - 32px));
+    aspect-ratio: auto;
+  }
+
+  .lesson-completion-rewards-details-modal h2 {
+    max-width: 100%;
+    font-size: 18px;
+    white-space: normal;
+    line-height: normal;
+    overflow-wrap: normal;
+    text-wrap: balance;
+  }
+
+  .lesson-completion-rewards-details-modal p {
+    font-size: 16px;
+  }
+
+  .lesson-completion-rewards-pathway-elements {
+    gap: clamp(12px, 4.1vw, 24px);
+  }
+
+  .lesson-completion-rewards-pathway-elements img {
+    height: min(96px, 20vw);
+  }
+
+  .lesson-completion-rewards-details-share {
+    width: min(83px, 20vw);
+    height: min(48px, 11.65vw);
+  }
+
+  .lesson-completion-rewards-details-share img {
+    width: min(32px, 7.77vw);
+    height: min(32px, 7.77vw);
+  }
+}
+
+@media (max-width: 360px) {
+  .lesson-completion-rewards-details-modal {
+    height: auto;
+    min-height: 220px;
+    padding: 12px 14px 10px;
+  }
+
+  .lesson-completion-rewards-details-modal h2 {
+    max-width: 100%;
+    font-size: 18px;
+    white-space: normal;
+    line-height: normal;
+  }
+
+  .lesson-completion-rewards-details-modal p {
+    margin-top: 12px;
+    font-size: 16px;
+  }
+
+  .lesson-completion-rewards-pathway-elements {
+    margin-top: 12px;
+  }
+
+  .lesson-completion-rewards-details-share {
+    margin-top: 12px;
+  }
+}
+
 .lesson-completion-rewards-share-artwork {
   position: fixed;
   inset: 0;
   z-index: 1300;
   display: grid;
   place-items: center;
-  background: rgba(0, 0, 0, 0.12);
-  pointer-events: none;
+  background: rgba(0, 0, 0, 0.58);
+  pointer-events: auto;
+}
+
+.lesson-completion-rewards-share-preview-trigger {
+  display: grid;
+  width: min(343px, calc(100vw - 2rem));
+  padding: 0;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.lesson-completion-rewards-share-preview-trigger:focus-visible {
+  outline: 3px solid #182a4f;
+  outline-offset: 8px;
+  border-radius: 16px;
 }
 
 .lesson-completion-rewards-share-artwork .BadgeCelebrationModal-share-card {
-  width: min(472.5px, calc(100vw - 40px));
-  height: auto;
-  padding: 8px;
-  aspect-ratio: 350 / 320;
-  flex: 0 0 auto;
-  box-sizing: content-box;
+  width: 343px;
+  height: 309px;
+  padding: 0;
+  aspect-ratio: auto;
+  flex: 0 0 309px;
+  box-sizing: border-box;
   animation: lesson-completion-rewards-slide-down 1200ms
     cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .lesson-completion-rewards-share-artwork .BadgeCelebrationModal-badge-art {
-  width: 350px;
-  max-width: none;
-  height: 320px;
-  scale: 1.25;
+  width: 343px;
+  max-width: 100%;
+  height: 309px;
+  scale: 1;
 }
 
-.lesson-completion-rewards-share-artwork
-  .BadgeCelebrationModal-generated-badge {
-  top: calc(50% - 15px);
-  transform: translate(-50%, -50%) scale(0.64);
+.lesson-completion-rewards-share-preview-trigger
+  .BadgeCelebrationModal-share-card {
+  pointer-events: none;
 }
 
 /* Match the earned-card shadow on the badge inside the shared artwork. */
@@ -114,8 +344,13 @@
 }
 
 @media (max-width: 460px), (max-height: 420px) {
+  .lesson-completion-rewards-share-preview-trigger {
+    width: min(343px, calc(100vw - 32px));
+  }
+
   .lesson-completion-rewards-share-artwork .BadgeCelebrationModal-share-card {
-    width: min(350px, calc(100vw - 32px));
+    width: 343px;
+    max-width: calc(100vw - 32px);
   }
 
   .lesson-completion-rewards-share-artwork .BadgeCelebrationModal-badge-art {
@@ -124,9 +359,9 @@
 }
 
 @media (max-height: 380px) {
-  .lesson-completion-rewards-share-artwork
-    .BadgeCelebrationModal-generated-badge {
-    transform: translate(-50%, -50%) scale(0.6);
+  .lesson-completion-rewards-share-artwork .BadgeCelebrationModal-share-card {
+    transform: scale(0.9);
+    transform-origin: center;
   }
 }
 
@@ -138,4 +373,23 @@
   .lesson-completion-rewards-root {
     padding-inline: 12px;
   }
+}
+
+/* Scale the complete Rewards share artwork from the mobile Figma canvas. */
+.lesson-completion-rewards-share-preview-trigger {
+  --lesson-completion-share-scale: clamp(
+    0.7,
+    min(calc((100vw - 32px) / 343px), calc((100dvh - 32px) / 309px)),
+    1.15
+  );
+  width: calc(343px * var(--lesson-completion-share-scale));
+  height: calc(309px * var(--lesson-completion-share-scale));
+}
+
+.lesson-completion-rewards-share-artwork .BadgeCelebrationModal-share-card {
+  width: 343px;
+  height: 309px;
+  flex: 0 0 309px;
+  scale: var(--lesson-completion-share-scale);
+  transform-origin: center;
 }

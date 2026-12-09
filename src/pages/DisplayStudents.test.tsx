@@ -153,6 +153,7 @@ jest.mock('@capacitor/core', () => ({
     getPlatform: jest.fn(),
     isNativePlatform: jest.fn(),
   },
+  registerPlugin: jest.fn(() => ({})),
 }));
 
 jest.mock('@capacitor/screen-orientation', () => ({
@@ -225,7 +226,7 @@ describe('DisplayStudents', () => {
 
   const clickStudentOnePlayButton = async (): Promise<void> => {
     await screen.findByText('Student One');
-    const playButton = document.getElementById('display-students-play-stu-1');
+    const playButton = document.getElementById('display-students-play-button');
     expect(playButton).not.toBeNull();
 
     await act(async () => {

@@ -156,6 +156,8 @@ const LessonCard = (props: Parameters<typeof useLessonCard>[0]) => {
         <div
           style={{
             display: 'grid',
+            width,
+            height,
           }}
         >
           <div
@@ -207,7 +209,7 @@ const LessonCard = (props: Parameters<typeof useLessonCard>[0]) => {
             <div className="pattern">
               <SelectIconImage
                 imageWidth={'100%'}
-                imageHeight={'auto'}
+                imageHeight={'100%'}
                 localSrc={
                   // this is for lesson card background
                   'courses/' + 'sl_en1_mp' + '/icons/' + 'ChallengePattern.png'

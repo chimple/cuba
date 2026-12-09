@@ -7,6 +7,19 @@ import {
 } from '../../../common/constants';
 
 export class ApiHandlerSchoolManagement extends ApiHandlerUserSettings {
+  async getSchoolFieldCoordinators(
+    schoolId: string,
+  ): Promise<TableTypes<'user'>[]> {
+    return this.s.getSchoolFieldCoordinators(schoolId);
+  }
+
+  async updateSchoolFieldCoordinators(
+    schoolId: string,
+    userIds: string[],
+  ): Promise<void> {
+    return this.s.updateSchoolFieldCoordinators(schoolId, userIds);
+  }
+
   async createSchool(
     name: string,
     group1: string,
@@ -21,6 +34,8 @@ export class ApiHandlerSchoolManagement extends ApiHandlerUserSettings {
     country: string | null,
     onlySchool?: boolean,
     onlySchoolUser?: boolean,
+    language?: string | null,
+    studentLoginType?: EnumType<'login_type'> | null,
   ): Promise<TableTypes<'school'>> {
     return await this.s.createSchool(
       name,
@@ -36,6 +51,8 @@ export class ApiHandlerSchoolManagement extends ApiHandlerUserSettings {
       country,
       onlySchool,
       onlySchoolUser,
+      language,
+      studentLoginType,
     );
   }
 
@@ -50,6 +67,7 @@ export class ApiHandlerSchoolManagement extends ApiHandlerUserSettings {
     program_id?: string | null,
     udise?: string | null,
     address?: string | null,
+    language?: string | null,
   ): Promise<TableTypes<'school'>> {
     return await this.s.updateSchoolProfile(
       school,
@@ -62,6 +80,7 @@ export class ApiHandlerSchoolManagement extends ApiHandlerUserSettings {
       program_id ?? null,
       udise ?? null,
       address ?? null,
+      language,
     );
   }
 

@@ -7,7 +7,10 @@ import { setGlobalLoading } from '../../../redux/slices/auth/authSlice';
 import { store } from '../../../redux/store';
 import logger from '../../../utility/logger';
 import type { SqlStatement } from '../../../workers/background.worker.types';
-import { DBSQLiteValues } from '@capacitor-community/sqlite';
+import {
+  DBSQLiteValues,
+  SQLiteDBConnection,
+} from '@capacitor-community/sqlite';
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { LiveUpdate } from '@capawesome/capacitor-live-update';
@@ -41,7 +44,6 @@ export class SqliteApiCoreLifecycle extends SqliteApiCoreFoundation {
       const stmt =
         "SELECT COUNT(*) as count FROM sqlite_master WHERE type='table';";
       res1 = await this._db.query(stmt);
-      // logger.info("?? sqlite_master count result:", res1);
     } catch (error) {
       logger.error(
         '?? ~ SqliteApi ~ setUpDatabase ~ error:',
@@ -56,24 +58,20 @@ export class SqliteApiCoreLifecycle extends SqliteApiCoreFoundation {
     ) {
       try {
         try {
-          //  logger.info("?? About to import SQLite schema from JSON");
           const importData = await fetch('databases/import.json');
           if (!importData || !importData.ok) return;
           const importJson = JSON.stringify((await importData.json()) ?? {});
           const resImport = await this._sqlite.importFromJson(importJson);
-          // logger.info("? importFromJson SUCCESS:", resImport);
           localStorage.setItem(
             CURRENT_SQLITE_VERSION,
             this.DB_VERSION.toString(),
           );
-          // Fresh installs already imported the bundled data, so record the marker to avoid re-importing on the next launch.
           localStorage.setItem(
             this.BUNDLED_IMPORT_APP_VERSION_KEY,
             await this.getCurrentAppVersionMarker(),
           );
           logger.info('?? ~ SqliteApi ~ setUpDatabase ~ resImport:', resImport);
 
-          // Keep current web behavior; avoid native full page reload on first import.
           if (!Capacitor.isNativePlatform()) {
             window.location.replace(BASE_NAME || '/');
             return;
@@ -124,6 +122,7 @@ export class SqliteApiCoreLifecycle extends SqliteApiCoreFoundation {
 
     await this.ensureLessonAssetColumns();
     await this.ensureRewardSchema();
+    await this.ensureCampaignRewardSchema();
     localStorage.setItem(CURRENT_SQLITE_VERSION, this.DB_VERSION.toString());
 
     await this.checkAndSyncData();
@@ -204,6 +203,58 @@ export class SqliteApiCoreLifecycle extends SqliteApiCoreFoundation {
 
     this._tableColumnsCache.delete(TABLES.User);
     this._tableColumnsCache.delete(TABLES.RiveReward);
+  }
+
+  private async ensureCampaignRewardSchema(): Promise<void> {
+    const db: SQLiteDBConnection | undefined = this._db;
+    if (!db) return;
+    const campaigns = await db.query('PRAGMA table_info(local_campaigns)');
+    if (!(campaigns.values ?? []).length) {
+      await db.query(
+        `CREATE TABLE IF NOT EXISTS local_campaigns (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          rules_json TEXT NOT NULL,
+          start_date TEXT NOT NULL,
+          end_date TEXT NOT NULL,
+          status TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          is_deleted INTEGER NOT NULL DEFAULT 0,
+          objective TEXT NOT NULL DEFAULT 'homework_campaign',
+          target_value INTEGER
+        )`,
+      );
+      await db.query(
+        'CREATE INDEX IF NOT EXISTS idx_local_campaigns_status_dates ON local_campaigns(status, start_date, end_date)',
+      );
+    } else {
+      const columns = new Set(
+        (campaigns.values ?? [])
+          .map((row: { name?: unknown }) => row.name)
+          .filter((name: unknown): name is string => typeof name === 'string'),
+      );
+      if (!columns.has('objective')) {
+        await db.query(
+          "ALTER TABLE local_campaigns ADD COLUMN objective TEXT NOT NULL DEFAULT 'homework_campaign'",
+        );
+      }
+      if (!columns.has('target_value')) {
+        await db.query(
+          'ALTER TABLE local_campaigns ADD COLUMN target_value INTEGER',
+        );
+      }
+    }
+    const rewards = await db.query('PRAGMA table_info(user_campaign_rewards)');
+    const rewardColumns = new Set(
+      (rewards.values ?? [])
+        .map((row: { name?: unknown }) => row.name)
+        .filter((name: unknown): name is string => typeof name === 'string'),
+    );
+    if (!rewardColumns.has('has_unseen_certificate')) {
+      await db.query(
+        'ALTER TABLE user_campaign_rewards ADD COLUMN has_unseen_certificate INTEGER NOT NULL DEFAULT 0',
+      );
+    }
   }
 
   protected async importBundledDataAfterUpgrade(): Promise<void> {

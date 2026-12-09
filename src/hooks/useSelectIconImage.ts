@@ -183,6 +183,17 @@ export const useSelectIconImage = ({
     }
 
     const initialSrc = getInitialSrc();
+
+    // Do not paint the remote source and then replace it with the resolved
+    // local/cache source. That source swap causes the lesson icon to briefly
+    // appear at one size before repainting at its final size.
+    if (localSrc && !isLocalLookupResolved) {
+      setActiveSrc('');
+      setIsLoading(true);
+      setShowLoader(false);
+      return;
+    }
+
     setActiveSrc(initialSrc);
 
     if (isImageReady(initialSrc)) {

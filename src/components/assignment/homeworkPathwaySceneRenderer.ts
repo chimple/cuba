@@ -12,6 +12,7 @@ import { hasPendingFinalHomeworkStickerFlow } from '../../utility/homeworkSticke
 import { runHomeworkPathwayRewardAnimation } from './homeworkPathwayRewardAnimation';
 import { buildHomeworkPathwayRewardNode } from './homeworkPathwayRewardNode';
 import type { HomeworkPathLessonItem } from './homeworkPathwayStructureTypes';
+import { getHomeworkMascotX } from './homeworkPathwayMascotPosition';
 
 export function renderHomeworkPathwayScene(params: any) {
   const {
@@ -79,6 +80,8 @@ export function renderHomeworkPathwayScene(params: any) {
     REWARD_FLIGHT_DURATION_MS,
     FINAL_HOMEWORK_REWARD_AUDIO_TIMEOUT_MS,
     FINAL_HOMEWORK_REWARD_AUDIO_DELAY_MS,
+    rewardAnimationSignal,
+    onRewardAnimationSettled,
     createSVGImage,
     haloPath,
   } = params;
@@ -98,6 +101,21 @@ export function renderHomeworkPathwayScene(params: any) {
     containerRef.current.innerHTML = svgContent;
     const svg = containerRef.current.querySelector('svg') as SVGSVGElement;
     if (!svg) return;
+    svg.setAttribute(
+      'data-homework-class-id',
+      Util.getCurrentClass()?.id ?? '',
+    );
+    const activeHomeworkItem = homeworkPathItems[visualCurrentIndex];
+    svg.setAttribute(
+      'data-pathway-scene-key',
+      JSON.stringify([
+        fetchedCourse?.id,
+        currentIndex,
+        activeHomeworkItem?.assignment_id ??
+          activeHomeworkItem?.raw_assignment?.id,
+        activeHomeworkItem?.lesson?.id,
+      ]),
+    );
     svg.style.overflow = 'visible';
 
     const pathGroups = svg.querySelectorAll('g > path');
@@ -143,6 +161,7 @@ export function renderHomeworkPathwayScene(params: any) {
           'http://www.w3.org/2000/svg',
           'g',
         );
+        lockedFruit.setAttribute('data-pathway-played-lesson', 'true');
         lockedFruit.appendChild(playedLessonSVG.cloneNode(true) as SVGGElement);
         // lockedFruit.addEventListener("click", () => {
         //   setModalOpen(true);
@@ -179,6 +198,7 @@ export function renderHomeworkPathwayScene(params: any) {
           'http://www.w3.org/2000/svg',
           'g',
         );
+        playedLesson.setAttribute('data-pathway-played-lesson', 'true');
         playedLesson.appendChild(
           playedLessonSVG.cloneNode(true) as SVGGElement,
         );
@@ -211,6 +231,7 @@ export function renderHomeworkPathwayScene(params: any) {
           'http://www.w3.org/2000/svg',
           'g',
         );
+        activeGroup.setAttribute('data-pathway-active-lesson', 'true');
 
         let activeYOffset = -10;
         let activeXOffset = 0;
@@ -327,6 +348,7 @@ export function renderHomeworkPathwayScene(params: any) {
           'http://www.w3.org/2000/svg',
           'g',
         );
+        flower_Inactive.setAttribute('data-pathway-locked-lesson', 'true');
 
         const lessonImage = createSVGImage(
           resolvedLessonImageSrc,
@@ -436,55 +458,30 @@ export function renderHomeworkPathwayScene(params: any) {
         startPoint,
         svg,
         updateMascotToNormalState,
+        signal: rewardAnimationSignal,
+        onSettled: onRewardAnimationSettled,
       });
 
     // (newRewardId is already fetched in Promise.all above)
 
     svg.appendChild(fragment);
+    svg.setAttribute('data-pathway-ready', 'true');
 
     if (chimple) {
-      const currentLessonIdx = lessons.findIndex(
-        (_: unknown, idx: number) => startIndex + idx === currentIndex,
+      chimple.setAttribute(
+        'x',
+        `${getHomeworkMascotX({
+          lessons,
+          startIndex,
+          currentIndex,
+          completedRewardIndex,
+          newRewardId,
+          isRewardFeatureOn,
+          startIndexOffset,
+          slotXValues,
+          mascotXOffset: MASCOT_X_OFFSET,
+        })}`,
       );
-      const anchoredCurrentLessonIdx =
-        currentLessonIdx >= 0
-          ? currentLessonIdx
-          : Math.min(
-              Math.max(currentIndex, 0),
-              Math.max(lessons.length - 1, 0),
-            );
-      const lastCompletedLessonIdx =
-        typeof completedRewardIndex === 'number'
-          ? completedRewardIndex
-          : anchoredCurrentLessonIdx - 1;
-
-      if (
-        lastCompletedLessonIdx < 0 ||
-        newRewardId == null ||
-        !isRewardFeatureOn
-      ) {
-        const currentPathIndex = startIndexOffset + anchoredCurrentLessonIdx;
-        const safePathIndex = Math.min(
-          Math.max(currentPathIndex, 0),
-          slotXValues.length - 1,
-        );
-        chimple.setAttribute(
-          'x',
-          `${slotXValues[safePathIndex] + MASCOT_X_OFFSET}`,
-        );
-      } else {
-        const lastCompletedPathIndex =
-          startIndexOffset + lastCompletedLessonIdx;
-        const safePathIndex = Math.min(
-          Math.max(lastCompletedPathIndex, 0),
-          slotXValues.length - 1,
-        );
-        chimple.setAttribute(
-          'x',
-          `${slotXValues[safePathIndex] + MASCOT_X_OFFSET}`,
-        );
-      }
-
       let chimpleBaseY = startPoint.y - 12;
       if (window.innerWidth <= 1024) {
         chimpleBaseY -= 12;

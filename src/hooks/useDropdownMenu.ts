@@ -21,6 +21,59 @@ interface CourseDetails {
   displayName?: string;
 }
 const ImageUrlCache: Record<string, string> = {};
+const homeworkDropdownSnapshots = new Map<string, CourseDetails[]>();
+const learningDropdownSnapshotKey = (studentId: string) =>
+  `learning_dropdown_snapshot_${studentId}`;
+
+const getLearningDropdownPreview = (
+  student: ReturnType<typeof Util.getCurrentStudent>,
+): { courses: CourseDetails[]; selectedIndex: number } | null => {
+  if (!student?.id || !student.learning_path) return null;
+  try {
+    const path = JSON.parse(student.learning_path) as {
+      courses?: {
+        currentCourseIndex?: number;
+        courseList?: Array<{
+          course_id?: string;
+          display_name?: string;
+          course_code?: string | null;
+        }>;
+      };
+    };
+    const entries = path.courses?.courseList ?? [];
+    const saved = JSON.parse(
+      localStorage.getItem(learningDropdownSnapshotKey(student.id)) ?? '[]',
+    ) as CourseDetails[];
+    const savedById = new Map(
+      saved
+        .filter((detail) => detail?.course?.id)
+        .map((detail) => [String(detail.course.id), detail]),
+    );
+    return {
+      selectedIndex: path.courses?.currentCourseIndex ?? 0,
+      courses: entries
+        .filter((entry) => !!entry.course_id)
+        .map((entry) => {
+          const courseId = String(entry.course_id);
+          const cached = savedById.get(courseId);
+          return cached
+            ? {
+                ...cached,
+                displayName: entry.display_name ?? cached.displayName,
+              }
+            : {
+                course: {
+                  id: courseId,
+                  name: entry.display_name || entry.course_code || 'Course',
+                } as TableTypes<'course'>,
+                displayName: entry.display_name,
+              };
+        }),
+    };
+  } catch {
+    return null;
+  }
+};
 
 interface DropdownMenuProps {
   disabled?: boolean;
@@ -29,6 +82,8 @@ interface DropdownMenuProps {
   onSubjectChange?: (subjectId: string) => void; // used by HomeworkPathway & LP
   selectedSubject?: string | null; // external controlled value (Homework)
   syncWithLearningPath?: boolean;
+  homeworkClassId?: string | null;
+  refreshToken?: number;
 }
 
 export const useDropdownMenu = ({
@@ -38,16 +93,65 @@ export const useDropdownMenu = ({
   onSubjectChange,
   selectedSubject = null,
   syncWithLearningPath = true,
+  homeworkClassId,
+  refreshToken = 0,
 }: DropdownMenuProps) => {
+  const currentStudentAtRender = Util.getCurrentStudent();
+  const studentId = currentStudentAtRender?.id;
+  const classId =
+    homeworkClassId === undefined
+      ? Util.getCurrentClass()?.id
+      : homeworkClassId;
+  const homeworkSnapshotKey =
+    !syncWithLearningPath && studentId && classId
+      ? `${studentId}:${classId}`
+      : null;
+  const cachedCourseDetails = homeworkSnapshotKey
+    ? homeworkDropdownSnapshots.get(homeworkSnapshotKey)
+    : undefined;
+  const learningPreview = syncWithLearningPath
+    ? getLearningDropdownPreview(currentStudentAtRender)
+    : null;
+  const initialCourseDetails =
+    cachedCourseDetails ?? learningPreview?.courses ?? [];
   const [expanded, setExpanded] = useState<boolean>(false);
-  const [courseDetails, setCourseDetails] = useState<CourseDetails[]>([]);
-  const [selected, setSelected] = useState<CourseDetails | null>(null);
+  const [courseDetails, setCourseDetails] =
+    useState<CourseDetails[]>(initialCourseDetails);
+  const [selected, setSelected] = useState<CourseDetails | null>(
+    () =>
+      initialCourseDetails.find(
+        (detail) => String(detail.course.id) === String(selectedSubject),
+      ) ??
+      initialCourseDetails[learningPreview?.selectedIndex ?? 0] ??
+      initialCourseDetails[0] ??
+      null,
+  );
+  const previousHomeworkSnapshotKey = useRef(homeworkSnapshotKey);
+  const currentHomeworkSnapshotKey = useRef(homeworkSnapshotKey);
+  currentHomeworkSnapshotKey.current = homeworkSnapshotKey;
   const itemRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const api = ServiceConfig.getI().apiHandler;
 
   useEffect(() => {
-    fetchLearningPathCourseDetails();
-  }, []);
+    if (
+      !syncWithLearningPath &&
+      previousHomeworkSnapshotKey.current !== homeworkSnapshotKey
+    ) {
+      const nextCourses = homeworkSnapshotKey
+        ? (homeworkDropdownSnapshots.get(homeworkSnapshotKey) ?? [])
+        : [];
+      setCourseDetails(nextCourses);
+      setSelected(
+        nextCourses.find(
+          (detail) => String(detail.course.id) === String(selectedSubject),
+        ) ??
+          nextCourses[0] ??
+          null,
+      );
+    }
+    previousHomeworkSnapshotKey.current = homeworkSnapshotKey;
+    void fetchLearningPathCourseDetails();
+  }, [homeworkSnapshotKey, refreshToken, syncWithLearningPath]);
 
   useEffect(() => {
     if (!syncWithLearningPath) return;
@@ -115,17 +219,14 @@ export const useDropdownMenu = ({
 
       // ?? HOMEWORK MODE: don't depend on HOMEWORK_PATHWAY at all
       if (!syncWithLearningPath) {
-        const currClass = Util.getCurrentClass();
-        if (!currentStudent?.id || !currClass?.id) {
+        if (!currentStudent?.id || !classId) {
+          if (homeworkClassId === null) return;
           setCourseDetails([]);
           return;
         }
 
         // ?? Get ALL pending assignments for this class & student
-        const all = await api.getPendingAssignments(
-          currClass.id,
-          currentStudent.id,
-        );
+        const all = await api.getPendingAssignments(classId, currentStudent.id);
         const pendingAssignments = all.filter((a) => a.type !== LIVE_QUIZ);
         const lessonById = await fetchLessonsById(
           pendingAssignments.map((assignment) => assignment.lesson_id),
@@ -153,22 +254,32 @@ export const useDropdownMenu = ({
         const fallbackCourses =
           pendingCourseIds.length > 0
             ? []
-            : await api.getCoursesForClassStudent(currClass.id);
+            : await api.getCoursesForClassStudent(classId);
         const detailedCourses = await loadCourseDetails(
           pendingCourseIds.length > 0
             ? pendingCourseIds
             : fallbackCourses.map((course) => String(course.id)),
         );
 
+        if (currentHomeworkSnapshotKey.current !== homeworkSnapshotKey) return;
+
+        if (homeworkSnapshotKey) {
+          homeworkDropdownSnapshots.set(homeworkSnapshotKey, detailedCourses);
+        }
         setCourseDetails(detailedCourses);
 
         // initial selection in homework mode
         setSelected((prev) => {
-          if (prev) return prev;
-
           if (selectedSubject) {
             const matched = detailedCourses.find(
               (detail) => String(detail.course.id) === String(selectedSubject),
+            );
+            if (matched) return matched;
+          }
+
+          if (prev) {
+            const matched = detailedCourses.find(
+              (detail) => detail.course.id === prev.course.id,
             );
             if (matched) return matched;
           }
@@ -232,6 +343,16 @@ export const useDropdownMenu = ({
       ) as CourseDetails[];
 
       setCourseDetails(detailedCourses);
+      if (currentStudent?.id) {
+        try {
+          localStorage.setItem(
+            learningDropdownSnapshotKey(currentStudent.id),
+            JSON.stringify(detailedCourses),
+          );
+        } catch (error) {
+          logger.warn('Unable to cache learning pathway courses', error);
+        }
+      }
 
       // INITIAL SELECTION LOGIC
       if (!syncWithLearningPath) {
@@ -248,7 +369,14 @@ export const useDropdownMenu = ({
         return;
       }
 
-      setSelected(detailedCourses[currentIndex] || detailedCourses[0] || null);
+      const selectedCourseId = courseList[currentIndex]?.course_id;
+      setSelected(
+        detailedCourses.find(
+          (detail) => String(detail.course.id) === String(selectedCourseId),
+        ) ??
+          detailedCourses[0] ??
+          null,
+      );
     } catch (error) {
       logger.error('Error in fetchLearningPathCourseDetails:', error);
     }
