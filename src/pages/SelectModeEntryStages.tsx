@@ -1,6 +1,6 @@
 import { t } from 'i18next';
 import { FC } from 'react';
-import { CURRENT_SCHOOL_NAME, STAGES } from '../common/constants';
+import { CURRENT_SCHOOL_NAME, MODES, STAGES } from '../common/constants';
 import { TRACKABLE_IDS, getTrackableProps } from '../analytics/trackable';
 import DropDown from '../components/DropDown';
 import SelectModeButton from '../components/selectMode/SelectModeButton';
@@ -86,7 +86,12 @@ const SelectModeEntryStages: FC<SelectModeEntryStagesProps> = ({
                 controller.setCurrentSchoolId(currentSchool.id);
                 controller.setIsOkayButtonDisabled(false);
                 schoolUtil.setCurrentSchool(currentSchool);
-                if (isAutoUserRole(selectedSchoolEntry?.role)) {
+                const currentMode = await schoolUtil.getCurrMode();
+                if (
+                  isAutoUserRole(selectedSchoolEntry?.role) ||
+                  currentMode === MODES.SCHOOL ||
+                  currentMode === MODES.TEACHER_SCHOOL
+                ) {
                   await controller.applyAutoUserModeLanguage(
                     controller.api,
                     currentSchool,

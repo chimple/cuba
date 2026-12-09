@@ -78,7 +78,8 @@ const resolveAutoUserModeLanguageCode = async (
     }
   }
 
-  return LANG.ENGLISH;
+  // If the school has no configured language, preserve the current app preference.
+  return localStorage.getItem(LANGUAGE) || i18n.language || LANG.ENGLISH;
 };
 
 export const applyAutoUserModeLanguage = async (
