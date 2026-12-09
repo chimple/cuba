@@ -1,4 +1,4 @@
-import { Component, Host, h, Prop, Element, Watch } from '@stencil/core';
+import { Component, Host, h, Prop, Element } from '@stencil/core';
 import { Rive, RuntimeLoader } from '@rive-app/canvas';
 import { RiveService } from '../../utils/rive-service';
 import { convertUrlToRelative, initEventsForElement, setVisibilityWithDelay} from '../../utils/utils';
@@ -97,9 +97,6 @@ export class LidoAvatar {
    * Instance of the Rive animation
    */
   private riveInstance: any;
-  private isDisconnected = false;
-  private isInViewport = true;
-  private visibilityObserver?: IntersectionObserver;
 
   /**
    * Source URL of the Rive (.riv) file
@@ -142,45 +139,17 @@ export class LidoAvatar {
    * It initializes events for the column based on the provided type.
    */
   async componentDidLoad() {
-    this.isDisconnected = false;
     RuntimeLoader.setWasmUrl(LidoAvatar.RIVE_WASM_URL);
 
     setVisibilityWithDelay(this.el, this.delayVisible);
 
     initEventsForElement(this.el, this.type);
 
-    this.observeVisibility();
-
     // const resolvedPath = this.src.startsWith('http')
     //   ? this.src // Use the provided URL if it's an HTTP/HTTPS link
     //   : getAssetPath(this.src); // Otherwise, resolve it as an asset path
 
     this.initializeRive(convertUrlToRelative(this.src));
-  }
-
-  @Watch('visible')
-  visibleChanged() {
-    this.syncRiveRendering();
-  }
-
-  private observeVisibility() {
-    if (!('IntersectionObserver' in window)) return;
-
-    this.visibilityObserver = new IntersectionObserver(([entry]) => {
-      this.isInViewport = entry.isIntersecting;
-      this.syncRiveRendering();
-    });
-    this.visibilityObserver.observe(this.el);
-  }
-
-  private syncRiveRendering() {
-    if (!this.riveInstance || this.isDisconnected) return;
-
-    if (this.visible && this.isInViewport) {
-      this.riveInstance.startRendering();
-    } else {
-      this.riveInstance.stopRendering();
-    }
   }
 
   /**
@@ -197,7 +166,6 @@ export class LidoAvatar {
       stateMachines: 'State Machine 1',
       autoplay: true,
       onLoad: () => {
-        if (this.isDisconnected || !this.riveInstance) return;
         // Some avatars expose an idle animation instead of the expected state machine.
         if (!this.riveInstance.stateMachineNames.includes('State Machine 1')) {
           const idleAnimation = this.riveInstance.animationNames.find(name => name.toLowerCase() === 'idle');
@@ -207,24 +175,9 @@ export class LidoAvatar {
         }
         this.riveInstance.resizeDrawingSurfaceToCanvas();
         riveService.setRiveInstance(this.riveInstance);
-        this.syncRiveRendering();
       },
     });
   };
-
-  disconnectedCallback() {
-    const riveInstance = this.riveInstance;
-    this.isDisconnected = true;
-    this.riveInstance = undefined;
-    this.visibilityObserver?.disconnect();
-    this.visibilityObserver = undefined;
-
-    if (!riveInstance) return;
-
-    riveInstance.stop();
-    riveInstance.cleanup();
-    RiveService.getInstance().clearRiveInstance(riveInstance);
-  }
 
   render() {
     // Inline styles applied to the column, mainly for positioning and background.
