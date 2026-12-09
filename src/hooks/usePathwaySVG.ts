@@ -40,6 +40,11 @@ import {
 } from './pathwayStickerPayloads';
 import { runPathwayRewardAnimation } from './pathwayRewardAnimation';
 import { navigateToPathwayLesson } from './pathwayLessonNavigation';
+import {
+  applyCachedPathProgress,
+  getPathwayRecommendationCourse,
+  recommendNextCachedLesson,
+} from '../utility/localLessonProgress';
 import { renderPathwaySvgScene } from './pathwaySvgSceneRenderer';
 import { usePathwayStickerFeatureFlags } from './usePathwayStickerFeatureFlags';
 import {
@@ -113,6 +118,12 @@ export function usePathwaySVG({
         return;
       }
 
+      learningPath = applyCachedPathProgress(
+        learningPath,
+        currentStudent.id,
+        Boolean(rewardLearningPath),
+      );
+
       const currentClass = schoolUtil.getCurrentClass();
       let linkedClassId: string | undefined;
       const resolveNextLesson = async (course: CoursePath) => {
@@ -129,22 +140,21 @@ export function usePathwaySVG({
           }
         }
 
-        const courseInput = {
-          id: course.course_id,
-          subject_id: course.subject_id,
-          framework_id: course.framework_id ?? null,
-          code: course.course_code ?? null,
-          pathway_display_name: course.display_name,
-          is_pal_consolidated: course.is_pal_consolidated,
-        };
-
-        return recommendNextLesson({
-          student: currentStudent,
-          course: courseInput,
-          mode: learningPath.pathMode,
-          classId: linkedClassId,
-          coursePath: { path: course.path },
-        });
+        const courseInput = getPathwayRecommendationCourse(course);
+        return recommendNextCachedLesson(
+          currentStudent.id,
+          course.course_id,
+          course.path_id,
+          course.path ?? [],
+          (recommendationPath) =>
+            recommendNextLesson({
+              student: currentStudent,
+              course: courseInput,
+              mode: learningPath.pathMode,
+              classId: linkedClassId,
+              coursePath: { path: recommendationPath },
+            }),
+        );
       };
 
       const playablePathState = await ensurePlayableLearningPath({

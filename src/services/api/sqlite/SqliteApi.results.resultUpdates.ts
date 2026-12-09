@@ -15,6 +15,11 @@ import { Util } from '../../../utility/util';
 import { v4 as uuidv4 } from 'uuid';
 import { SqliteApiCourseMedia } from './SqliteApi.course.media';
 import { SqliteApi } from '../SqliteApi';
+import {
+  getFailedPathwayResults,
+  removeFailedPathwayResult,
+  saveFailedPathwayResult,
+} from '../../../utility/localLessonProgress';
 
 export class SqliteApiResultsResultUpdates extends SqliteApiCourseMedia {
   [key: string]: any;
@@ -96,45 +101,18 @@ export class SqliteApiResultsResultUpdates extends SqliteApiCourseMedia {
       status: (status ?? null) as TableTypes<'result'>['status'],
       source: source ?? null,
     };
-    const res = await this.executeQuery(
-      `
-    INSERT INTO result (id, assignment_id, correct_moves, lesson_id, school_id, score, student_id, time_spent, wrong_moves, created_at, updated_at, is_deleted, course_id, chapter_id , class_id, skill_id, skill_ability, outcome_id, outcome_ability, competency_id, competency_ability, domain_id, domain_ability, subject_id, subject_ability, activities_scores,user_id, status, source, is_synced)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-  `,
-      [
-        newResult.id,
-        newResult.assignment_id,
-        newResult.correct_moves,
-        newResult.lesson_id,
-        newResult.school_id,
-        newResult.score,
-        newResult.student_id,
-        newResult.time_spent,
-        newResult.wrong_moves,
-        newResult.created_at,
-        newResult.updated_at,
-        newResult.is_deleted,
-        newResult.course_id,
-        newResult.chapter_id,
-        newResult.class_id,
-        newResult.skill_id,
-        newResult.skill_ability,
-        newResult.outcome_id,
-        newResult.outcome_ability,
-        newResult.competency_id,
-        newResult.competency_ability,
-        newResult.domain_id,
-        newResult.domain_ability,
-        newResult.subject_id,
-        newResult.subject_ability,
-        newResult.activities_scores,
-        newResult.user_id,
-        newResult.status,
-        newResult.source,
-        // Locally-created gameplay must remain pending until Supabase accepts it.
-        false,
-      ],
-    );
+    const resultInserted = await this.insertResultRow(newResult)
+      .then(() => true)
+      .catch((error: unknown) => {
+        if (!saveFailedPathwayResult(student.id, source, courseId, newResult)) {
+          throw error;
+        }
+        logger.error(
+          '[Pathway] SQLite result insert failed; saved complete result locally for pathway completion recovery',
+          error,
+        );
+        return false;
+      });
     // ⭐ reward update
     const currentUser = await this.getUserByDocId(student.id);
     const rewardLesson = sessionStorage.getItem(REWARD_LESSON);
@@ -223,7 +201,9 @@ export class SqliteApiResultsResultUpdates extends SqliteApiCourseMedia {
         updatedStudent.stars || 0,
       );
     }
-    this.updatePushChanges(TABLES.Result, MUTATE_TYPES.INSERT, newResult);
+    if (resultInserted) {
+      this.updatePushChanges(TABLES.Result, MUTATE_TYPES.INSERT, newResult);
+    }
     // Evaluate cached campaign data locally after a lesson; assignment progress stays in SQLite.
     // Use the root SQLite API singleton because the result-update branch does
     // not inherit the campaign-management methods directly.
@@ -285,6 +265,92 @@ export class SqliteApiResultsResultUpdates extends SqliteApiCourseMedia {
     }
 
     return newResult;
+  }
+
+  private async insertResultRow(result: TableTypes<'result'>): Promise<void> {
+    await this.executeQuery(
+      `
+    INSERT INTO result (id, assignment_id, correct_moves, lesson_id, school_id, score, student_id, time_spent, wrong_moves, created_at, updated_at, is_deleted, course_id, chapter_id, class_id, skill_id, skill_ability, outcome_id, outcome_ability, competency_id, competency_ability, domain_id, domain_ability, subject_id, subject_ability, activities_scores, user_id, status, source, is_synced)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+  `,
+      [
+        result.id,
+        result.assignment_id,
+        result.correct_moves,
+        result.lesson_id,
+        result.school_id,
+        result.score,
+        result.student_id,
+        result.time_spent,
+        result.wrong_moves,
+        result.created_at,
+        result.updated_at,
+        result.is_deleted,
+        result.course_id,
+        result.chapter_id,
+        result.class_id,
+        result.skill_id,
+        result.skill_ability,
+        result.outcome_id,
+        result.outcome_ability,
+        result.competency_id,
+        result.competency_ability,
+        result.domain_id,
+        result.domain_ability,
+        result.subject_id,
+        result.subject_ability,
+        result.activities_scores,
+        result.user_id,
+        result.status,
+        result.source,
+        // SQLite-created results remain pending for the normal Supabase sync.
+        false,
+      ],
+    );
+  }
+
+  async flushFailedPathwayResults(
+    studentId: string,
+    source: SOURCE,
+    courseId?: string,
+  ): Promise<boolean> {
+    const pending = getFailedPathwayResults(studentId, source, courseId);
+    let recoveredAny = false;
+    for (const entry of pending) {
+      try {
+        const existing = await this.executeQuery(
+          'SELECT id FROM result WHERE id = ? LIMIT 1',
+          [entry.result.id],
+        );
+        if (!existing?.values?.length) {
+          await this.insertResultRow(entry.result);
+        }
+        removeFailedPathwayResult(studentId, entry.result.id);
+        recoveredAny = true;
+      } catch (error) {
+        if (recoveredAny) {
+          void this.updatePushChanges(TABLES.Result, MUTATE_TYPES.INSERT, {
+            student_id: studentId,
+          }).catch((syncError: unknown) =>
+            logger.warn('[Pathway] Result sync request failed', syncError),
+          );
+        }
+        logger.error(
+          '[Pathway] Failed to restore a locally cached SQLite result',
+          error,
+        );
+        return false;
+      }
+    }
+    if (recoveredAny) {
+      // Trigger the existing unsynced-result upload once after local recovery.
+      void this.updatePushChanges(TABLES.Result, MUTATE_TYPES.INSERT, {
+        student_id: studentId,
+      }).catch((error: unknown) =>
+        logger.warn('[Pathway] Result sync request failed', error),
+      );
+    }
+    return true;
   }
 
   public async getLessonLastPlayed(lessonIds: string[]): Promise<

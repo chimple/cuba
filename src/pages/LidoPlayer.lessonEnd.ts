@@ -8,6 +8,7 @@ import {
   LIDO_SCORES_KEY,
   RESULT_STATUS,
   REWARD_LESSON,
+  SOURCE,
 } from '../common/constants';
 import { ASSIGNMENT_COMPLETED_IDS } from '../common/courseConstants';
 import { Util } from '../utility/util';
@@ -15,6 +16,12 @@ import { AvatarObj } from '../components/animation/Avatar';
 import { palUtil } from '../utility/palUtil';
 import logger from '../utility/logger';
 import { getCachedXapiLaunchAnalyticsContext } from '../tincan';
+import {
+  markActivationLessonCompleted,
+  getPathIdForLesson,
+  recordHomeworkLessonCompleted,
+  recordPathwayLessonCompleted,
+} from '../utility/localLessonProgress';
 import {
   HOMEWORK_REWARD_COMPLETED_INDEX_KEY,
   PENDING_HOMEWORK_REWARD_TRANSITION_KEY,
@@ -67,6 +74,42 @@ export const handleLidoLessonEnd = async (ctx: any, e: any) => {
   }
   const lessonData = (e?.detail ?? {}) as any;
   const launchContext = getCachedXapiLaunchAnalyticsContext();
+  const completionStudent = Util.getCurrentStudent();
+  let homepagePathwayProgress:
+    | ReturnType<typeof recordPathwayLessonCompleted>
+    | undefined;
+  let homeworkCompletion:
+    | ReturnType<typeof recordHomeworkLessonCompleted>
+    | undefined;
+  if (completionStudent?.id && state?.isDefaultLesson === true) {
+    markActivationLessonCompleted(completionStudent.id);
+  }
+  if (
+    completionStudent?.id &&
+    state?.learning_path === true &&
+    state?.isHomework !== true
+  ) {
+    const currentLearningPath =
+      Util.getLatestLearningPathByUpdatedAt(completionStudent);
+    const pathwayPathId =
+      state?.pathwayPathId ??
+      getPathIdForLesson(currentLearningPath, state?.courseDocId, lesson.id);
+    if (state?.courseDocId && pathwayPathId) {
+      homepagePathwayProgress = recordPathwayLessonCompleted(
+        completionStudent.id,
+        state.courseDocId,
+        pathwayPathId,
+        lesson.id,
+      );
+    }
+  }
+  if (state?.isHomework === true && typeof state?.homeworkIndex === 'number') {
+    homeworkCompletion = recordHomeworkLessonCompleted(
+      state.homeworkIndex,
+      lesson.id,
+      state.homeworkAssignmentId,
+    );
+  }
   const {
     student: currentStudent,
     studentId,
@@ -345,9 +388,30 @@ export const handleLidoLessonEnd = async (ctx: any, e: any) => {
 
     // Update the learning path
     if (learning_path) {
+      if (
+        !is_homework &&
+        (homepagePathwayProgress?.activeIndex ?? 0) >= 5 &&
+        currentStudent?.id
+      ) {
+        await api.flushFailedPathwayResults(
+          currentStudent.id,
+          source as SOURCE,
+          state?.courseDocId,
+        );
+      }
       await Util.updateLearningPath(currentStudent, isReward);
     } else if (is_homework && homeworkIndex !== undefined) {
       // This handles our temporary homework path
+      if (
+        homeworkCompletion &&
+        homeworkCompletion.activeIndex >= homeworkCompletion.lessonCount &&
+        currentStudent?.id
+      ) {
+        await api.flushFailedPathwayResults(
+          currentStudent.id,
+          SOURCE.LEARNING_PATHWAY_HOMEWORK,
+        );
+      }
       if (shouldGiveDailyReward) {
         sessionStorage.setItem(
           HOMEWORK_REWARD_COMPLETED_INDEX_KEY,

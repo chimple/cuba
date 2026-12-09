@@ -3,7 +3,7 @@ import {
   getHomeActivationEligibility,
 } from './getHomeActivationEligibility';
 import { IonPage, IonHeader, useIonViewWillEnter } from '@ionic/react';
-import { FC, useEffect, useRef, useState } from 'react';
+import { FC, useCallback, useEffect, useRef, useState } from 'react';
 import {
   HOMEHEADERLIST,
   PAGES,
@@ -45,6 +45,7 @@ import WinterCampaignPopupGating from '../components/WinterCampaignPopup/WinterC
 import PopupManager from '../components/GenericPopUp/GenericPopUpManager';
 import ActivationLessonBanner from '../components/activationLesson/ActivationLessonBanner';
 import logger from '../utility/logger';
+import { useActivationLessonCompletionListener } from '../utility/localLessonProgress';
 import {
   fetchLessonsById,
   HomeworkPathwayLesson,
@@ -91,6 +92,13 @@ export const useHome = () => {
     urlParams.get('isReload') === 'true';
   const [isLoading, setIsLoading] = useState<boolean>(
     !isReturnFromSwitchProfileReturn,
+  );
+
+  useActivationLessonCompletionListener(
+    useCallback((studentId) => {
+      if (studentId === Util.getCurrentStudent()?.id)
+        setShowActivationLessonBanner(false);
+    }, []),
   );
   if (isRewardFeatureOn === true) {
     localStorage.setItem(IS_REWARD_FEATURE_ON, 'true');

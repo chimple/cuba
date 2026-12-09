@@ -1,6 +1,7 @@
 import type { ApiHandler } from '../services/api/ApiHandler';
 import { STUDENT_RESULT } from '../common/constants';
 import logger from '../utility/logger';
+import { hasCompletedActivationLesson } from '../utility/localLessonProgress';
 
 const eligibilityStorageKey = (studentId: string) =>
   `home_activation_eligibility:${studentId}`;
@@ -20,6 +21,7 @@ const hasPlayedLessonThisSession = (studentId: string) => {
 export const getCachedHomeActivationEligibility = (
   studentId: string,
 ): boolean | undefined => {
+  if (hasCompletedActivationLesson(studentId)) return false;
   if (hasPlayedLessonThisSession(studentId)) return false;
 
   try {
@@ -41,6 +43,9 @@ export const getHomeActivationEligibility = async (
   studentId: string,
   api: Pick<ApiHandler, 'hasStudentResult'>,
 ) => {
+  // Bypass the database check after activation completion.
+  if (hasCompletedActivationLesson(studentId)) return false;
+
   const hasStudentResult =
     typeof api.hasStudentResult === 'function'
       ? await api.hasStudentResult(studentId)

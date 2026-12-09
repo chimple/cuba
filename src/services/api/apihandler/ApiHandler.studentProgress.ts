@@ -3,6 +3,22 @@ import { TableTypes, RESULT_STATUS, SOURCE } from '../../../common/constants';
 import { StudentLessonResult } from '../../../common/courseConstants';
 
 export class ApiHandlerStudentProgress extends ApiHandlerContentCatalog {
+  async flushFailedPathwayResults(
+    studentId: string,
+    source: SOURCE,
+    courseId?: string,
+  ): Promise<boolean> {
+    const service = this.s as typeof this.s & {
+      flushFailedPathwayResults?: (
+        studentId: string,
+        source: SOURCE,
+        courseId?: string,
+      ) => Promise<boolean>;
+    };
+    if (!service.flushFailedPathwayResults) return true;
+    return service.flushFailedPathwayResults(studentId, source, courseId);
+  }
+
   async updateResult(
     student: TableTypes<'user'>,
     courseId: string | undefined,

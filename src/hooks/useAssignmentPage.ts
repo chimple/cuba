@@ -31,6 +31,11 @@ import { fetchLessonsById } from '../components/assignment/homeworkPathwayHelper
 import { schoolUtil } from '../utility/schoolUtil';
 import { useHomeworkDownloads } from './useHomeworkDownloads';
 import getCachedLinkStatus from './getCachedLinkStatus';
+import {
+  hasPlayedLessonThisSession,
+  hasCompletedActivationLesson,
+  useHomeworkActivationLessonCompletion,
+} from '../utility/localLessonProgress';
 
 type HomeworkSnapshot = {
   assignments: TableTypes<'assignment'>[];
@@ -130,6 +135,13 @@ export const useAssignmentPage = ({
   const lastEvaluatedStudentId = useRef<string | null>(null);
   const [assignmentSyncDone, setAssignmentSyncDone] = useState(false);
 
+  useHomeworkActivationLessonCompletion(
+    studentId,
+    classId,
+    homeworkSnapshots,
+    setShowActivationLessonBanner,
+  );
+
   const updateLessonChapterAndCourseMaps = useCallback(
     async (assignments: TableTypes<'assignment'>[]) => {
       // Update lessonChapterMap
@@ -193,20 +205,12 @@ export const useAssignmentPage = ({
       api.getStudentClassesAndSchools(student.id),
     ]);
 
-    let playedNow = false;
-    try {
-      const studentResultStr = sessionStorage.getItem(STUDENT_RESULT);
-      if (studentResultStr) {
-        const studentResultObj = JSON.parse(studentResultStr);
-        if (studentResultObj && studentResultObj[student.id] === true) {
-          playedNow = true;
-        }
-      }
-    } catch (e) {
-      logger.error('Failed to parse studentResult from sessionStorage', e);
-    }
+    const playedNow = hasPlayedLessonThisSession(student.id);
 
-    const activationBanner = !hasStudentResult && !playedNow;
+    const activationBanner =
+      !hasCompletedActivationLesson(student.id) &&
+      !hasStudentResult &&
+      !playedNow;
     setShowActivationLessonBanner(activationBanner);
     if (!linkedData?.classes.length) {
       homeworkSnapshots.set(`${student.id}:`, {
