@@ -21,20 +21,11 @@
 
 import JSZip from 'jszip';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import dotenv from 'dotenv';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
-
-// Load repository-local configuration for build-time Supabase access. Keep
-// .env.local last so local/staging credentials override shared defaults.
-dotenv.config({ path: path.resolve(process.cwd(), '.env') });
-dotenv.config({
-  path: path.resolve(process.cwd(), '.env.local'),
-  override: true,
-});
 
 type CliOptions = {
   language: string;
@@ -724,15 +715,17 @@ const validateGeneratedImportJson = (importJson: ImportJson): void => {
   }
 };
 
-const syncImportJsonFromSupabase = async (
+const syncImportJsonFromProduction = async (
   existing: ImportJson,
   options: CliOptions,
 ): Promise<ImportJson> => {
-  const supabaseUrl = process.env.VITE_SUPABASE_URL?.trim();
-  const serviceRoleKey = process.env.VITE_SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const supabaseUrl =
+    process.env.SUPABASE_URL?.trim() ||
+    process.env.REACT_APP_PROD_SUPABASE_URL?.trim();
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!supabaseUrl || !serviceRoleKey) {
     throw new Error(
-      'Supabase credentials are required. Set VITE_SUPABASE_URL and VITE_SUPABASE_SERVICE_ROLE_KEY before building the Open APK.',
+      'Production Supabase credentials are required. Set SUPABASE_URL (or REACT_APP_PROD_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY before building the Open APK.',
     );
   }
 
@@ -748,7 +741,7 @@ const syncImportJsonFromSupabase = async (
   };
 
   console.log(
-    `[OPEN_APK][SUPABASE] Fetching Supabase metadata for language=${options.language} subjects=${options.subjectIds.join(',') || '(none)'} courses=${options.courseIds.join(',') || '(none)'}`,
+    `[OPEN_APK][SUPABASE] Fetching production metadata for language=${options.language} subjects=${options.subjectIds.join(',') || '(none)'} courses=${options.courseIds.join(',') || '(none)'}`,
   );
   const syncStartedAt = new Date().toISOString();
   const pullSyncRows = readRows<PullSyncInfoRow>(generated, 'pull_sync_info');
@@ -804,7 +797,7 @@ const syncImportJsonFromSupabase = async (
   );
   if (!language?.id)
     throw new Error(
-      `Language code not found in configured Supabase: ${options.language}`,
+      `Language code not found in Production Supabase: ${options.language}`,
     );
 
   if (options.subjectIds.length > 0) {
@@ -818,7 +811,7 @@ const syncImportJsonFromSupabase = async (
     const missing = options.subjectIds.filter((id) => !available.has(id));
     if (missing.length > 0)
       throw new Error(
-        `Subject ID(s) not found in configured Supabase: ${missing.join(', ')}`,
+        `Subject ID(s) not found in Production Supabase: ${missing.join(', ')}`,
       );
   }
 
@@ -843,7 +836,7 @@ const syncImportJsonFromSupabase = async (
   await fs.copyFile(importJsonTempPath, importJsonPath);
   await fs.rm(importJsonTempPath, { force: true });
   console.log(
-    '[OPEN_APK][SUPABASE] Supabase metadata changed; import.json was updated.',
+    '[OPEN_APK][SUPABASE] Production metadata changed; import.json was updated.',
   );
   return generated;
 };
@@ -1515,7 +1508,7 @@ const main = async (): Promise<void> => {
     existingImportJsonContent,
   ) as ImportJson;
   validateOfflineGraphTables(existingImportJson);
-  const importJson = await syncImportJsonFromSupabase(
+  const importJson = await syncImportJsonFromProduction(
     existingImportJson,
     options,
   );
