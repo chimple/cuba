@@ -182,7 +182,9 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
 
               // 🔥 EXISTENCE + VERSION CHECK (MAIN CHANGE)
               try {
-                await Filesystem.readFile({
+                // Only the presence of config.json matters here; avoid reading
+                // its contents through the native bridge on every cache hit.
+                await Filesystem.stat({
                   path: lessonId + '/config.json',
                   directory: Directory.External,
                 });

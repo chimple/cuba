@@ -386,15 +386,16 @@ export class UtilLessonDownloads {
       return `${androidBase}${lessonId}/`;
     }
 
+    const extractedLessonPath = `/assets/lessonBundles/${lessonId}/`;
+    const extractedIndexPath = `${extractedLessonPath}index.xml`;
+
+    // Both branches check the same file; use else to avoid a duplicate fetch.
     // Prefer an extracted/downloaded copy over the APK-bundled ZIP. The
     // downloaded copy may contain newer content for the same lesson ID.
     if (gameUrl?.startsWith(LOCAL_BUNDLES_PATH)) {
-      const path = `/assets/lessonBundles/${lessonId}/index.xml`;
-      if (await exists(path)) return `/assets/lessonBundles/${lessonId}/`;
-    }
-
-    if (await exists(`/assets/lessonBundles/${lessonId}/index.xml`)) {
-      return `/assets/lessonBundles/${lessonId}/`;
+      if (await exists(extractedIndexPath)) return extractedLessonPath;
+    } else if (await exists(extractedIndexPath)) {
+      return extractedLessonPath;
     }
 
     logger.error('Lesson bundle not found');

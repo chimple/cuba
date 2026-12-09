@@ -75,13 +75,14 @@ export const usePostLessonGoals = ({
 
         const showPathwayGoals =
           !nonPathwayOverride && showStickerProgress !== false;
-        const showNewPathwayGoals =
-          showPathwayGoals && !isLegacyScoreCard;
+        const showNewPathwayGoals = showPathwayGoals && !isLegacyScoreCard;
         const dailyRewardEarned = hasDailyRewardEarnedToday(student);
-        const showDailyReward =
-          dailyRewardEarned ||
-          (showDailyRewardGoal === true &&
-            (await Util.shouldGiveDailyReward()));
+        // Daily reward eligibility does not depend on the badge write.
+        const showDailyRewardPromise = dailyRewardEarned
+          ? Promise.resolve(true)
+          : showDailyRewardGoal === true
+            ? Util.shouldGiveDailyReward()
+            : Promise.resolve(false);
 
         let badgeProgressSnapshot:
           | TableTypes<'user_badge_progress'>
@@ -126,6 +127,7 @@ export const usePostLessonGoals = ({
           }
         }
 
+        const showDailyReward = await showDailyRewardPromise;
         const params: BuildScoreCardProgressRowsParams = {
           api,
           student,
@@ -183,11 +185,7 @@ export const usePostLessonGoals = ({
     ? (progressRows ?? EMPTY_GOALS)
     : loadedGoals;
   const goals = useMemo(
-    () =>
-      applyGoalOverrides(
-        sourceGoals,
-        nonPathwayOverride,
-      ),
+    () => applyGoalOverrides(sourceGoals, nonPathwayOverride),
     [sourceGoals, nonPathwayOverride],
   );
 

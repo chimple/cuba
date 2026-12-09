@@ -66,14 +66,17 @@ const Home = () => {
     !!currentStudentId &&
     (isAssignmentVisible ||
       shownAssignmentStudentId.current === currentStudentId);
+  // Keep the return screen visible while activation eligibility refreshes.
+  const canShowHomeContent =
+    isActivationResolved || isReturnFromLidoOrSwitchProfile;
   const isPathwayVisible =
-    isActivationResolved &&
+    canShowHomeContent &&
     currentHeader === HOMEHEADERLIST.HOME &&
     !!canShowAvatar &&
     !showActivationLessonBanner;
   if (isPathwayVisible) shownPathwayStudentId.current = currentStudentId;
   const keepPathwayMounted =
-    isActivationResolved &&
+    canShowHomeContent &&
     !showActivationLessonBanner &&
     !!currentStudentId &&
     (isPathwayVisible || shownPathwayStudentId.current === currentStudentId);
@@ -82,7 +85,7 @@ const Home = () => {
   const showHomeImmediately =
     currentHeader === HOMEHEADERLIST.HOME &&
     !!currentStudentId &&
-    isActivationResolved;
+    canShowHomeContent;
 
   useEffect(() => {
     const currentStudentId = Util.getCurrentStudent()?.id;

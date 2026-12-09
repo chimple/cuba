@@ -58,12 +58,15 @@ export async function initializeLidoPlayer(ctx: any) {
   // covers an archive imported while the app was already open.
   await Util.syncImportedLessonIds();
   // Check for the lesson ZIP packaged by build-open-apk.ts as a local fallback.
-  const hasPackagedZipForLesson = async (id: string) => {
+  const hasPackagedZipForLesson = async (
+    id: string,
+    signal?: AbortSignal,
+  ) => {
     try {
       return (
         await fetch(
           `${LOCAL_LESSON_BUNDLES_PATH}${encodeURIComponent(id)}.zip`,
-          { method: 'HEAD' },
+          { method: 'HEAD', signal },
         )
       ).ok;
     } catch {
@@ -80,11 +83,21 @@ export async function initializeLidoPlayer(ctx: any) {
   const reportedOnline =
     typeof navigator === 'undefined' ? 'unknown' : navigator.onLine;
   if (Capacitor.isNativePlatform()) {
-    // A HEAD request avoids downloading the packaged ZIP just to detect it.
-    hasPackagedZip = await hasPackagedZipForLesson(playableLessonId);
+    // Keep checks concurrent, but cancel the APK ZIP probe when an extracted copy wins.
+    const packagedZipCheckController = new AbortController();
+    const packagedZipCheck = hasPackagedZipForLesson(
+      playableLessonId,
+      packagedZipCheckController.signal,
+    );
     downloadedLessonPath = await Util.getLessonPath({
       lessonId: playableLessonId,
     });
+    if (downloadedLessonPath) {
+      packagedZipCheckController.abort();
+      hasPackagedZip = false;
+    } else {
+      hasPackagedZip = await packagedZipCheck;
+    }
   }
 
   // Reuse an already extracted bundle immediately. Otherwise, online devices
@@ -103,9 +116,9 @@ export async function initializeLidoPlayer(ctx: any) {
       // bundle and when the bundle is already packaged in the APK. Only
       // switch away from the APK ZIP after an extracted external path is
       // actually available.
-      const resolvedDownloadedPath = await Util.getLessonPath({
-        lessonId: playableLessonId,
-      });
+      const resolvedDownloadedPath =
+        downloadedLessonPath ??
+        (await Util.getLessonPath({ lessonId: playableLessonId }));
       if (resolvedDownloadedPath) {
         downloadedLessonPath = resolvedDownloadedPath;
         hasPackagedZip = false;
@@ -152,8 +165,22 @@ export async function initializeLidoPlayer(ctx: any) {
     return;
   }
 
-  const resolvedPlayerLanguage = await resolveLidoPlayerLanguage();
-  setPlayerLanguage(resolvedPlayerLanguage);
+  let explicitZipUrl: string | null = null;
+  let webZipUrlPromise: Promise<string | null> | undefined;
+  if (!Capacitor.isNativePlatform()) {
+    explicitZipUrl = urlSearchParams.get('zipUrl') ?? state?.zipUrl ?? null;
+    if (!explicitZipUrl) {
+      const bundleZipUrls = getCachedGrowthBookFeatureValue<string[]>(
+        BUNDLE_ZIP_URLS,
+        getBundleZipUrlsForEnv(),
+      );
+      webZipUrlPromise = resolveLessonZipUrl(bundleZipUrls, lessonId);
+    }
+  }
+
+  // Reuse one student lookup and overlap language resolution with audio setup.
+  const studentContext = await resolveStudentContext();
+  const playerLanguagePromise = resolveLidoPlayerLanguage(studentContext);
 
   if (Capacitor.isNativePlatform()) {
     // Lido accepts the APK ZIP directly, so native extraction is unnecessary.
@@ -172,7 +199,7 @@ export async function initializeLidoPlayer(ctx: any) {
       setBasePath(path);
     }
     try {
-      const { student } = await resolveStudentContext();
+      const { student } = studentContext;
       const authCurrentUser = ServiceConfig.getI().authHandler
         .currentUser as any;
       const languageId = student?.language_id ?? authCurrentUser?.language_id;
@@ -201,7 +228,6 @@ export async function initializeLidoPlayer(ctx: any) {
           setCommonAudioPath('/Lido-CommonAudios');
         } else {
           await Util.ensureLidoCommonAudioForStudent(student);
-          await new Promise((r) => setTimeout(r, 150));
           commonAudioUri = await Filesystem.getUri({
             directory: Directory.Data,
             path: audioPath,
@@ -224,21 +250,15 @@ export async function initializeLidoPlayer(ctx: any) {
     // const pathXml = `${lidoBaseUrl}${lessonId}/index.xml`;
     // setBasePath(pathBase);
     // setXmlPath(pathXml);
-    const explicitZipUrl =
-      urlSearchParams.get('zipUrl') ?? state?.zipUrl ?? null;
-
     if (explicitZipUrl) {
+      setPlayerLanguage(await playerLanguagePromise);
       setZipUrl(explicitZipUrl);
       setIsLoading(false);
       setIsReady(true);
       return;
     }
 
-    const bundleZipUrls = getCachedGrowthBookFeatureValue<string[]>(
-      BUNDLE_ZIP_URLS,
-      getBundleZipUrlsForEnv(),
-    );
-    const resolvedZipUrl = await resolveLessonZipUrl(bundleZipUrls, lessonId);
+    const resolvedZipUrl = await webZipUrlPromise;
     if (!resolvedZipUrl) {
       logger.error('[LidoPlayer] No working ZIP URL found for lesson');
       presentToast();
@@ -248,6 +268,7 @@ export async function initializeLidoPlayer(ctx: any) {
 
     setZipUrl(resolvedZipUrl);
   }
+  setPlayerLanguage(await playerLanguagePromise);
   setIsLoading(false);
   setIsReady(true); // ONLY NOW allow the Web Component to mount
 }

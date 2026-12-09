@@ -41,7 +41,7 @@ import okhttp3.Response;
 @CapacitorPlugin(name = "LessonBundle")
 public class LessonBundlePlugin extends Plugin {
     private static final String TAG = "LessonBundle";
-    private static final int BUFFER_SIZE = 8192;
+    private static final int BUFFER_SIZE = 64 * 1024;
     private static final int CONNECT_TIMEOUT_MS = 10000;
     private static final int READ_TIMEOUT_MS = 10000;
     private static final long LAUNCHER_CACHE_TIMEOUT_SECONDS = 5;

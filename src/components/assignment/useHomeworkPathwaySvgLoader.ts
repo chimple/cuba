@@ -58,6 +58,7 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
     loadSvgRequestIdRef,
     onHomeworkComplete,
     placeElement,
+    preloadAllLessonImages,
     reloadHomeworkPathway,
     rewardBoxVariant,
     rewardText,
@@ -227,6 +228,10 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
       })();
 
       const lessons = lessonsToRender.map((item) => item.lesson);
+      // Preload lesson art in the background; pathway rendering can use its fallback timer.
+      void preloadAllLessonImages(lessons).catch((error: unknown) => {
+        logger.warn('Failed to preload homework lesson images', error);
+      });
       const currentStudent = Util.getCurrentStudent();
       if (!isStickerBookCelebrationPopupOn) {
         clearPendingHomeworkStickerPreviewState();
@@ -433,16 +438,23 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
         sessionStorage.removeItem(PENDING_HOMEWORK_REWARD_TRANSITION_KEY);
       }
 
-      const resolvedLessonImageUrls = await resolvedLessonImageUrlsPromise;
-      const resolvedHaloSrc =
+      // These independent lookups run together; getPathwayImageSrc lets rendering
+      // proceed with the source URL while a slow native cache download continues.
+      const [
+        resolvedLessonImageUrls,
+        resolvedHaloSrc,
+        resolvedPointerSrc,
+        resolvedStickerImageSrc,
+      ] = await Promise.all([
+        resolvedLessonImageUrlsPromise,
         typeof haloPath === 'string'
-          ? await getPathwayImageSrc(haloPath)
-          : haloPath;
-      const resolvedPointerSrc = await resolvedPointerSrcPromise;
-      const resolvedStickerImageSrc =
+          ? getPathwayImageSrc(haloPath)
+          : Promise.resolve(haloPath),
+        resolvedPointerSrcPromise,
         typeof stickerPreviewPayload?.nextStickerImage === 'string'
-          ? await getPathwayImageSrc(stickerPreviewPayload.nextStickerImage)
-          : null;
+          ? getPathwayImageSrc(stickerPreviewPayload.nextStickerImage)
+          : Promise.resolve(null),
+      ]);
 
       let chimple: SVGForeignObjectElement | null = null;
       chimple = document.createElementNS(
@@ -558,6 +570,7 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
     loadHaloAnimation,
     loadPathwayContent,
     placeElement,
+    preloadAllLessonImages,
     rewardText,
     rewardBoxVariant,
     setHasTodayReward,

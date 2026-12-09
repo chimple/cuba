@@ -428,53 +428,58 @@ export class PredictiveDownloadService {
     }
 
     let downloadIndex = 0;
-    await Util.enqueueLessonBundleTask(async () => {
-      await runBackgroundWorkerStreamingLessonZips(
-        { concurrency: 1, lessons },
-        async ({ lessonId, dbVersion, arrayBuffer }) => {
-          downloadIndex += 1;
-          const context = courseByBundleId.get(lessonId);
-          logger.info('[***] Downloading lesson', {
-            page:
-              typeof window === 'undefined'
-                ? 'unknown'
-                : window.location.pathname,
-            download: context?.download ?? 'unknown',
-            subject: context?.subject ?? 'unknown',
-            downloading: `${downloadIndex}/${lessons.length}`,
-            courseId: context?.courseId ?? 'unknown',
-            courseName: context?.courseName ?? null,
-            lessonId,
-          });
-          try {
-            const extracted = await Util.extractDownloadedLessonZip(
-              lessonId,
-              arrayBuffer,
-              dbVersion,
-            );
-            if (!extracted) throw new Error(`Failed to extract ${lessonId}`);
-            if (context) {
-              const counts = downloadedByCourse.get(context.courseId);
-              if (counts) {
-                if (context.download === 'assignment')
-                  counts.assignmentsDownloaded += 1;
-                if (context.download === 'assessment')
-                  counts.assessmentsDownloaded += 1;
-                if (context.download === 'normal')
-                  counts.lessonsDownloaded += 1;
-              }
-            }
-          } catch (error) {
-            // Resolve this lesson so one bad ZIP cannot block the next one.
-            logger.info('[***] Lesson skipped', {
-              lessonId,
-              error,
-            });
+    const handleDownloadedLesson: Parameters<
+      typeof runBackgroundWorkerStreamingLessonZips
+    >[1] = async ({ lessonId, dbVersion, arrayBuffer }) => {
+      downloadIndex += 1;
+      const context = courseByBundleId.get(lessonId);
+      logger.info('[***] Downloading lesson', {
+        page:
+          typeof window === 'undefined' ? 'unknown' : window.location.pathname,
+        download: context?.download ?? 'unknown',
+        subject: context?.subject ?? 'unknown',
+        downloading: `${downloadIndex}/${lessons.length}`,
+        courseId: context?.courseId ?? 'unknown',
+        courseName: context?.courseName ?? null,
+        lessonId,
+      });
+      try {
+        const extracted = await Util.extractDownloadedLessonZip(
+          lessonId,
+          arrayBuffer,
+          dbVersion,
+        );
+        if (!extracted) throw new Error(`Failed to extract ${lessonId}`);
+        if (context) {
+          const counts = downloadedByCourse.get(context.courseId);
+          if (counts) {
+            if (context.download === 'assignment')
+              counts.assignmentsDownloaded += 1;
+            if (context.download === 'assessment')
+              counts.assessmentsDownloaded += 1;
+            if (context.download === 'normal') counts.lessonsDownloaded += 1;
           }
-        },
-      );
-      return true;
-    });
+        }
+      } catch (error) {
+        // Resolve this lesson so one bad ZIP cannot block the next one.
+        logger.info('[***] Lesson skipped', {
+          lessonId,
+          error,
+        });
+      }
+    };
+
+    // Yield between background ZIPs so a tapped lesson can start before later predictions.
+    for (const lesson of lessons) {
+      await Util.enqueueLessonBundleTask(async () => {
+        if (await this.isCached(lesson.lessonId, lesson.dbVersion)) return true;
+        await runBackgroundWorkerStreamingLessonZips(
+          { concurrency: 1, lessons: [lesson] },
+          handleDownloadedLesson,
+        );
+        return true;
+      });
+    }
     logger.info('[***] Downloaded counts by course', {
       downloadedByCourse: [...downloadedByCourse.values()],
     });
@@ -485,7 +490,7 @@ export class PredictiveDownloadService {
     version: number | null,
   ): Promise<boolean> {
     try {
-      await Filesystem.readFile({
+      await Filesystem.stat({
         path: `${lessonId}/config.json`,
         directory: Directory.External,
       });

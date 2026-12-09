@@ -87,9 +87,11 @@ jest.mock('./Assignment', () => (props: any) => (
 ));
 jest.mock('./LiveQuiz', () => () => <div data-testid="livequiz-tab" />);
 jest.mock('./SearchLesson', () => () => <div data-testid="search-tab" />);
-jest.mock('../components/SkeltonLoading', () => () => (
-  <div data-testid="skeleton" />
-));
+jest.mock('../components/SkeltonLoading', () => ({
+  __esModule: true,
+  default: ({ isLoading }: { isLoading: boolean }) =>
+    isLoading ? <div data-testid="skeleton" /> : null,
+}));
 jest.mock(
   '../components/WinterCampaignPopup/WinterCampaignPopupGating',
   () => () => <div data-testid="winter-campaign-gating" />,
@@ -300,6 +302,50 @@ describe('Home page (Home tab)', () => {
       await new Promise((resolve) => setTimeout(resolve, 650));
     });
     expect(screen.queryByTestId('assignment-tab')).not.toBeInTheDocument();
+  });
+
+  test('shows the Home pathway without a return skeleton', () => {
+    mockLocationState = { fromLido: true };
+
+    render(<Home />);
+
+    expect(screen.getByTestId('learning-pathway')).toBeInTheDocument();
+    expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
+  });
+
+  test('keeps Homework visible while reward data refreshes after a lesson', async () => {
+    mockLocationSearch = '?tab=ASSIGNMENT&continue=true';
+    mockLocationState = { fromLido: true, isHomework: true };
+    let finishRewardLookup = () => {};
+    const rewardLookup = new Promise<[]>((resolve) => {
+      finishRewardLookup = () => resolve([]);
+    });
+    (Util.getAllUnlockedRewards as jest.Mock).mockReturnValue(rewardLookup);
+
+    render(<Home />);
+
+    expect(screen.getByTestId('assignment-tab')).toBeInTheDocument();
+    expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
+    await act(async () => {
+      finishRewardLookup();
+      await rewardLookup;
+    });
+  });
+
+  test('keeps Homework visible when the reward refresh fails', async () => {
+    mockLocationSearch = '?tab=ASSIGNMENT&continue=true';
+    mockLocationState = { fromLido: true, isHomework: true };
+    (Util.getAllUnlockedRewards as jest.Mock).mockRejectedValueOnce(
+      new Error('Reward lookup failed'),
+    );
+
+    render(<Home />);
+
+    await waitFor(() => {
+      expect(Util.getAllUnlockedRewards).toHaveBeenCalled();
+    });
+    expect(screen.getByTestId('assignment-tab')).toBeInTheDocument();
+    expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
   });
 
   // Covers: navigates to subjects tab from header icon

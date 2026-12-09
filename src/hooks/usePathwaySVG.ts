@@ -339,6 +339,7 @@ export function usePathwaySVG({
         mysteryBox2,
         mysteryBox3,
         halo,
+        resolvedLessonImageUrls,
       ] = await Promise.all([
         stickerPreviewPromise,
         stickerCompletionPromise,
@@ -375,6 +376,17 @@ export function usePathwaySVG({
           '/pathwayAssets/English/mysteryBox3.svg',
         ),
         loadHalo(),
+        // Lesson images do not depend on the SVG template or reward lookup.
+        mapInBatches(lessons, 5, async (lesson) => {
+          const isValidUrl =
+            typeof lesson.image === 'string' &&
+            /^(https?:\/\/|\/)/.test(lesson.image);
+          const lessonImageUrl = isValidUrl
+            ? (lesson.image ?? 'assets/icons/DefaultIcon.png')
+            : 'assets/icons/DefaultIcon.png';
+
+          return await getCachedImageSrc(lessonImageUrl);
+        }),
       ]);
       const shouldWaitForRewardAnimationBeforeSticker =
         typeof newRewardIdFromCheck === 'string' && isRewardFeatureEnabled;
@@ -422,29 +434,15 @@ export function usePathwaySVG({
         }
       }
 
-      const resolvedLessonImageUrls = await mapInBatches(
-        lessons,
-        5,
-        async (lesson) => {
-          const isValidUrl =
-            typeof lesson.image === 'string' &&
-            /^(https?:\/\/|\/)/.test(lesson.image);
-          const lessonImageUrl = isValidUrl
-            ? (lesson.image ?? 'assets/icons/DefaultIcon.png')
-            : 'assets/icons/DefaultIcon.png';
-
-          return await getCachedImageSrc(lessonImageUrl);
-        },
-      );
-      const resolvedHaloSrc =
-        typeof halo === 'string' ? await getCachedImageSrc(halo) : null;
-      const resolvedPointerSrc = await getCachedImageSrc(
-        '/pathwayAssets/touchpointer.svg',
-      );
-      const resolvedStickerImageSrc =
-        typeof stickerPreviewPayload?.nextStickerImage === 'string'
-          ? await getCachedImageSrc(stickerPreviewPayload.nextStickerImage)
-          : null;
+      // These assets are independent, so start them before waiting to render.
+      const [resolvedHaloSrc, resolvedPointerSrc, resolvedStickerImageSrc] =
+        await Promise.all([
+          typeof halo === 'string' ? getCachedImageSrc(halo) : null,
+          getCachedImageSrc('/pathwayAssets/touchpointer.svg'),
+          typeof stickerPreviewPayload?.nextStickerImage === 'string'
+            ? getCachedImageSrc(stickerPreviewPayload.nextStickerImage)
+            : null,
+        ]);
 
       // Build SVG in next frame to keep main thread responsive
       renderPathwaySvgScene({

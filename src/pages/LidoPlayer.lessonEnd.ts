@@ -119,10 +119,24 @@ export const handleLidoLessonEnd = async (ctx: any, e: any) => {
       );
       return;
     }
+    const learning_path: boolean = state?.learning_path ?? false;
+    const is_homework: boolean = state?.isHomework ?? false;
+    const homeworkIndex: number | undefined = state?.homeworkIndex;
+    const isReward: boolean = state?.reward ?? false;
+    // Reward eligibility is read-only and can overlap result metadata lookups.
+    const rewardEligibilityPromise =
+      !isReward && (learning_path || is_homework)
+        ? Util.shouldGiveDailyReward()
+        : null;
     const assignment = state.assignment;
     const currentCourseId = courseDetail?.id ?? courseDocId ?? '';
+    // Course metadata and class membership are independent result inputs.
+    const [coursePalContext, isStudentLinked] = await Promise.all([
+      getCoursePalContext(currentCourseId),
+      api.isStudentLinked(currentStudent.id),
+    ]);
     const { subjectId: courseSubjectId, hasFramework: courseHasFramework } =
-      await getCoursePalContext(currentCourseId);
+      coursePalContext;
     const skillId: string | undefined = state.skillId;
     let normalizedSkillId =
       courseHasFramework &&
@@ -130,35 +144,43 @@ export const handleLidoLessonEnd = async (ctx: any, e: any) => {
       skillId.trim().length > 0
         ? skillId.trim()
         : undefined;
-
-    if (courseHasFramework && !normalizedSkillId) {
-      const normalizeIdentifier = (value: unknown) =>
-        typeof value === 'string' && value.trim().length > 0
-          ? value.trim()
-          : undefined;
-      const lessonIdentifiers = Array.from(
-        new Set(
-          [
-            lessonDetail?.lido_lesson_id,
-            lessonId,
-            lessonDetail?.cocos_lesson_id,
-            lesson.id,
-          ]
-            .map(normalizeIdentifier)
-            .filter((id): id is string => !!id),
-        ),
-      );
-      for (const lessonIdentifier of lessonIdentifiers) {
-        const skills = await api.getSkillByLessonIdentifier(lessonIdentifier);
-        for (const skill of skills) {
-          if (await doesSkillBelongToCourseSubject(courseSubjectId, skill.id)) {
-            normalizedSkillId = skill.id;
-            break;
+    let normalizedSkillBelongsToCourseSubject = false;
+    const skillResolutionPromise = (async () => {
+      let resolvedSkillId = normalizedSkillId;
+      let belongsToCourseSubject = false;
+      if (courseHasFramework && !resolvedSkillId) {
+        const normalizeIdentifier = (value: unknown) =>
+          typeof value === 'string' && value.trim().length > 0
+            ? value.trim()
+            : undefined;
+        const lessonIdentifiers = Array.from(
+          new Set(
+            [
+              lessonDetail?.lido_lesson_id,
+              lessonId,
+              lessonDetail?.cocos_lesson_id,
+              lesson.id,
+            ]
+              .map(normalizeIdentifier)
+              .filter((id): id is string => !!id),
+          ),
+        );
+        for (const lessonIdentifier of lessonIdentifiers) {
+          const skills = await api.getSkillByLessonIdentifier(lessonIdentifier);
+          for (const skill of skills) {
+            if (
+              await doesSkillBelongToCourseSubject(courseSubjectId, skill.id)
+            ) {
+              resolvedSkillId = skill.id;
+              belongsToCourseSubject = true;
+              break;
+            }
           }
+          if (resolvedSkillId) break;
         }
-        if (normalizedSkillId) break;
       }
-    }
+      return { skillId: resolvedSkillId, belongsToCourseSubject };
+    })();
     // const currentStudent = api.currentStudent;
     const data = lessonData;
     // Assessment launches carry the assignment ID directly, so save results against that row.
@@ -186,41 +208,44 @@ export const handleLidoLessonEnd = async (ctx: any, e: any) => {
       activitiesScoresStr = scoresList.map((item) => item.result).join(',');
     }
 
-    const isStudentLinked = await api.isStudentLinked(currentStudent.id);
     let classId;
     let schoolId;
     let chapter_id;
     if (isStudentLinked) {
-      const studentResult = await api.getStudentClassesAndSchools(
-        currentStudent.id,
-      );
+      const [skillResolution, studentResult] = await Promise.all([
+        skillResolutionPromise,
+        api.getStudentClassesAndSchools(currentStudent.id),
+      ]);
+      normalizedSkillId = skillResolution.skillId;
+      normalizedSkillBelongsToCourseSubject =
+        skillResolution.belongsToCourseSubject;
       if (!!studentResult && studentResult.classes.length > 0) {
         classId = studentResult.classes[0].id;
         schoolId = studentResult.schools[0].id;
       }
-      if (!assignmentId) {
-        const result = await api.getPendingAssignmentForLesson(
-          lesson.id,
-          classId ?? '',
-          currentStudent.id,
-        );
-        if (result) {
-          assignmentId = result?.id;
-        }
-      }
-      chapter_id = await api.getChapterByLesson(lesson.id, classId);
+      const [pendingAssignment, chapter] = await Promise.all([
+        assignmentId
+          ? Promise.resolve(null)
+          : api.getPendingAssignmentForLesson(
+              lesson.id,
+              classId ?? '',
+              currentStudent.id,
+            ),
+        api.getChapterByLesson(lesson.id, classId),
+      ]);
+      if (pendingAssignment) assignmentId = pendingAssignment.id;
+      chapter_id = chapter;
     } else {
-      chapter_id = await api.getChapterByLesson(
-        lesson.id,
-        undefined,
-        currentStudent.id,
-      );
+      const [skillResolution, chapter] = await Promise.all([
+        skillResolutionPromise,
+        api.getChapterByLesson(lesson.id, undefined, currentStudent.id),
+      ]);
+      normalizedSkillId = skillResolution.skillId;
+      normalizedSkillBelongsToCourseSubject =
+        skillResolution.belongsToCourseSubject;
+      chapter_id = chapter;
     }
 
-    // Check if the game was played from `learning_pathway`
-    const learning_path: boolean = state?.learning_path ?? false;
-    const is_homework: boolean = state?.isHomework ?? false;
-    const homeworkIndex: number | undefined = state?.homeworkIndex;
     const storedLessonTime = scoresList.reduce(
       (total, item) => total + (item.timeSpent ?? 0),
       0,
@@ -274,10 +299,9 @@ export const handleLidoLessonEnd = async (ctx: any, e: any) => {
     avatarObj.weeklyTimeSpent['sec'] = computeSec;
     avatarObj.weeklyPlayedLesson++;
     setGameResult(data);
-    const isReward: boolean = state?.reward ?? false;
     const shouldGiveDailyReward =
       isReward ||
-      ((learning_path || is_homework) && (await Util.shouldGiveDailyReward()));
+      (rewardEligibilityPromise !== null && (await rewardEligibilityPromise));
     if (shouldGiveDailyReward) {
       sessionStorage.setItem(REWARD_LESSON, 'true');
     }
@@ -286,10 +310,12 @@ export const handleLidoLessonEnd = async (ctx: any, e: any) => {
     let canUseSkillForAbility = false;
     if (normalizedSkillId && courseHasFramework) {
       try {
-        canUseSkillForAbility = await doesSkillBelongToCourseSubject(
-          courseSubjectId,
-          normalizedSkillId,
-        );
+        canUseSkillForAbility =
+          normalizedSkillBelongsToCourseSubject ||
+          (await doesSkillBelongToCourseSubject(
+            courseSubjectId,
+            normalizedSkillId,
+          ));
 
         if (canUseSkillForAbility) {
           abilityUpdates = await palUtil.updateAndGetAbilities({

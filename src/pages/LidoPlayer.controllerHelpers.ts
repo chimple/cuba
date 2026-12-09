@@ -68,9 +68,12 @@ export const createLidoPlayerControllerHelpers = (ctx: any) => {
     };
   };
 
-  const resolveLidoPlayerLanguage = async (): Promise<string> => {
+  const resolveLidoPlayerLanguage = async (
+    studentContext?: Awaited<ReturnType<typeof resolveStudentContext>>,
+  ): Promise<string> => {
     const authCurrentUser = ServiceConfig.getI().authHandler.currentUser as any;
-    const { student } = await resolveStudentContext();
+    const { student } =
+      studentContext ?? (await resolveStudentContext());
     const languageId = student?.language_id ?? authCurrentUser?.language_id;
 
     if (!languageId) {

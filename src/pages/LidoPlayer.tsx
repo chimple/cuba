@@ -7,6 +7,8 @@ import ScoreCard from '../components/scorecards/ScoreCard';
 import { useLidoPlayerController } from './useLidoPlayerController';
 import { StorageManager } from '../utility/storageManager';
 
+const LIDO_HOME_TAG = 'lido-home';
+
 interface LidoPlayerViewProps {
   basePath?: string;
   courseDetail?: TableTypes<'course'>;
@@ -82,7 +84,7 @@ const LidoPlayer: FC = () => {
 
     const player = playerRef.current as
       | (HTMLElement & {
-          componentOnReady?: () => Promise<unknown>;
+          componentOnReady?: () => Promise<HTMLElement>;
         })
       | null;
 
@@ -94,6 +96,14 @@ const LidoPlayer: FC = () => {
         if (player.componentOnReady) {
           await player.componentOnReady();
         }
+        // The wrapper resolves before its child finishes extracting and parsing the lesson.
+        await customElements.whenDefined(LIDO_HOME_TAG);
+        const game = player.querySelector(LIDO_HOME_TAG) as
+          | (HTMLElement & {
+              componentOnReady?: () => Promise<HTMLElement>;
+            })
+          | null;
+        if (game?.componentOnReady) await game.componentOnReady();
       } finally {
         if (!cancelled) setIsPlayerLoaded(true);
       }
@@ -107,7 +117,9 @@ const LidoPlayer: FC = () => {
 
   return (
     <IonPage>
-      <Loading isLoading={isLoading || (isReady && !isPlayerLoaded)} />
+      <Loading
+        isLoading={isLoading || (isReady && !showDialogBox && !isPlayerLoaded)}
+      />
       {showDialogBox && (
         <ScoreCard
           score={
