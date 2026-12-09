@@ -62,7 +62,9 @@ const SelectChapter: FC<{
                     webSrc={chapter.image || 'assets/icons/DefaultIcon.png'}
                     enableOfflineDownload={true}
                     imageWidth={'100%'}
-                    imageHeight={'auto'}
+                    // The chapter card has a fixed-size icon area; keep the
+                    // image box fixed while the source is being resolved.
+                    imageHeight={'100%'}
                   />
                 </div>
                 <div className="selectchapter-title">

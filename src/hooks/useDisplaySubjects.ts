@@ -28,6 +28,53 @@ import { Timestamp } from 'firebase/firestore';
 
 const localData: any = {};
 let localStorageData: any = {};
+
+// Keep curriculum data for the active student while navigating between the
+// subjects, chapters, and lessons screens. The hook can mount again when the
+// route changes, so component state alone is not enough to avoid duplicate
+// requests.
+const screenCache: {
+  studentId?: string;
+  courses?: TableTypes<'course'>[];
+  lessonResultMap?: { [lessonDocId: string]: TableTypes<'result'> };
+  gradesByCourse: Record<
+    string,
+    { grades: TableTypes<'grade'>[]; courses: TableTypes<'course'>[] }
+  >;
+  chaptersByCourse: Record<string, Chapter[]>;
+  lessonsByChapter: Record<string, TableTypes<'lesson'>[]>;
+} = { gradesByCourse: {}, chaptersByCourse: {}, lessonsByChapter: {} };
+
+// Match the pathway loaders: resolve visible artwork before exposing the next
+// screen, so the browser never paints an unloaded icon at its intrinsic size.
+const preloadedIconSources = new Set<string>();
+const preloadIcon = (src?: string | null): Promise<void> => {
+  if (!src || preloadedIconSources.has(src)) return Promise.resolve();
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = image.onerror = () => {
+      preloadedIconSources.add(src);
+      resolve();
+    };
+    image.src = src;
+  });
+};
+
+const preloadLessonIcons = (items: Array<{ image?: string | null }>) =>
+  Promise.all(
+    items.map((item) =>
+      preloadIcon(
+        item.image && /^(https?:\/\/|\/)/.test(item.image)
+          ? item.image
+          : 'assets/icons/DefaultIcon.png',
+      ),
+    ),
+  ).then(() => undefined);
+
+const preloadChapterIcons = (items: Array<{ image?: string | null }>) =>
+  Promise.all(items.map((item) => preloadIcon(item.image))).then(
+    () => undefined,
+  );
 export const useDisplaySubjects = () => {
   enum STAGES {
     SUBJECTS,
@@ -35,7 +82,11 @@ export const useDisplaySubjects = () => {
     LESSONS,
   }
   const [stage, setStage] = useState(STAGES.SUBJECTS);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  // A remount of the tab should not briefly show its skeleton when the
+  // student data is already in the screen cache.
+  const [isLoading, setIsLoading] = useState<boolean>(
+    () => !screenCache.courses,
+  );
   const [courses, setCourses] = useState<TableTypes<'course'>[]>();
   const [currentCourse, setCurrentCourse] = useState<TableTypes<'course'>>();
   const [currentChapter, setCurrentChapter] = useState<TableTypes<'chapter'>>();
@@ -136,7 +187,6 @@ export const useDisplaySubjects = () => {
   }
 
   const getCourses = async (): Promise<Course[]> => {
-    setIsLoading(true);
     const currentStudent = await Util.getCurrentStudent();
     if (!currentStudent) {
       history.replace(PAGES.SELECT_MODE);
@@ -145,11 +195,38 @@ export const useDisplaySubjects = () => {
 
     const currClass = schoolUtil.getCurrentClass();
     if (!!currClass) setCurrentClass(currClass);
-    api.getStudentResultInMap(currentStudent.docId).then(async (res) => {
+
+    const studentId = currentStudent.id ?? currentStudent.docId;
+    if (screenCache.studentId !== studentId) {
+      screenCache.studentId = studentId;
+      screenCache.courses = undefined;
+      screenCache.lessonResultMap = undefined;
+      screenCache.gradesByCourse = {};
+      screenCache.chaptersByCourse = {};
+      screenCache.lessonsByChapter = {};
+    }
+
+    const hasCachedScreenData =
+      Boolean(screenCache.courses) && Boolean(screenCache.lessonResultMap);
+    if (!hasCachedScreenData) {
+      setIsLoading(true);
+    }
+
+    if (screenCache.lessonResultMap) {
+      setLessonResultMap(screenCache.lessonResultMap);
+    } else {
+      const res = await api.getStudentResultInMap(currentStudent.docId);
+      screenCache.lessonResultMap = res;
       localData.lessonResultMap = res;
       localStorageData.lessonResultMap = res;
       setLessonResultMap(res);
-    });
+    }
+
+    if (screenCache.courses) {
+      setCourses(screenCache.courses);
+      setIsLoading(false);
+      return screenCache.courses;
+    }
     const currMode = await schoolUtil.getCurrMode();
 
     const courses = await (currMode === MODES.SCHOOL && !!currClass
@@ -157,6 +234,7 @@ export const useDisplaySubjects = () => {
       : api.getCoursesForParentsStudent(currentStudent));
     localData.courses = courses;
     localStorageData.courses = courses;
+    screenCache.courses = courses;
     setCourses(courses);
     // addDataToLocalStorage();
     setIsLoading(false);
@@ -164,12 +242,19 @@ export const useDisplaySubjects = () => {
   };
 
   const getLessonsForChapter = async (chapter: Chapter): Promise<Lesson[]> => {
-    setIsLoading(true);
     if (!chapter) {
-      setIsLoading(false);
       return [];
     }
+    const cachedLessons = screenCache.lessonsByChapter[chapter.id];
+    if (cachedLessons) {
+      localData.lessons = cachedLessons;
+      setLessons(cachedLessons);
+      return cachedLessons;
+    }
+    setIsLoading(true);
     const lessons = await api.getLessonsForChapter(chapter);
+    await preloadLessonIcons(lessons);
+    screenCache.lessonsByChapter[chapter.id] = lessons;
     localData.lessons = lessons;
     setLessons(lessons);
     setIsLoading(false);
@@ -202,8 +287,16 @@ export const useDisplaySubjects = () => {
     }
   };
   const onCourseChanges = async (course: Course) => {
+    const cachedGradesMap = screenCache.gradesByCourse[course.id];
     const gradesMap: { grades: Grade[]; courses: Course[] } =
-      await api.getDifferentGradesForCourse(course);
+      cachedGradesMap ?? (await api.getDifferentGradesForCourse(course));
+    screenCache.gradesByCourse[course.id] = gradesMap;
+    const cachedChapters = screenCache.chaptersByCourse[course.id];
+    const courseChapters = cachedChapters ?? course.chapters ?? [];
+    screenCache.chaptersByCourse[course.id] = courseChapters;
+    // Keep the chapter list attached to the course object consumed by
+    // SelectChapter, even when the subject screen remounts.
+    course = { ...course, chapters: courseChapters };
     const currentGrade = gradesMap.grades.find(
       (grade) => grade.docId === course.grade.id,
     );
@@ -212,6 +305,7 @@ export const useDisplaySubjects = () => {
     localStorageData.currentGrade = localData.currentGrade;
     localData.gradesMap = gradesMap;
     localStorageData.gradesMap = localData.gradesMap;
+    await preloadChapterIcons(course.chapters ?? []);
     localData.currentCourse = course;
     localStorageData.currentCourseId = course.docId;
     setCurrentGrade(currentGrade ?? gradesMap.grades[0]);
