@@ -332,6 +332,10 @@ export const createLoginPrimaryAuthHandlers = (ctx: any) => {
       });
 
       // now safe to use user.id
+      logger.info('[GoogleLogin] redirect input', {
+        userId: ok.user.id,
+        isOpsUser: ok.isSpl,
+      });
       const schools = await getSchoolsForUser(ok.user.id);
       await redirectUser(schools, ok.isSpl);
     } catch (e) {

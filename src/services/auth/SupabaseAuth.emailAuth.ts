@@ -36,6 +36,7 @@ import { normalizeTcVersion } from '../../utility/termsAndConditions';
 import {
   clearWebGoogleLoginPending,
   markWebGoogleLoginPending,
+  markWebGoogleLoginFlow,
 } from './webGoogleLoginLoading';
 
 export class SupabaseAuthEmailAuth {
@@ -288,6 +289,7 @@ export class SupabaseAuthEmailAuth {
       } else {
         const redirectTo = `${window.location.origin}${BASE_NAME}`;
         markWebGoogleLoginPending();
+        markWebGoogleLoginFlow();
         const { error } = await this._auth.signInWithOAuth({
           provider: 'google',
           options: {
@@ -340,6 +342,10 @@ export class SupabaseAuthEmailAuth {
         data.session,
         tcAgreedVersion,
       );
+      logger.info('[GoogleLogin] initializeUserRecord result', {
+        userId: data.user?.id ?? null,
+        isOpsUser: initResult?.isSpl ?? false,
+      });
       const userData = await api.getUserByDocId(data.user?.id ?? '');
       return {
         user: data.user,

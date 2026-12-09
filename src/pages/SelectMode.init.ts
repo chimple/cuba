@@ -15,6 +15,7 @@ import { schoolUtil } from '../utility/schoolUtil';
 import { Util } from '../utility/util';
 import logger from '../utility/logger';
 import { getInitialSelectedClass } from './SelectMode.helpers';
+import { consumeWebGoogleLoginFlow } from '../services/auth/webGoogleLoginLoading';
 export const initializeSelectMode = async (ctx: any) => {
   const {
     api,
@@ -43,9 +44,22 @@ export const initializeSelectMode = async (ctx: any) => {
     setTeacherAppSchoolList,
     tempSchoolList,
   } = ctx;
+  const isGoogleLoginFlow = consumeWebGoogleLoginFlow();
+  const googleLog = (
+    message: string,
+    details: Record<string, unknown> = {},
+  ) => {
+    if (isGoogleLoginFlow) logger.info(message, details);
+  };
   const urlParams = getAppSearchParams();
   const setTab = urlParams.get('tab');
   const currentMode = await schoolUtil.getCurrMode();
+  googleLog('[GoogleLogin] select-mode redirect input', {
+    userId: currentUser?.id ?? null,
+    currentMode: currentMode ?? null,
+    isOpsUser,
+    path: location.pathname,
+  });
   const isSchoolMode =
     currentMode === MODES.SCHOOL || currentMode === MODES.TEACHER_SCHOOL;
   let restoredSchoolForMode: TableTypes<'school'> | undefined;
@@ -56,6 +70,10 @@ export const initializeSelectMode = async (ctx: any) => {
 
   await applyOrientationForMode(currentMode);
   if (currentMode === MODES.TEACHER_HOME) {
+    googleLog('[GoogleLogin] select-mode redirect decision', {
+      destination: PAGES.DISPLAY_STUDENT,
+      reason: 'saved current mode is teacher home',
+    });
     history.replace(PAGES.DISPLAY_STUDENT);
     return;
   }
@@ -99,9 +117,17 @@ export const initializeSelectMode = async (ctx: any) => {
   if (currentMode === MODES.PARENT) {
     const student = Util.getCurrentStudent();
     if (student) {
+      googleLog('[GoogleLogin] select-mode redirect decision', {
+        destination: PAGES.HOME,
+        reason: 'saved current mode is parent with current student',
+      });
       history.replace(PAGES.HOME);
       return;
     }
+    googleLog('[GoogleLogin] select-mode redirect decision', {
+      destination: PAGES.DISPLAY_STUDENT,
+      reason: 'saved current mode is parent',
+    });
     history.replace(PAGES.DISPLAY_STUDENT);
     return;
   } else if (
@@ -137,8 +163,16 @@ export const initializeSelectMode = async (ctx: any) => {
       setStage(STAGES.MODE);
     }
   } else if (currentMode === MODES.TEACHER) {
+    googleLog('[GoogleLogin] select-mode redirect decision', {
+      destination: PAGES.DISPLAY_SCHOOLS,
+      reason: 'saved current mode is teacher',
+    });
     return history.replace(PAGES.DISPLAY_SCHOOLS);
   } else if (currentMode === MODES.OPS_CONSOLE) {
+    googleLog('[GoogleLogin] select-mode redirect decision', {
+      destination: PAGES.SIDEBAR_PAGE,
+      reason: 'saved current mode is ops console',
+    });
     history.replace(PAGES.SIDEBAR_PAGE);
     return;
   }
@@ -146,6 +180,12 @@ export const initializeSelectMode = async (ctx: any) => {
   const currUser = await auth.getCurrentUser();
   if (!currUser) return;
   const allSchool = await api.getSchoolsForUser(currUser.id);
+  googleLog('[GoogleLogin] select-mode schools loaded', {
+    userId: currUser.id,
+    schoolCount: allSchool?.length ?? 0,
+    schoolRoles: allSchool?.map((school) => school.role) ?? [],
+    isOpsUser,
+  });
   const hasAutoUserRoleFromSchoolEntries = allSchool.some((schoolEntry: any) =>
     isAutoUserRole(schoolEntry.role),
   );
@@ -264,6 +304,10 @@ export const initializeSelectMode = async (ctx: any) => {
 
   // If user is ops or program user
   if (isOpsUser) {
+    googleLog('[GoogleLogin] select-mode redirect decision', {
+      destination: PAGES.SIDEBAR_PAGE,
+      reason: 'isOpsUser is true',
+    });
     await applyOrientationForMode(MODES.OPS_CONSOLE);
     schoolUtil.setCurrMode(MODES.OPS_CONSOLE);
     history.replace(PAGES.SIDEBAR_PAGE);
@@ -272,6 +316,13 @@ export const initializeSelectMode = async (ctx: any) => {
     const students = await api.getParentStudentProfiles();
 
     if (!allSchool || allSchool.length < 1) {
+      googleLog('[GoogleLogin] select-mode redirect decision', {
+        destination:
+          students && students.length === 0
+            ? PAGES.CREATE_STUDENT
+            : PAGES.DISPLAY_STUDENT,
+        reason: 'non-ops user has no schools',
+      });
       await applyOrientationForMode(MODES.PARENT);
       api.currentMode = MODES.PARENT;
       schoolUtil.setCurrMode(MODES.PARENT);
@@ -362,6 +413,10 @@ export const initializeSelectMode = async (ctx: any) => {
       return;
     } else if (shouldUseEmptySchoolFallback) {
       // Teacher logic
+      googleLog('[GoogleLogin] select-mode redirect decision', {
+        destination: PAGES.DISPLAY_SCHOOLS,
+        reason: 'empty school fallback teacher logic',
+      });
       await applyOrientationForMode(MODES.TEACHER);
       schoolUtil.setCurrMode(MODES.TEACHER);
       history.replace(PAGES.DISPLAY_SCHOOLS);
