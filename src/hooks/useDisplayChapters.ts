@@ -27,6 +27,41 @@ import { registerBackButtonHandler } from '../common/backButtonRegistry';
 import logger from '../utility/logger';
 
 const localData: any = {};
+const preloadedLessonImages = new Set<string>();
+const preloadLessonImages = async (lessons: TableTypes<'lesson'>[]) => {
+  const sources = lessons
+    .map((lesson) => lesson.image)
+    .filter(
+      (source): source is string =>
+        !!source && !preloadedLessonImages.has(source),
+    );
+  if (!sources.length) {
+    return;
+  }
+  await Promise.all(
+    sources.map(
+      (source) =>
+        new Promise<void>((resolve) => {
+          const image = new Image();
+          image.onload = image.onerror = () => {
+            preloadedLessonImages.add(source);
+            resolve();
+          };
+          image.src = source;
+        }),
+    ),
+  );
+};
+const displayChaptersCache: {
+  studentId?: string;
+  courses?: TableTypes<'course'>[];
+  lessonResultMap?: { [lessonDocId: string]: TableTypes<'result'> };
+  chaptersByCourse: Record<string, TableTypes<'chapter'>[]>;
+  lessonsByChapter: Record<string, TableTypes<'lesson'>[]>;
+} = {
+  chaptersByCourse: {},
+  lessonsByChapter: {},
+};
 // let localStorageData: any = {};
 export const useDisplayChapters = () => {
   enum STAGES {
@@ -35,7 +70,9 @@ export const useDisplayChapters = () => {
     LESSONS,
   }
   const [stage, setStage] = useState(STAGES.SUBJECTS);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(
+    () => !displayChaptersCache.courses,
+  );
   const [courses, setCourses] = useState<TableTypes<'course'>[]>();
   const [currentCourse, setCurrentCourse] = useState<TableTypes<'course'>>();
   const [currentChapter, setCurrentChapter] = useState<TableTypes<'chapter'>>();
@@ -59,6 +96,15 @@ export const useDisplayChapters = () => {
   const stageRef = useRef<STAGES>(stage);
   stageRef.current = stage;
   const api = ServiceConfig.getI().apiHandler;
+
+  const syncStudentCache = (studentId: string) => {
+    if (displayChaptersCache.studentId === studentId) return;
+    displayChaptersCache.studentId = studentId;
+    displayChaptersCache.courses = undefined;
+    displayChaptersCache.lessonResultMap = undefined;
+    displayChaptersCache.chaptersByCourse = {};
+    displayChaptersCache.lessonsByChapter = {};
+  };
 
   const searchParams = new URLSearchParams(location.search);
   const courseDocId = searchParams.get('courseDocId');
@@ -131,9 +177,11 @@ export const useDisplayChapters = () => {
       setLessons(localData.lessons);
       setCurrentGrade(localData.currentGrade);
       setCurrentCourse(localData.currentCourse);
-      const chapters = await api.getChaptersForCourse(
-        localData.currentCourse.id,
-      );
+      const courseId = localData.currentCourse.id;
+      const chapters =
+        displayChaptersCache.chaptersByCourse[courseId] ??
+        (await api.getChaptersForCourse(courseId));
+      displayChaptersCache.chaptersByCourse[courseId] = chapters;
       setChapters(chapters);
       setCurrentChapter(localData.currentChapter);
       if (localData.lessonResultMap) {
@@ -164,7 +212,10 @@ export const useDisplayChapters = () => {
       if (currentSelectedCourse) {
         const currentCourse = JSON.parse(currentSelectedCourse);
         setCurrentCourse(currentCourse);
-        const chapters = await api.getChaptersForCourse(currentCourse.id);
+        const chapters =
+          displayChaptersCache.chaptersByCourse[currentCourse.id] ??
+          (await api.getChaptersForCourse(currentCourse.id));
+        displayChaptersCache.chaptersByCourse[currentCourse.id] = chapters;
         setChapters(chapters);
         const currentSelectedChapter = localStorage.getItem(
           CURRENT_SELECTED_CHAPTER,
@@ -214,17 +265,27 @@ export const useDisplayChapters = () => {
   }
 
   const getCourses = async (): Promise<TableTypes<'course'>[]> => {
-    setIsLoading(true);
     const currentStudent = Util.getCurrentStudent();
     if (!currentStudent) {
       history.replace(PAGES.SELECT_MODE);
       return [];
     }
+    syncStudentCache(currentStudent.id);
+
+    if (displayChaptersCache.courses && displayChaptersCache.lessonResultMap) {
+      setCourses(displayChaptersCache.courses);
+      setLessonResultMap(displayChaptersCache.lessonResultMap);
+      setIsLoading(false);
+      return displayChaptersCache.courses;
+    }
+
+    setIsLoading(true);
 
     const currClass = schoolUtil.getCurrentClass();
     if (!!currClass) setCurrentClass(currClass);
 
     const res = await api.getStudentResultInMap(currentStudent.id);
+    displayChaptersCache.lessonResultMap = res;
     localData.lessonResultMap = res;
 
     setLessonResultMap(res);
@@ -235,6 +296,7 @@ export const useDisplayChapters = () => {
       ? api.getCoursesForClassStudent(currClass.id)
       : api.getCoursesForParentsStudent(currentStudent.id));
     localData.courses = courses;
+    displayChaptersCache.courses = courses;
 
     setCourses(courses);
 
@@ -245,15 +307,24 @@ export const useDisplayChapters = () => {
   const getLessonsForChapter = async (
     chapter: TableTypes<'chapter'>,
   ): Promise<TableTypes<'lesson'>[]> => {
-    setIsLoading(true);
-
     if (!chapter) {
-      setIsLoading(false);
       return [];
     }
 
+    const cachedLessons = displayChaptersCache.lessonsByChapter[chapter.id];
+    if (cachedLessons) {
+      await preloadLessonImages(cachedLessons);
+      setLessons(cachedLessons);
+      setIsLoading(false);
+      return cachedLessons;
+    }
+
+    setIsLoading(true);
+
     try {
       const lessons = await api.getLessonsForChapter(chapter.id);
+      displayChaptersCache.lessonsByChapter[chapter.id] = lessons;
+      await preloadLessonImages(lessons);
       // Retrieve existing data from local storage
       localData.lessons = lessons;
       setLessons(lessons);
@@ -284,8 +355,10 @@ export const useDisplayChapters = () => {
         return true;
       case STAGES.LESSONS:
         blockIonRouterBackUntilRef.current = Date.now() + 800;
-        delete localData.lessons;
-        setLessons(undefined);
+        // Keep the chapter lessons in memory. Re-entering the chapter should
+        // restore the existing cards without showing the skeleton again.
+        localData.lessons = lessons;
+        setLessons(lessons);
         setStage(STAGES.CHAPTERS);
         addStateTolocalStorage(STAGES.CHAPTERS);
         localStorage.removeItem(CURRENT_SELECTED_CHAPTER);
@@ -374,7 +447,10 @@ export const useDisplayChapters = () => {
     setCurrentGrade(selectedGrade);
     selectedGrade && addGradeToLocalStorage(selectedGrade);
     setLocalGradeMap(gradesMap);
-    const chapters = await api.getChaptersForCourse(course.id);
+    const cachedChapters = displayChaptersCache.chaptersByCourse[course.id];
+    const chapters =
+      cachedChapters ?? (await api.getChaptersForCourse(course.id));
+    displayChaptersCache.chaptersByCourse[course.id] = chapters;
     setChapters(chapters);
     setCurrentCourse(course);
     localStorage.setItem(CURRENT_SELECTED_COURSE, JSON.stringify(course));
@@ -390,7 +466,11 @@ export const useDisplayChapters = () => {
     localData.currentGrade = grade;
     setCurrentGrade(grade);
     addGradeToLocalStorage(grade);
-    const chapters = await api.getChaptersForCourse(currentCourse?.id ?? '');
+    const courseId = currentCourse?.id ?? '';
+    const chapters =
+      displayChaptersCache.chaptersByCourse[courseId] ??
+      (await api.getChaptersForCourse(courseId));
+    displayChaptersCache.chaptersByCourse[courseId] = chapters;
     setChapters(chapters);
     setCurrentCourse(currentCourse);
     localStorage.setItem(
