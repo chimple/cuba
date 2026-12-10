@@ -1,4 +1,7 @@
 {
+  "Campaign name cannot exceed 31 characters.": "अभियानाचे नाव 31 अक्षरांपेक्षा जास्त असू शकत नाही.",
+  "Heading cannot exceed 31 characters.": "शीर्षक 31 अक्षरांपेक्षा जास्त असू शकत नाही.",
+  "Subheading cannot exceed 27 characters.": "उपशीर्षक 27 अक्षरांपेक्षा जास्त असू शकत नाही.",
     "competition_homepage_pathways_completed": "मुख्यपृष्ठावर पूर्ण केलेले शिकण्याचे मार्ग",
     "competition_pathway_target_unavailable": "शिकण्याच्या मार्गांचे लक्ष्य उपलब्ध नाही",
     "Congratulations on getting first rank!": "पहिला क्रमांक मिळवल्याबद्दल अभिनंदन!",

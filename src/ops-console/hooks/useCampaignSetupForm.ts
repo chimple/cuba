@@ -459,8 +459,15 @@ export const useCampaignSetupForm = () => {
     setActiveStep(3);
   };
 
+  // Show title limits immediately because invalid input disables Next.
   const fieldError = (key: string) =>
-    submitAttempted ? validationErrors[key] : undefined;
+    submitAttempted ||
+    key.startsWith('titleTranslations.') ||
+    (key === 'campaignName' && form.campaignName.trim())
+      ? validationErrors[key]
+        ? t(validationErrors[key])
+        : undefined
+      : undefined;
 
   const rewardFieldError = (key: string) =>
     rewardSubmitAttempted ? rewardValidationErrors[key] : undefined;

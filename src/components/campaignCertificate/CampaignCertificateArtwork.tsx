@@ -45,12 +45,16 @@ const translated = (
 ) => String(translate(key, { ...variables, defaultValue }) || defaultValue);
 
 const textFit = (value: string, maxLength: number, width = 363) =>
-  value.length > maxLength
+  Array.from(value).length > maxLength
     ? { textLength: width, lengthAdjust: 'spacingAndGlyphs' as const }
     : {};
 
 const compactText = (value: string, maxLength: number) =>
-  value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
+  Array.from(value).length > maxLength
+    ? `${Array.from(value)
+        .slice(0, maxLength - 1)
+        .join('')}…`
+    : value;
 
 type Props = {
   certificate: CampaignCertificateData;
@@ -102,6 +106,9 @@ const CampaignCertificateArtwork = forwardRef<HTMLDivElement, Props>(
     const campaignTitle =
       certificate.certificateHeading ?? certificate.campaignName;
     const campaignSubtitle = certificate.certificateSubheading;
+    // Add space above and below the badge when a subtitle is present.
+    const contentOffset = campaignSubtitle ? 8 : 0;
+    const lowerContentOffset = contentOffset * 2;
 
     return (
       <div
@@ -194,13 +201,15 @@ const CampaignCertificateArtwork = forwardRef<HTMLDivElement, Props>(
               data-testid="campaign-certificate-rank"
               href={rankAssets[certificate.rank]}
               x="177"
-              y={showStudentName || campaignSubtitle ? '96' : '82'}
+              y={
+                (showStudentName || campaignSubtitle ? 96 : 82) + contentOffset
+              }
               width="112"
               height="112"
             />
             <text
               x="233"
-              y="221"
+              y={221 + lowerContentOffset}
               fontSize="14"
               fontWeight="600"
               {...textFit(congratulations, 48)}
@@ -209,15 +218,15 @@ const CampaignCertificateArtwork = forwardRef<HTMLDivElement, Props>(
             </text>
             <line
               x1="51.5"
-              y1="228"
+              y1={228 + lowerContentOffset}
               x2="414.5"
-              y2="228"
+              y2={228 + lowerContentOffset}
               stroke="#dadada"
               strokeWidth="0.901"
             />
             <text
               x="233"
-              y="242"
+              y={242 + lowerContentOffset}
               fontSize="14"
               fontWeight="600"
               {...textFit(encouragement, 53)}
@@ -226,21 +235,26 @@ const CampaignCertificateArtwork = forwardRef<HTMLDivElement, Props>(
             </text>
             <line
               x1="51.5"
-              y1="249"
+              y1={249 + lowerContentOffset}
               x2="414.5"
-              y2="249"
+              y2={249 + lowerContentOffset}
               stroke="#dadada"
               strokeWidth="0.901"
             />
 
-            <text x="86" y="277" fontSize="14" fontWeight="600">
+            <text
+              x="86"
+              y={277 + lowerContentOffset}
+              fontSize="14"
+              fontWeight="600"
+            >
               {formatCampaignEndDate(certificate.campaignEndDate)}
             </text>
             <line
               x1="44"
-              y1="285"
+              y1={285 + lowerContentOffset}
               x2="128"
-              y2="285"
+              y2={285 + lowerContentOffset}
               stroke="#dadada"
               strokeWidth="0.901"
             />
@@ -248,7 +262,7 @@ const CampaignCertificateArtwork = forwardRef<HTMLDivElement, Props>(
           <image
             href="/assets/icons/chimple learning logo for certificates.svg"
             x="281"
-            y="260"
+            y={260 + lowerContentOffset}
             width="138"
             height="22"
             aria-label="Chimple Learning"

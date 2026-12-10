@@ -8,6 +8,10 @@ import type { CampaignSetupFormState } from '../components/campaignSetup/types';
 import { DEFAULT_REWARD_RANKS } from '../components/campaignSetup/constants';
 import { CAMPAIGN_OBJECTIVE } from '../../common/constants';
 
+// Include vowel signs and combining marks in the certificate's Unicode limit.
+export const countCampaignCharacters = (value: string): number =>
+  Array.from(value).length;
+
 export const initialCampaignSetupForm: CampaignSetupFormState = {
   objective: CAMPAIGN_OBJECTIVE.HOMEWORK,
   targetType: 'percentage_completion',
@@ -136,7 +140,7 @@ export const getCampaignSetupValidationErrors = (
   }
   if (!form.campaignName.trim()) {
     errors.campaignName = 'Campaign name is required.';
-  } else if (Array.from(form.campaignName).length > 31) {
+  } else if (countCampaignCharacters(form.campaignName) > 31) {
     errors.campaignName = 'Campaign name cannot exceed 31 characters.';
   }
   (
@@ -144,11 +148,14 @@ export const getCampaignSetupValidationErrors = (
       [string, { heading: string; subheading: string }]
     >
   ).forEach(([language, title]) => {
-    if (title.heading.length > 31) {
+    if (
+      language !== (form.campaignNameLanguage ?? 'en') &&
+      countCampaignCharacters(title.heading) > 31
+    ) {
       errors[`titleTranslations.${language}.heading`] =
         'Heading cannot exceed 31 characters.';
     }
-    if (title.subheading.length > 27) {
+    if (countCampaignCharacters(title.subheading) > 27) {
       errors[`titleTranslations.${language}.subheading`] =
         'Subheading cannot exceed 27 characters.';
     }
