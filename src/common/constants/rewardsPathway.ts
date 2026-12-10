@@ -46,6 +46,8 @@ export const MAX_DOWNLOAD_LESSON_ATTEMPTS = 3;
 
 export const LESSON_DOWNLOAD_SUCCESS_EVENT = 'lesson_download_success';
 export const ALL_LESSON_DOWNLOAD_SUCCESS_EVENT = 'all_lesson_download_success';
+export const OFFLINE_LESSON_INDEX_UPDATED_EVENT =
+  'offline_lesson_index_updated';
 export const CLASS_OR_SCHOOL_CHANGE_EVENT = 'class_or_school_change_event';
 export const CLASS_JOINED_EVENT = 'JoinClassListner';
 export const DOWNLOAD_BUTTON_LOADING_STATUS = 'download_button_loading_status';

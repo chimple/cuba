@@ -11,6 +11,7 @@ import {
   ALL_LESSON_DOWNLOAD_SUCCESS_EVENT,
   DOWNLOADING_CHAPTER_ID,
   LESSON_DOWNLOAD_SUCCESS_EVENT,
+  OFFLINE_LESSON_INDEX_UPDATED_EVENT,
   TableTypes,
 } from '../common/constants';
 import {
@@ -67,6 +68,10 @@ const DownloadLesson: React.FC<{
       }
     };
 
+    const importedLessonIndexUpdated = () => {
+      void init();
+    };
+
     window.addEventListener(
       LESSON_DOWNLOAD_SUCCESS_EVENT,
       handleLessonDownloaded,
@@ -74,6 +79,10 @@ const DownloadLesson: React.FC<{
     window.addEventListener(
       ALL_LESSON_DOWNLOAD_SUCCESS_EVENT,
       chapterDownloaded,
+    );
+    window.addEventListener(
+      OFFLINE_LESSON_INDEX_UPDATED_EVENT,
+      importedLessonIndexUpdated,
     );
 
     return () => {
@@ -85,14 +94,14 @@ const DownloadLesson: React.FC<{
         ALL_LESSON_DOWNLOAD_SUCCESS_EVENT,
         chapterDownloaded,
       );
+      window.removeEventListener(
+        OFFLINE_LESSON_INDEX_UPDATED_EVENT,
+        importedLessonIndexUpdated,
+      );
     };
   }, []);
 
   async function init() {
-    // The offline archive is device-wide and may finish importing after the
-    // first WebView render. Refresh the catalogue before deciding which icon
-    // to show for this lesson.
-    await Util.syncImportedLessonIds();
     const storedLessonIds = Util.getStoredLessonIds();
     setStoredLessonID(storedLessonIds);
     if (lessonId && storedLessonIds.includes(lessonId)) {
