@@ -223,10 +223,10 @@ async function syncImportJson(
   importPath: string,
 ): Promise<ImportJson> {
   const supabaseUrl = process.env.VITE_SUPABASE_URL?.trim();
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const serviceRoleKey = process.env.VITE_SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!supabaseUrl || !serviceRoleKey)
     throw new Error(
-      'Supabase credentials are required in .env.local (VITE_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY).',
+      'Supabase credentials are required in .env.local (VITE_SUPABASE_URL and VITE_SUPABASE_SERVICE_ROLE_KEY).',
     );
   const client = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },

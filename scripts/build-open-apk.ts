@@ -723,10 +723,10 @@ const syncImportJson = async (
   options: CliOptions,
 ): Promise<ImportJson> => {
   const supabaseUrl = process.env.VITE_SUPABASE_URL?.trim();
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const serviceRoleKey = process.env.VITE_SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!supabaseUrl || !serviceRoleKey) {
     throw new Error(
-      'Supabase credentials are required. Set VITE_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY before building the Open APK.',
+      'Supabase credentials are required. Set VITE_SUPABASE_URL and VITE_SUPABASE_SERVICE_ROLE_KEY before building the Open APK.',
     );
   }
 

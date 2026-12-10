@@ -8,6 +8,7 @@ import {
   DOWNLOADING_CHAPTER_ID,
   DOWNLOAD_BUTTON_LOADING_STATUS,
   IS_CUBA,
+  OFFLINE_LESSON_INDEX_UPDATED_EVENT,
   PortPlugin,
 } from '../common/constants';
 import { Util } from '../utility/util';
@@ -183,7 +184,15 @@ export const useNativeAppListeners = () => {
           registerPlugin<OfflineContentEventPlugin>('OfflineContent');
         void offlineContentPlugin
           .addListener('offlineImportCompleted', () => {
-            void Util.syncImportedLessonIds();
+            void Util.syncImportedLessonIds()
+              .then(() => {
+                window.dispatchEvent(
+                  new Event(OFFLINE_LESSON_INDEX_UPDATED_EVENT),
+                );
+              })
+              .catch((error) => {
+                logger.error('Unable to refresh imported lesson index:', error);
+              });
             void Util.syncImportedContentMetadata();
           })
           .then((listener) => {
