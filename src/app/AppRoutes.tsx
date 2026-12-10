@@ -8,6 +8,7 @@ import {
   RouteLoadingFallback,
   type RouteLocation,
 } from './RouteLoadingFallback';
+import RouteLoadErrorBoundary from './RouteLoadErrorBoundary';
 // The shared dropdown stylesheet must load with the app shell. When it arrives
 // with a lazy route, its legacy font rules can override MUI's injected styles.
 import '../components/DropDown.css';
@@ -251,13 +252,15 @@ const AppRoutes = () => {
   );
 
   return (
-    <Suspense
-      fallback={
-        <RouteLoadingFallback previousLocation={previousLocation.current} />
-      }
-    >
-      <RouteSwitch />
-    </Suspense>
+    <RouteLoadErrorBoundary previousLocation={previousLocation.current}>
+      <Suspense
+        fallback={
+          <RouteLoadingFallback previousLocation={previousLocation.current} />
+        }
+      >
+        <RouteSwitch />
+      </Suspense>
+    </RouteLoadErrorBoundary>
   );
 };
 
