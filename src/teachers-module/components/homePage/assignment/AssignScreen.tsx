@@ -13,7 +13,10 @@ import { ServiceConfig } from '../../../../services/ServiceConfig';
 import { Toast } from '@capacitor/toast';
 import logger from '../../../../utility/logger';
 import { parsePath } from 'history';
-import { getTrackableProps, TRACKABLE_IDS } from '../../../../analytics/trackable';
+import {
+  getTrackableProps,
+  TRACKABLE_IDS,
+} from '../../../../analytics/trackable';
 
 interface AssignScreenProps {
   onLibraryClick: () => void;
@@ -90,7 +93,55 @@ const AssignScreen: FC<AssignScreenProps> = ({
         <div id="assign-screen-card-list" className="assign-screen-card-list">
           <button
             type="button"
-            id={TRACKABLE_IDS.TEACHER_ASSIGN_LIBRARY_CARD}
+            id="assign-screen-card-recommend"
+            {...getTrackableProps(
+              TRACKABLE_IDS.TEACHER_ASSIGN_RECOMMENDED_CARD,
+            )}
+            className="assign-screen-card assign-screen-card-recommend"
+            onClick={onRecommendedClick}
+          >
+            <img
+              src="assets/thumb.png"
+              alt={t('Recommended') || 'Recommended'}
+              id="assign-screen-card-image assign-screen-icon-recommend-bg"
+              className="assign-screen-card-image assign-screen-icon-recommend-bg"
+            />
+            <div id="assign-screen-card-text" className="assign-screen-text">
+              <p
+                id="assign-screen-card-caption"
+                className="assign-screen-card-caption"
+              >
+                {t('Pre-selected assignments aligned for academic growth')}
+              </p>
+              <div
+                id="assign-screen-card-bottom"
+                className="assign-screen-card-bottom"
+              >
+                <h3
+                  id="assign-screen-card-title"
+                  className="assign-screen-card-title"
+                >
+                  {t('Recommended')}
+                </h3>
+                <span
+                  id="assign-screen-arrow-wrap"
+                  className="assign-screen-arrow-wrap"
+                >
+                  <InlineSvg
+                    svg={AssignScreenArrowIcon}
+                    id="assign-screen-arrow"
+                    className="assign-screen-arrow"
+                    ariaHidden
+                    focusable={false}
+                  />
+                </span>
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            id="assign-screen-card-library"
             {...getTrackableProps(TRACKABLE_IDS.TEACHER_ASSIGN_LIBRARY_CARD)}
             className="assign-screen-card assign-screen-card-library"
             onClick={onLibraryClick}
@@ -138,7 +189,7 @@ const AssignScreen: FC<AssignScreenProps> = ({
 
           <button
             type="button"
-            id={TRACKABLE_IDS.TEACHER_ASSIGN_SCAN_QR_CARD}
+            id="assign-screen-card-scan"
             {...getTrackableProps(TRACKABLE_IDS.TEACHER_ASSIGN_SCAN_QR_CARD)}
             className="assign-screen-card assign-screen-card-scan"
             onClick={handleScanQr}
@@ -167,52 +218,6 @@ const AssignScreen: FC<AssignScreenProps> = ({
                   className="assign-screen-card-title"
                 >
                   {t('Scan QR')}
-                </h3>
-                <span
-                  id="assign-screen-arrow-wrap"
-                  className="assign-screen-arrow-wrap"
-                >
-                  <InlineSvg
-                    svg={AssignScreenArrowIcon}
-                    id="assign-screen-arrow"
-                    className="assign-screen-arrow"
-                    ariaHidden
-                    focusable={false}
-                  />
-                </span>
-              </div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            id={TRACKABLE_IDS.TEACHER_ASSIGN_RECOMMENDED_CARD}
-            {...getTrackableProps(TRACKABLE_IDS.TEACHER_ASSIGN_RECOMMENDED_CARD)}
-            className="assign-screen-card assign-screen-card-recommend"
-            onClick={onRecommendedClick}
-          >
-            <img
-              src="assets/thumb.png"
-              alt={t('Recommended') || 'Recommended'}
-              id="assign-screen-card-image assign-screen-icon-recommend-bg"
-              className="assign-screen-card-image assign-screen-icon-recommend-bg"
-            />
-            <div id="assign-screen-card-text" className="assign-screen-text">
-              <p
-                id="assign-screen-card-caption"
-                className="assign-screen-card-caption"
-              >
-                {t('Pre-selected assignments aligned for academic growth')}
-              </p>
-              <div
-                id="assign-screen-card-bottom"
-                className="assign-screen-card-bottom"
-              >
-                <h3
-                  id="assign-screen-card-title"
-                  className="assign-screen-card-title"
-                >
-                  {t('Recommended')}
                 </h3>
                 <span
                   id="assign-screen-arrow-wrap"
