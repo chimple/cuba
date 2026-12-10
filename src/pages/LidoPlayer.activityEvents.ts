@@ -20,14 +20,29 @@ export const handleLidoActivityEnd = async (ctx: any, e: any) => {
     lesson,
     lessonDetail,
     lessonId,
+    lastCompletedActivityIndexRef,
     parseNumericValue,
     playedFrom,
     resolveStudentContext,
     resultFinalizationStartedRef,
+    trackLessonActivityCompleted,
     shouldTerminateAssessmentPathway,
   } = ctx;
-  const { studentId, userId } = await resolveStudentContext();
   const detail = (e.detail ?? {}) as any;
+  const currentIndex = parseNumericValue(detail.currentIndex);
+  const activityIndex =
+    currentIndex !== undefined &&
+    Number.isInteger(currentIndex) &&
+    currentIndex >= 0
+      ? currentIndex + 1
+      : undefined;
+  if (activityIndex !== undefined) {
+    lastCompletedActivityIndexRef.current = Math.max(
+      lastCompletedActivityIndexRef.current,
+      activityIndex,
+    );
+  }
+  const { studentId, userId } = await resolveStudentContext();
   const launchContext = getCachedXapiLaunchAnalyticsContext();
   const score = launchContext
     ? (parseNumericValue(detail.score) ?? 0)
@@ -50,7 +65,6 @@ export const handleLidoActivityEnd = async (ctx: any, e: any) => {
 
   if (launchContext) {
     const activityScore = parseNumericValue(detail.score);
-    const currentIndex = parseNumericValue(detail.currentIndex);
     const rightMoves = parseNumericValue(detail.rightMoves);
     const totalMoves = parseNumericValue(detail.totalMoves);
     Util.logEvent(PROBLEM_END, {
@@ -70,7 +84,7 @@ export const handleLidoActivityEnd = async (ctx: any, e: any) => {
       chapter_name: detail.chapterName || chapterDetail?.name,
       course_id: detail.courseId || courseDetail?.id || courseDocId,
       course_name: detail.courseName || courseDetail?.name,
-      activity_index: currentIndex === undefined ? undefined : currentIndex + 1,
+      activity_index: activityIndex,
       activity_total: parseNumericValue(detail.totalIndex),
       score: activityScore,
       is_correct: activityScore === undefined ? undefined : activityScore >= 70,
@@ -85,6 +99,14 @@ export const handleLidoActivityEnd = async (ctx: any, e: any) => {
       game_completed: detail.gameCompleted,
     });
   }
+
+  trackLessonActivityCompleted({
+    activityIndex,
+    activityScore: binaryScore,
+    timeSpent: timeSpentForActivity,
+    studentId,
+    userId,
+  });
 
   if (!studentId) return;
   const parentUserId = userId;
@@ -159,45 +181,63 @@ export const handleLidoGameExit = async (ctx: any, e: any) => {
     assignmentType,
     chapterDetail,
     courseDetail,
+    courseDocId,
+    getLessonEventContext,
     getAssessmentProgressKey,
     getNormalizedMoveCounts,
     lesson,
     lessonDetail,
+    lessonId,
+    lessonSessionId,
     logUserActivationLessonEvent,
     parseNumericValue,
     playedFrom,
     push,
     resolveStudentContext,
+    trackLessonExit,
   } = ctx;
   const data = (e.detail ?? {}) as any;
   const { studentId, userId } = await resolveStudentContext();
+  const elapsedLessonTimeSpent = trackLessonExit(studentId, userId);
   if (!studentId) {
     push();
     return;
   }
 
   const parentUserId = userId;
+  const lessonEventContext = getLessonEventContext(studentId, parentUserId);
   const courseKey = getAssessmentProgressKey();
   Util.removeCourseScopedKey(FAIL_STREAK_KEY, studentId, courseKey);
 
   const { correctMoves, wrongMoves } = getNormalizedMoveCounts(data);
-  const lessonTimeSpent = parseNumericValue(data.timeSpendForLesson) ?? 0;
+  const lessonTimeSpent =
+    parseNumericValue(data.timeSpendForLesson) ?? elapsedLessonTimeSpent;
   Util.logEvent(EVENTS.LESSON_INCOMPLETE, {
-    user_id: parentUserId,
-    student_id: studentId,
+    ...lessonEventContext,
     // assignment_id: lessonDetail.assignment?.id,
     left_game_no: data.currentGameNumber,
     left_game_name: data.gameName,
-    chapter_id: data.chapterId,
+    chapter_id:
+      data.chapterId || chapterDetail?.id || lessonEventContext.chapter_id,
     chapter_name: chapterDetail?.name ?? '',
-    lesson_id: data.lessonId,
+    lesson_id:
+      data.lessonId ||
+      lessonId ||
+      lessonDetail?.lido_lesson_id ||
+      lessonDetail?.id ||
+      lesson.lido_lesson_id ||
+      lesson.id ||
+      lessonEventContext.lesson_id,
     lesson_name: lessonDetail?.name ?? lesson?.name ?? '',
-    lesson_type: data.lessonType,
-    lesson_session_id: data.lessonSessionId,
+    lesson_type: data.lessonType || lessonDetail?.plugin_type,
     ml_partner_id: data.mlPartnerId,
     ml_class_id: data.mlClassId,
     ml_student_id: data.mlStudentId,
-    course_id: data.courseId,
+    course_id:
+      data.courseId ||
+      courseDetail?.id ||
+      courseDocId ||
+      lessonEventContext.course_id,
     course_name: courseDetail?.name ?? '',
     time_spent: lessonTimeSpent,
     total_moves: data.totalMoves,
@@ -222,6 +262,7 @@ export const handleLidoGameExit = async (ctx: any, e: any) => {
     wrongMoves,
     resultId: null,
     status: 'incomplete',
+    lessonSessionId,
   });
   push();
 };

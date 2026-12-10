@@ -97,6 +97,7 @@ export const getBandTitleByColor = (
   }
   return t('App not downloaded');
 };
+// Cuba listens for the aliases dispatched by the bundled player.
 export const LidoActivityEndKey = 'lidoActivityEnd';
 export const LidoLessonEndKey = 'lidoLessonEnd';
 export const LidoNextContainerKey = 'lidoNextContainer';

@@ -39,12 +39,14 @@ export const handleLidoLessonEnd = async (ctx: any, e: any) => {
     getAssessmentFailStreak,
     getAssessmentProgressKey,
     getCoursePalContext,
+    getLessonEventContext,
     getNormalizedMoveCounts,
     getStoredLidoScores,
     isAssessmentLesson,
     lesson,
     lessonDetail,
     lessonId,
+    lessonSessionId,
     logUserActivationLessonEvent,
     parseNumericValue,
     playedFrom,
@@ -427,32 +429,35 @@ export const handleLidoLessonEnd = async (ctx: any, e: any) => {
         );
       }
     }
+    const lessonEventContext = getLessonEventContext(studentId, parentUserId);
     Util.logEvent(EVENTS.LESSON_END, {
-      user_id: parentUserId,
-      student_id: studentId,
+      ...lessonEventContext,
       result_id: result?.id ?? null,
       // assignment_id: lesson.assignment?.id,
-      chapter_id: launchContext
-        ? data.chapterId || chapterDetail?.id || chapter_id?.toString()
-        : data.chapterId,
-      lesson_id: launchContext
-        ? data.lessonId ||
-          lessonId ||
-          lessonDetail?.lido_lesson_id ||
-          lessonDetail?.id ||
-          lesson.lido_lesson_id ||
-          lesson.id
-        : data.lessonId,
+      chapter_id:
+        data.chapterId ||
+        chapterDetail?.id ||
+        chapter_id?.toString() ||
+        lessonEventContext.chapter_id,
+      lesson_id:
+        data.lessonId ||
+        lessonId ||
+        lessonDetail?.lido_lesson_id ||
+        lessonDetail?.id ||
+        lesson.lido_lesson_id ||
+        lesson.id ||
+        lessonEventContext.lesson_id,
       lesson_type: launchContext
         ? data.lessonType || lessonDetail?.plugin_type
         : data.lessonType,
-      lesson_session_id: data.lessonSessionId,
       ml_partner_id: data.mlPartnerId,
       ml_class_id: data.mlClassId,
       ml_student_id: data.mlStudentId,
-      course_id: launchContext
-        ? data.courseId || courseDetail?.id || courseDocId
-        : data.courseId,
+      course_id:
+        data.courseId ||
+        courseDetail?.id ||
+        courseDocId ||
+        lessonEventContext.course_id,
       course_name: launchContext
         ? data.courseName || courseDetail?.name
         : (courseDetail?.name ?? ''),
@@ -492,6 +497,7 @@ export const handleLidoLessonEnd = async (ctx: any, e: any) => {
       wrongMoves,
       resultId: result?.id ?? null,
       status: 'completed',
+      lessonSessionId,
     });
     let tempAssignmentCompletedIds = localStorage.getItem(
       ASSIGNMENT_COMPLETED_IDS,
