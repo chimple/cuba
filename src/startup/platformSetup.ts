@@ -1,5 +1,4 @@
-import { defineCustomElements as jeepSqlite } from 'jeep-sqlite/loader';
-import { defineCustomElements, JSX as LocalJSX } from 'lido-standalone/loader';
+import type { JSX as LocalJSX } from 'lido-standalone/loader';
 import {
   SpeechSynthesis as WindowsSpeechSynthesis,
   SpeechSynthesisUtterance as WindowsSpeechSynthesisUtterance,
@@ -26,10 +25,8 @@ declare global {
 
 export const initializePlatformSetup = () => {
   applyMobileWebBrowserClass();
-  defineCustomElements(window);
   initializeFireBase();
   initializeSpeechPolyfills();
-  jeepSqlite(window);
 };
 
 const applyMobileWebBrowserClass = () => {

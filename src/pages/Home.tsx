@@ -1,11 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { useHome } from '../hooks/useHome';
 import BadgeCelebrationModal from '../components/badges/BadgeCelebrationModal';
 import { PENDING_BADGE_MILESTONE_KEY } from '../common/Badges/badgeProgress';
 import type { BadgeAnalyticsProgress } from '../common/Badges/badgeAnalytics';
 import { Util } from '../utility/util';
+import LearningPathway from '../components/LearningPathway';
 import './Home.css';
+
+const AssignmentPage = lazy(() => import('./Assignment'));
+const Subjects = lazy(() => import('./Subjects'));
+const LiveQuiz = lazy(() => import('./LiveQuiz'));
+const SearchLesson = lazy(() => import('./SearchLesson'));
 
 const Home = () => {
   const location = useLocation<{
@@ -30,17 +36,12 @@ const Home = () => {
     useState<BadgeAnalyticsProgress | null>(null);
   const {
     ActivationLessonBanner,
-    AssignmentPage,
     HOMEHEADERLIST,
     HomeHeader,
     IonHeader,
     IonPage,
-    LearningPathway,
-    LiveQuiz,
     SOURCE,
-    SearchLesson,
     SkeltonLoading,
-    Subjects,
     WinterCampaignPopupGating,
     canShowAvatar,
     currentHeader,
@@ -170,31 +171,35 @@ const Home = () => {
               </div>
             )}
 
-            {currentHeader === HOMEHEADERLIST.SUBJECTS && <Subjects />}
+            <Suspense
+              fallback={<SkeltonLoading isLoading header={currentHeader} />}
+            >
+              {currentHeader === HOMEHEADERLIST.SUBJECTS && <Subjects />}
 
-            {keepAssignmentMounted && (
-              <div
-                style={{ display: isAssignmentVisible ? 'contents' : 'none' }}
-              >
-                <AssignmentPage
-                  key={currentStudentId}
-                  isActive={isAssignmentVisible}
-                  isLessonReturn={returningFromHomeworkLesson}
-                  showUnlockPending={
-                    returningFromHomeworkLesson && showUnlockPending
-                  }
-                  assignmentCount={setPendingAssignmentCount}
-                  onPlayMoreHomework={() => {
-                    setCurrentHeader(HOMEHEADERLIST.HOME);
-                  }}
-                />
-              </div>
-            )}
+              {keepAssignmentMounted && (
+                <div
+                  style={{ display: isAssignmentVisible ? 'contents' : 'none' }}
+                >
+                  <AssignmentPage
+                    key={currentStudentId}
+                    isActive={isAssignmentVisible}
+                    isLessonReturn={returningFromHomeworkLesson}
+                    showUnlockPending={
+                      returningFromHomeworkLesson && showUnlockPending
+                    }
+                    assignmentCount={setPendingAssignmentCount}
+                    onPlayMoreHomework={() => {
+                      setCurrentHeader(HOMEHEADERLIST.HOME);
+                    }}
+                  />
+                </div>
+              )}
 
-            {currentHeader === HOMEHEADERLIST.SEARCH && <SearchLesson />}
-            {currentHeader === HOMEHEADERLIST.LIVEQUIZ && (
-              <LiveQuiz liveQuizCount={setPendingLiveQuizCount} />
-            )}
+              {currentHeader === HOMEHEADERLIST.SEARCH && <SearchLesson />}
+              {currentHeader === HOMEHEADERLIST.LIVEQUIZ && (
+                <LiveQuiz liveQuizCount={setPendingLiveQuizCount} />
+              )}
+            </Suspense>
           </div>
         ) : null}
         {(isLoading ||

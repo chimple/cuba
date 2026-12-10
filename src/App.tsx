@@ -54,6 +54,8 @@ import { wasRespectLessonLaunchReceived } from './services/respect/RespectLesson
 import { normalizeInitialHashRouteEntry } from './utility/routerLocation';
 
 import AppContent from './app/AppContent';
+import { ensureLidoPlayerRegistered } from './app/AppRouteComponents';
+import logger from './utility/logger';
 import { BASE_NAME } from './common/constants';
 import Loading from './components/Loading';
 
@@ -92,6 +94,14 @@ const App: React.FC = () => {
   useGlobalBrowserEffects();
   useNativeAppListeners();
   useHotUpdate();
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void ensureLidoPlayerRegistered().catch((error) =>
+        logger.warn('Delayed lesson player registration failed', error),
+      );
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   return (
     <IonApp>

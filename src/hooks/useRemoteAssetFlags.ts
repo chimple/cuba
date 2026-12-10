@@ -10,6 +10,17 @@ import {
 } from '../common/constants';
 import { Util } from '../utility/util';
 
+let remoteAssetDownloadQueue: Promise<void> = Promise.resolve();
+
+const queueRemoteAssetDownload = (download: () => Promise<boolean>): void => {
+  remoteAssetDownloadQueue = remoteAssetDownloadQueue
+    .then(download, download)
+    .then(
+      () => undefined,
+      () => undefined,
+    );
+};
+
 type RemoteAssetFeature = {
   uniqueId?: string;
   asset_repo_url?: string;
@@ -46,11 +57,13 @@ export const useRemoteAssetFlags = () => {
       const assetKey = `learning:${uniqueId}`;
       if (!downloadedAssetKeysRef.current.has(assetKey)) {
         downloadedAssetKeysRef.current.add(assetKey);
-        void Util.DownloadRemoteAssets(
-          assetRepoUrl,
-          uniqueId,
-          'remoteAsset',
-          'Learning Path',
+        queueRemoteAssetDownload(() =>
+          Util.DownloadRemoteAssets(
+            assetRepoUrl,
+            uniqueId,
+            'remoteAsset',
+            'Learning Path',
+          ),
         );
       }
     }
@@ -72,11 +85,13 @@ export const useRemoteAssetFlags = () => {
       const assetKey = `homework:${uniqueId}`;
       if (!downloadedAssetKeysRef.current.has(assetKey)) {
         downloadedAssetKeysRef.current.add(assetKey);
-        void Util.DownloadRemoteAssets(
-          assetRepoUrl,
-          uniqueId,
-          'homeworkRemoteAsset',
-          'Homework',
+        queueRemoteAssetDownload(() =>
+          Util.DownloadRemoteAssets(
+            assetRepoUrl,
+            uniqueId,
+            'homeworkRemoteAsset',
+            'Homework',
+          ),
         );
       }
     }

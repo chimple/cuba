@@ -87,18 +87,21 @@ export const useGrowthBookFeatureCache = () => {
         DAILY_REWARDS_NOTIFICATIONS_CONFIG,
         dailyRewardsNotificationsConfig,
       );
-      void DailyRewardsNotificationScheduler.prefetchImages(
-        dailyRewardsNotificationsConfig,
-      ).catch((error) =>
-        logger.warn('[Daily Rewards] image prefetch failed', error),
-      );
-      if (
-        Capacitor.getPlatform() === 'android' &&
-        (dailyRewardsNotificationsConfig.global_enable ||
-          !!Object.keys(growthbook?.getFeatures() ?? {}).length)
-      ) {
-        void DailyRewardsNotificationScheduler.schedule();
-      }
+      const timer = window.setTimeout(() => {
+        void DailyRewardsNotificationScheduler.prefetchImages(
+          dailyRewardsNotificationsConfig,
+        ).catch((error) =>
+          logger.warn('[Daily Rewards] image prefetch failed', error),
+        );
+        if (
+          Capacitor.getPlatform() === 'android' &&
+          (dailyRewardsNotificationsConfig.global_enable ||
+            !!Object.keys(growthbook?.getFeatures() ?? {}).length)
+        ) {
+          void DailyRewardsNotificationScheduler.schedule();
+        }
+      }, 2000);
+      return () => window.clearTimeout(timer);
     }
   }, [dailyRewardsNotificationsConfig, growthbook]);
 
