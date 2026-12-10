@@ -13,6 +13,7 @@ import {
 } from '@mui/material';
 import { CalendarToday } from '@mui/icons-material';
 import {
+  countCampaignCharacters,
   formatCampaignDateDisplay,
   getTodayDateValue,
   openCampaignDatePicker,
@@ -65,7 +66,10 @@ export const CampaignDetailsSection: React.FC<CampaignDetailsSectionProps> = ({
             value={form.campaignName}
             onChange={onTextChange('campaignName')}
             error={!!fieldError('campaignName')}
-            helperText={fieldError('campaignName')}
+            helperText={
+              fieldError('campaignName') ??
+              `${countCampaignCharacters(form.campaignName)}/31`
+            }
             inputProps={{ 'aria-label': 'Campaign Name' }}
             size="small"
           />
@@ -98,15 +102,12 @@ export const CampaignDetailsSection: React.FC<CampaignDetailsSectionProps> = ({
               'Campaign Name is used as the certificate heading for the selected language. Add optional headings and subheadings for the remaining languages.',
             )}
           </Typography>
-          {certificateLanguages
-            .filter(
-              ([language]) => language !== (form.campaignNameLanguage ?? 'en'),
-            )
-            .map(([language, languageLabel]) => (
-              <Box
-                key={language}
-                className="campaign-setup-grid campaign-details-section-grid"
-              >
+          {certificateLanguages.map(([language, languageLabel]) => (
+            <Box
+              key={language}
+              className="campaign-setup-grid campaign-details-section-grid"
+            >
+              {language !== (form.campaignNameLanguage ?? 'en') && (
                 <Box className="campaign-setup-field">
                   <Typography className="campaign-setup-label">
                     {language === 'en'
@@ -127,36 +128,37 @@ export const CampaignDetailsSection: React.FC<CampaignDetailsSectionProps> = ({
                     }}
                     helperText={
                       fieldError(`titleTranslations.${language}.heading`) ??
-                      `${Array.from(form.titleTranslations?.[language]?.heading ?? '').length}/31`
+                      `${countCampaignCharacters(form.titleTranslations?.[language]?.heading ?? '')}/31`
                     }
                     size="small"
                   />
                 </Box>
-                <Box className="campaign-setup-field">
-                  <Typography className="campaign-setup-label">
-                    {`${languageLabel} ${t('Subheading')} (${t('Optional')})`}
-                  </Typography>
-                  <TextField
-                    value={form.titleTranslations?.[language]?.subheading ?? ''}
-                    onChange={onCertificateTitleTranslationChange(
-                      language,
-                      'subheading',
-                    )}
-                    error={
-                      !!fieldError(`titleTranslations.${language}.subheading`)
-                    }
-                    inputProps={{
-                      'aria-label': `${languageLabel} certificate subheading`,
-                    }}
-                    helperText={
-                      fieldError(`titleTranslations.${language}.subheading`) ??
-                      `${Array.from(form.titleTranslations?.[language]?.subheading ?? '').length}/27`
-                    }
-                    size="small"
-                  />
-                </Box>
+              )}
+              <Box className="campaign-setup-field">
+                <Typography className="campaign-setup-label">
+                  {`${languageLabel} ${t('Subheading')} (${t('Optional')})`}
+                </Typography>
+                <TextField
+                  value={form.titleTranslations?.[language]?.subheading ?? ''}
+                  onChange={onCertificateTitleTranslationChange(
+                    language,
+                    'subheading',
+                  )}
+                  error={
+                    !!fieldError(`titleTranslations.${language}.subheading`)
+                  }
+                  inputProps={{
+                    'aria-label': `${languageLabel} certificate subheading`,
+                  }}
+                  helperText={
+                    fieldError(`titleTranslations.${language}.subheading`) ??
+                    `${countCampaignCharacters(form.titleTranslations?.[language]?.subheading ?? '')}/27`
+                  }
+                  size="small"
+                />
               </Box>
-            ))}
+            </Box>
+          ))}
         </Box>
         <Box className="campaign-setup-field campaign-details-section-half-width">
           <Typography className="campaign-setup-label">

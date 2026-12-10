@@ -1,4 +1,7 @@
 {
+  "Campaign name cannot exceed 31 characters.": "O nome da campanha não pode exceder 31 caracteres.",
+  "Heading cannot exceed 31 characters.": "O título não pode exceder 31 caracteres.",
+  "Subheading cannot exceed 27 characters.": "O subtítulo não pode exceder 27 caracteres.",
     "competition_homepage_pathways_completed": "Percursos de aprendizagem concluídos na página inicial",
     "competition_pathway_target_unavailable": "Meta de percursos indisponível",
     "Congratulations on getting first rank!": "Parabéns por conquistares o primeiro lugar!",

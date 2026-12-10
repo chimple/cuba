@@ -1,4 +1,7 @@
 {
+  "Campaign name cannot exceed 31 characters.": "ಅಭಿಯಾನದ ಹೆಸರು 31 ಅಕ್ಷರಗಳನ್ನು ಮೀರಬಾರದು.",
+  "Heading cannot exceed 31 characters.": "ಶೀರ್ಷಿಕೆ 31 ಅಕ್ಷರಗಳನ್ನು ಮೀರಬಾರದು.",
+  "Subheading cannot exceed 27 characters.": "ಉಪಶೀರ್ಷಿಕೆ 27 ಅಕ್ಷರಗಳನ್ನು ಮೀರಬಾರದು.",
     "competition_homepage_pathways_completed": "ಮುಖಪುಟದಲ್ಲಿ ಪೂರ್ಣಗೊಳಿಸಿದ ಕಲಿಕೆಯ ಪಥಗಳು",
     "competition_pathway_target_unavailable": "ಕಲಿಕೆಯ ಪಥದ ಗುರಿ ಲಭ್ಯವಿಲ್ಲ",
     "Congratulations on getting first rank!": "ಮೊದಲ ಸ್ಥಾನ ಪಡೆದಿದ್ದಕ್ಕಾಗಿ ಅಭಿನಂದನೆಗಳು!",
