@@ -21,6 +21,7 @@
 
 import JSZip from 'jszip';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import dotenv from 'dotenv';
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -155,6 +156,8 @@ type Manifest = {
 };
 
 const repoRoot = process.cwd();
+dotenv.config({ path: path.join(repoRoot, '.env') });
+dotenv.config({ path: path.join(repoRoot, '.env.local'), override: true });
 const lessonBundlesDir = path.join(
   repoRoot,
   'public',
@@ -715,17 +718,15 @@ const validateGeneratedImportJson = (importJson: ImportJson): void => {
   }
 };
 
-const syncImportJsonFromProduction = async (
+const syncImportJson = async (
   existing: ImportJson,
   options: CliOptions,
 ): Promise<ImportJson> => {
-  const supabaseUrl =
-    process.env.SUPABASE_URL?.trim() ||
-    process.env.REACT_APP_PROD_SUPABASE_URL?.trim();
+  const supabaseUrl = process.env.VITE_SUPABASE_URL?.trim();
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!supabaseUrl || !serviceRoleKey) {
     throw new Error(
-      'Production Supabase credentials are required. Set SUPABASE_URL (or REACT_APP_PROD_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY before building the Open APK.',
+      'Supabase credentials are required. Set VITE_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY before building the Open APK.',
     );
   }
 
@@ -1508,10 +1509,7 @@ const main = async (): Promise<void> => {
     existingImportJsonContent,
   ) as ImportJson;
   validateOfflineGraphTables(existingImportJson);
-  const importJson = await syncImportJsonFromProduction(
-    existingImportJson,
-    options,
-  );
+  const importJson = await syncImportJson(existingImportJson, options);
   // Image rewriting is temporary. Restore the refreshed metadata (rather than
   // the stale file that existed before the Supabase sync) after the build.
   const originalImportJsonContent = await fs.readFile(importJsonPath, 'utf8');

@@ -89,10 +89,6 @@ const DownloadLesson: React.FC<{
   }, []);
 
   async function init() {
-    // The offline archive is device-wide and may finish importing after the
-    // first WebView render. Refresh the catalogue before deciding which icon
-    // to show for this lesson.
-    await Util.syncImportedLessonIds();
     const storedLessonIds = Util.getStoredLessonIds();
     setStoredLessonID(storedLessonIds);
     if (lessonId && storedLessonIds.includes(lessonId)) {

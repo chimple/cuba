@@ -3,8 +3,11 @@
  * npx ts-node scripts/build-course-installers.ts --language=en --course_ids="COURSE_ID_1,COURSE_ID_2" --output="C:\\course-installers" --skip-missing
  * Add --combined to create one package for all supplied courses.
  * Add --max-size-mb=2100 to split packages at the requested size.
+ * Add --name="my-course" to use a custom installer APK name.
  */
 import JSZip from 'jszip';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import dotenv from 'dotenv';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -23,6 +26,8 @@ const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '..',
 );
+dotenv.config({ path: path.join(repoRoot, '.env') });
+dotenv.config({ path: path.join(repoRoot, '.env.local'), override: true });
 const remoteBases = [
   'https://pub-9d27d46558f64e93a979827424d3e766.r2.dev/',
   'https://chimple-bundles.web.app/',
@@ -53,6 +58,258 @@ const active = (row: Row) =>
   row.is_deleted === 0 ||
   row.is_deleted === '0' ||
   row.is_deleted == null;
+
+type SupabaseRow = Record<string, unknown>;
+type PullSyncInfoRow = { table_name: string; last_pulled: string };
+const liveMetadataTables = [
+  'course',
+  'chapter',
+  'chapter_lesson',
+  'lesson',
+  'skill_lesson',
+  'subject_lesson',
+] as const;
+const offlineGraphTables = [
+  'framework',
+  'domain',
+  'competency',
+  'outcome',
+  'skill',
+  'skill_lesson',
+  'skill_relation',
+  'subject_lesson',
+] as const;
+
+const sortedRows = (values: unknown[][]): unknown[][] =>
+  [...values].sort((a, b) =>
+    JSON.stringify(a).localeCompare(JSON.stringify(b)),
+  );
+
+const canonicalImportJson = (value: ImportJson): string =>
+  JSON.stringify({
+    ...value,
+    tables: [...value.tables]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((table) => ({ ...table, values: sortedRows(table.values ?? []) })),
+  });
+
+const toImportValue = (value: unknown, column: string): unknown => {
+  if (typeof value === 'boolean') return value ? 1 : 0;
+  if (typeof value === 'string' && value.trim().toLowerCase() === 'null')
+    return null;
+  if (value && typeof value === 'object') return JSON.stringify(value);
+  if (column === 'is_deleted' && typeof value === 'string') {
+    if (value.toLowerCase() === 'true') return 1;
+    if (value.toLowerCase() === 'false') return 0;
+  }
+  return value ?? null;
+};
+
+const fetchSupabaseRows = async (
+  client: SupabaseClient,
+  tableName: string,
+  lastPulled: string | undefined,
+  syncStartedAt: string,
+): Promise<SupabaseRow[]> => {
+  const pageSize = 1000;
+  const result: SupabaseRow[] = [];
+  for (let offset = 0; ; offset += pageSize) {
+    let query = client
+      .from(tableName)
+      .select('*')
+      .order('id', { ascending: true });
+    if (lastPulled) {
+      query = query
+        .gt('updated_at', lastPulled)
+        .lte('updated_at', syncStartedAt);
+    }
+    const { data, error } = await query.range(offset, offset + pageSize - 1);
+    if (error)
+      throw new Error(`Supabase ${tableName} query failed: ${error.message}`);
+    const page = (data ?? []) as SupabaseRow[];
+    result.push(...page);
+    if (page.length < pageSize) break;
+  }
+  return result;
+};
+
+const mergeSupabaseRows = (table: Table, rowsToMerge: SupabaseRow[]): void => {
+  const columns = table.schema.map((column) => column.column);
+  const idIndex = columns.indexOf('id');
+  if (idIndex < 0)
+    throw new Error(
+      `Incremental Supabase sync requires an id column: ${table.name}`,
+    );
+  const rowsById = new Map<string, unknown[]>();
+  for (const row of table.values ?? []) {
+    if (row[idIndex] != null) rowsById.set(String(row[idIndex]), row);
+  }
+  for (const row of rowsToMerge) {
+    const values = columns.map((column) => toImportValue(row[column], column));
+    if (values[idIndex] != null) rowsById.set(String(values[idIndex]), values);
+  }
+  table.values = sortedRows([...rowsById.values()]);
+};
+
+const updatePullSyncInfo = (
+  data: ImportJson,
+  tableNames: readonly string[],
+  syncStartedAt: string,
+): void => {
+  const table = data.tables.find(
+    (candidate) => candidate.name === 'pull_sync_info',
+  );
+  if (!table)
+    throw new Error('import.json is missing table schema: pull_sync_info');
+  const tableNameIndex = table.schema.findIndex(
+    (column) => column.column === 'table_name',
+  );
+  const lastPulledIndex = table.schema.findIndex(
+    (column) => column.column === 'last_pulled',
+  );
+  if (tableNameIndex < 0 || lastPulledIndex < 0)
+    throw new Error(
+      'import.json pull_sync_info table must contain table_name and last_pulled columns',
+    );
+  const rowsByTable = new Map<string, unknown[]>();
+  for (const row of table.values ?? []) {
+    if (typeof row[tableNameIndex] === 'string')
+      rowsByTable.set(String(row[tableNameIndex]), row);
+  }
+  for (const tableName of tableNames) {
+    const row =
+      rowsByTable.get(tableName) ??
+      Array.from({ length: table.schema.length }, () => null);
+    row[tableNameIndex] = tableName;
+    row[lastPulledIndex] = syncStartedAt;
+    rowsByTable.set(tableName, row);
+  }
+  table.values = sortedRows([...rowsByTable.values()]);
+};
+
+const validateGeneratedImportJson = (data: ImportJson): void => {
+  for (const tableName of offlineGraphTables) {
+    if (!data.tables.some((table) => table.name === tableName))
+      throw new Error(
+        `import.json is missing offline PAL/assessment table: ${tableName}`,
+      );
+  }
+  const refreshed = new Set<string>(liveMetadataTables);
+  for (const table of data.tables) {
+    if (!refreshed.has(table.name)) continue;
+    const columnCount = table.schema.length;
+    const idIndex = table.schema.findIndex((column) => column.column === 'id');
+    const ids = new Set<unknown>();
+    for (const row of table.values ?? []) {
+      if (row.length !== columnCount)
+        throw new Error(
+          `Generated import.json table ${table.name} has an invalid row length`,
+        );
+      if (idIndex >= 0 && row[idIndex] != null) {
+        if (ids.has(row[idIndex]))
+          throw new Error(
+            `Generated import.json table ${table.name} contains duplicate id ${String(row[idIndex])}`,
+          );
+        ids.add(row[idIndex]);
+      }
+    }
+  }
+};
+
+async function syncImportJson(
+  existing: ImportJson,
+  language: string,
+  courseIds: string[],
+  importPath: string,
+): Promise<ImportJson> {
+  const supabaseUrl = process.env.VITE_SUPABASE_URL?.trim();
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!supabaseUrl || !serviceRoleKey)
+    throw new Error(
+      'Supabase credentials are required in .env.local (VITE_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY).',
+    );
+  const client = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const generated: ImportJson = {
+    ...existing,
+    tables: existing.tables.map((table) => ({
+      ...table,
+      values: table.values ? [...table.values] : table.values,
+    })),
+  };
+  const syncStartedAt = new Date().toISOString();
+  const pullRows = rows<PullSyncInfoRow>(generated, 'pull_sync_info');
+  const lastPulledByTable = new Map(
+    pullRows.map((row) => [row.table_name, row.last_pulled]),
+  );
+  console.log(
+    `[COURSE_INSTALLER][SUPABASE] Syncing metadata for language=${language} courses=${courseIds.join(',')}`,
+  );
+  for (const tableName of liveMetadataTables) {
+    const table = generated.tables.find(
+      (candidate) => candidate.name === tableName,
+    );
+    if (!table)
+      throw new Error(`import.json is missing table schema: ${tableName}`);
+    const candidate = lastPulledByTable.get(tableName);
+    const lastPulled =
+      candidate && !Number.isNaN(Date.parse(candidate)) ? candidate : undefined;
+    const changedRows = await fetchSupabaseRows(
+      client,
+      tableName,
+      table.values?.length && lastPulled ? lastPulled : undefined,
+      syncStartedAt,
+    );
+    if (lastPulled && table.values?.length) {
+      mergeSupabaseRows(table, changedRows);
+      console.log(
+        `[COURSE_INSTALLER][SUPABASE] ${tableName}: ${changedRows.length} changed rows`,
+      );
+    } else {
+      const columns = table.schema.map((column) => column.column);
+      table.values = sortedRows(
+        changedRows.map((row) =>
+          columns.map((column) => toImportValue(row[column], column)),
+        ),
+      );
+      console.log(
+        `[COURSE_INSTALLER][SUPABASE] ${tableName}: ${changedRows.length} rows (full refresh)`,
+      );
+    }
+  }
+  updatePullSyncInfo(generated, liveMetadataTables, syncStartedAt);
+  if (
+    !rows<Row>(generated, 'language').some(
+      (row) =>
+        active(row) &&
+        String(row.code).toLowerCase() === language.toLowerCase(),
+    )
+  )
+    throw new Error(
+      `Language code not found in Production Supabase: ${language}`,
+    );
+  validateGeneratedImportJson(generated);
+  if (canonicalImportJson(existing) === canonicalImportJson(generated)) {
+    console.log(
+      '[COURSE_INSTALLER][SUPABASE] Metadata unchanged; import.json was not rewritten.',
+    );
+    return generated;
+  }
+  const tempPath = `${importPath}.tmp`;
+  await fs.writeFile(
+    tempPath,
+    `${JSON.stringify(generated, null, 2)}\n`,
+    'utf8',
+  );
+  JSON.parse(await fs.readFile(tempPath, 'utf8'));
+  await fs.copyFile(tempPath, importPath);
+  await fs.rm(tempPath, { force: true });
+  console.log(
+    '[COURSE_INSTALLER][SUPABASE] Metadata changed; import.json was updated.',
+  );
+  return generated;
+}
 const bundleId = (lesson: Row) =>
   lesson.lido_lesson_id ?? lesson.cocos_lesson_id ?? null;
 const fileSafeName = (value: string) =>
@@ -264,6 +521,8 @@ async function createPackage(
   localRoot: string,
   skipMissing: boolean,
   buildInstallers: boolean,
+  customName: string | null,
+  nameSuffix = '',
 ) {
   const resolved = courseIds.map((id) => resolveCourse(data, id, language));
   const courses = resolved.map((r) => r.course);
@@ -386,14 +645,20 @@ async function createPackage(
     if (buildInstallers) {
       const courseName =
         courses.length === 1 ? String(courses[0].name ?? modeName) : modeName;
-      const installerName = `${fileSafeName(courseName)}-part-${String(i + 1).padStart(3, '0')}-installer-debug.apk`;
+      const baseName = customName
+        ? fileSafeName(customName)
+        : fileSafeName(courseName);
+      const installerName = `${baseName}${nameSuffix}-part-${String(i + 1).padStart(3, '0')}-installer-debug.apk`;
+      const installerLabel = customName
+        ? `${customName} part ${i + 1}`
+        : `Chimple Offline - ${courseName} part ${i + 1}`;
       await buildInstaller(
         obb,
         path.join(outputDir, installerName),
         `org.chimple.bahama.offlineinstaller.${partId
           .toLowerCase()
           .replace(/[^a-z0-9_]/g, '_')}`,
-        `Chimple Offline - ${courseName} part ${i + 1}`,
+        installerLabel,
       );
     }
   }
@@ -407,15 +672,14 @@ async function main() {
     .map((v) => v.trim())
     .filter(Boolean);
   if (!courseIds.length) throw new Error('--course_ids is required');
-  const data = JSON.parse(
-    await fs.readFile(
-      path.resolve(
-        arg('--import') ?? path.join(repoRoot, 'public/databases/import.json'),
-      ),
-      'utf8',
-    ),
-  ) as ImportJson;
   const language = arg('--language') ?? 'en';
+  const importPath = path.resolve(
+    arg('--import') ?? path.join(repoRoot, 'public/databases/import.json'),
+  );
+  const existing = JSON.parse(
+    await fs.readFile(importPath, 'utf8'),
+  ) as ImportJson;
+  const data = await syncImportJson(existing, language, courseIds, importPath);
   const outputDir = path.resolve(
     arg('--output') ?? path.join(repoRoot, 'course-installers'),
   );
@@ -424,6 +688,7 @@ async function main() {
   const maxPartMb = max ? Number(max) : null;
   const skipMissing = flag('--skip-missing');
   const buildInstallers = !flag('--no-installers');
+  const customName = arg('--name')?.trim() || null;
   await fs.mkdir(outputDir, { recursive: true });
   if (flag('--combined'))
     await createPackage(
@@ -436,6 +701,7 @@ async function main() {
       localRoot,
       skipMissing,
       buildInstallers,
+      customName,
     );
   else
     for (const courseId of courseIds)
@@ -449,6 +715,8 @@ async function main() {
         localRoot,
         skipMissing,
         buildInstallers,
+        customName,
+        courseIds.length > 1 ? `-${fileSafeName(courseId).slice(0, 8)}` : '',
       );
 }
 main().catch((error) => {

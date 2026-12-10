@@ -54,14 +54,8 @@ export async function initializeLidoPlayer(ctx: any) {
     push();
     return;
   }
-  // Refresh the imported catalogue at launch as well as at app startup. This
-  // covers an archive imported while the app was already open.
-  await Util.syncImportedLessonIds();
   // Check for the lesson ZIP packaged by build-open-apk.ts as a local fallback.
-  const hasPackagedZipForLesson = async (
-    id: string,
-    signal?: AbortSignal,
-  ) => {
+  const hasPackagedZipForLesson = async (id: string, signal?: AbortSignal) => {
     try {
       return (
         await fetch(

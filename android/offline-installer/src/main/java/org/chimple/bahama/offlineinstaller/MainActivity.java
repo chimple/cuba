@@ -6,10 +6,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import android.widget.Toast;
-import androidx.core.content.FileProvider;
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
 import android.content.ClipData;
 
 public class MainActivity extends Activity {
@@ -25,19 +21,14 @@ public class MainActivity extends Activity {
     }
     private void sendContent() {
         try {
-            File target = new File(getCacheDir(), "offline-content.obb");
-            try (InputStream input = getAssets().open("offline-content.obb"); FileOutputStream output = new FileOutputStream(target)) {
-                byte[] buffer = new byte[8192]; int count;
-                while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-            }
-            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", target);
+            Uri uri = Uri.parse("content://" + getPackageName() + ".offlinecontent/offline-content.obb");
             Intent intent = new Intent(Intent.ACTION_SEND);
             intent.setType("application/octet-stream");
             intent.putExtra(Intent.EXTRA_STREAM, uri);
             intent.setClipData(ClipData.newRawUri("offline-content", uri));
             intent.setPackage("org.chimple.bahama");
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            Log.i(TAG, "Prepared offline OBB for Chimple: " + target.length() + " bytes");
+            Log.i(TAG, "Prepared streaming offline OBB URI for Chimple: " + uri);
             runOnUiThread(() -> {
                 try {
                     Toast.makeText(this, "Sending offline lessons to Chimple", Toast.LENGTH_LONG).show();
