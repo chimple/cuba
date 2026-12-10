@@ -1,3 +1,4 @@
+import { filterFailedPathwayAssignments } from '../../../utility/failedPathwayResults';
 import {
   DELETED_CLASSES,
   MODES,
@@ -92,8 +93,7 @@ export class SqliteApiUserLookups extends SqliteApiCorePushSync {
 `;
 
     const res = await this._db?.query(query);
-    if (!res || !res.values || res.values.length < 1) return [];
-    return res.values;
+    return filterFailedPathwayAssignments(studentId, res?.values ?? []);
   }
 
   async getSchoolsForUser(

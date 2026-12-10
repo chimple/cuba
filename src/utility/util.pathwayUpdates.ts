@@ -300,6 +300,15 @@ export class UtilPathwayUpdates extends UtilPathwayPersistence {
         }
       };
 
+      if (
+        course.path.filter((node: LessonNode) => node.isPlayed).length >=
+        PATH_SIZE
+      ) {
+        await api.flushFailedPathwayResults(
+          currentStudent.id,
+          course.course_id,
+        );
+      }
       const completedPathwaySnapshot = JSON.stringify(learningPath);
       const nextLesson = hasQueuedAssessmentInPath
         ? null

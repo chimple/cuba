@@ -1,3 +1,7 @@
+import {
+  mergeFailedPathwayResults,
+  readFailedPathwayResults,
+} from '../../../utility/failedPathwayResults';
 import { DBSQLiteValues } from '@capacitor-community/sqlite';
 import { COURSES, TABLES, TableTypes } from '../../../common/constants';
 import logger from '../../../utility/logger';
@@ -106,6 +110,15 @@ export class SqliteApiPal extends SqliteApiWhatsApp {
         status?: string | null;
       }[];
 
+      rows.push(
+        ...readFailedPathwayResults(studentId).filter(
+          (result) =>
+            result.subject_id === subjectId &&
+            (result.status === 'assessment_terminated' ||
+              (!!result.lesson_id &&
+                assessmentLessonIds.includes(result.lesson_id))),
+        ),
+      );
       if (
         rows.some((result: any) => result.status === 'assessment_terminated')
       ) {
@@ -202,7 +215,9 @@ export class SqliteApiPal extends SqliteApiWhatsApp {
       `select * from ${TABLES.Result} where student_id = ? and skill_id in (${placeholders}) and (is_deleted = 0)`,
       [studentId, ...skillIds],
     );
-    return res?.values ?? [];
+    return mergeFailedPathwayResults(studentId, res?.values ?? []).filter(
+      (result) => !!result.skill_id && skillIds.includes(result.skill_id),
+    );
   }
 
   async getSkillByLessonIdentifier(

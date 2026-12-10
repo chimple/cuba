@@ -1,3 +1,4 @@
+import { markActivationLessonCompleted } from '../utility/activationLessonProgress';
 import {
   ACTIVATION_REWARD_FLOW_KEY,
   ASSESSMENT_FAIL_KEY,
@@ -67,6 +68,10 @@ export const handleLidoLessonEnd = async (ctx: any, e: any) => {
   }
   const lessonData = (e?.detail ?? {}) as any;
   const launchContext = getCachedXapiLaunchAnalyticsContext();
+  const completionStudent = Util.getCurrentStudent();
+  if (completionStudent?.id && state?.isDefaultLesson === true) {
+    markActivationLessonCompleted(completionStudent.id);
+  }
   const {
     student: currentStudent,
     studentId,

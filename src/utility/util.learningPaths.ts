@@ -63,6 +63,12 @@ export class UtilLearningPaths extends UtilRewards {
 
       const student = this.getCurrentStudent();
       const studentId = student?.id ?? null;
+      const nextIndex = (completedIndex ?? homeworkPath.currentIndex ?? 0) + 1;
+      if (studentId && nextIndex >= (homeworkPath.lessons?.length ?? 0)) {
+        await ServiceConfig.getI().apiHandler.flushFailedPathwayResults(
+          studentId,
+        );
+      }
 
       // If caller provided which index completed, use that
       if (typeof completedIndex === 'number') {
