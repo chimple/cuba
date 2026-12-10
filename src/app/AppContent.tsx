@@ -35,12 +35,30 @@ const AppRouteEffects = () => {
     let lastSelectedStudentId = Util.getCurrentStudent()?.id;
     let syncInFlight = false;
     let profilesPreloaded = false;
+    let pendingStudentId: string | undefined;
+    const syncedStudentIds = new Set<string>();
 
     // Campaign rewards are student-scoped. Sync the selected profile as soon
     // as it is available, then warm the cache for the other profiles in the
     // background so switching profiles does not require a refresh.
-    const syncProfiles = async (selectedStudentId?: string) => {
+    const syncProfiles = async (selectedStudentId: string) => {
       const api = await SqliteApi.getInstance();
+      if (disposed) return;
+
+      // Sync the selected student before warming other profiles.
+      await api
+        .syncCampaignRewards(selectedStudentId)
+        .then(() => syncedStudentIds.add(selectedStudentId))
+        .catch(() => undefined);
+      const syncPendingSelection = async () => {
+        const pendingId = pendingStudentId;
+        pendingStudentId = undefined;
+        if (!pendingId || syncedStudentIds.has(pendingId) || disposed) return;
+        await api
+          .syncCampaignRewards(pendingId)
+          .then(() => syncedStudentIds.add(pendingId))
+          .catch(() => undefined);
+      };
       if (disposed) return;
 
       const studentIds = new Set<string>();
@@ -83,46 +101,58 @@ const AppRouteEffects = () => {
           }
         }
 
-        const studentsByClass = await Promise.all(
-          [...new Set(classIds)].map((classId) =>
-            api.getStudentsForClass(classId).catch(() => []),
-          ),
-        );
-
-        studentsByClass.flat().forEach((student) => {
-          if (student?.id) studentIds.add(student.id);
-        });
+        for (const classId of new Set(classIds)) {
+          if (disposed) return;
+          await syncPendingSelection();
+          const students = await api
+            .getStudentsForClass(classId)
+            .catch(() => []);
+          students.forEach((student) => {
+            if (student?.id) studentIds.add(student.id);
+          });
+        }
       } else {
         const profiles = await api.getParentStudentProfiles().catch(() => []);
         profiles.forEach((profile) => {
           if (profile?.id) studentIds.add(profile.id);
         });
       }
-      if (selectedStudentId) studentIds.add(selectedStudentId);
-
-      await Promise.allSettled(
-        [...studentIds].map((studentId) =>
-          api.syncCampaignRewards(studentId).catch(() => undefined),
-        ),
-      );
+      await syncPendingSelection();
+      for (const syncedId of syncedStudentIds) studentIds.delete(syncedId);
+      const otherStudentIds = [...studentIds];
+      for (const studentId of otherStudentIds) {
+        if (disposed) return;
+        await syncPendingSelection();
+        if (syncedStudentIds.has(studentId)) continue;
+        await api
+          .syncCampaignRewards(studentId)
+          .then(() => syncedStudentIds.add(studentId))
+          .catch(() => undefined);
+      }
+      await syncPendingSelection();
       profilesPreloaded = true;
     };
 
     const startSync = (studentId: string) => {
-      if (syncInFlight) return;
+      if (profilesPreloaded && syncedStudentIds.has(studentId)) return;
+      if (syncInFlight) {
+        pendingStudentId = studentId;
+        return;
+      }
       syncInFlight = true;
       void syncProfiles(studentId).finally(() => {
         syncInFlight = false;
+        const pendingId = pendingStudentId;
+        pendingStudentId = undefined;
+        if (pendingId && !disposed && !syncedStudentIds.has(pendingId)) {
+          startSync(pendingId);
+        }
       });
     };
 
     const handleStudentChange = (event: Event) => {
       const studentId = (event as CustomEvent<{ id?: string }>)?.detail?.id;
-      if (
-        !studentId ||
-        studentId === lastSelectedStudentId ||
-        profilesPreloaded
-      ) {
+      if (!studentId || studentId === lastSelectedStudentId) {
         return;
       }
       lastSelectedStudentId = studentId;

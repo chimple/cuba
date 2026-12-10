@@ -31,13 +31,8 @@ import { Util } from '../utility/util';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { Timestamp } from 'firebase/firestore';
 import { App } from '@capacitor/app';
-import SearchLesson from '../pages/SearchLesson';
-import AssignmentPage from '../pages/Assignment';
-import Subjects from '../pages/Subjects';
-import LiveQuiz from '../pages/LiveQuiz';
 import SkeltonLoading from '../components/SkeltonLoading';
 import { AvatarObj } from '../components/animation/Avatar';
-import LearningPathway from '../components/LearningPathway';
 import { updateLocalAttributes, useGbContext } from '../growthbook/Growthbook';
 import i18n from '../i18n';
 import { useFeatureIsOn, useFeatureValue } from '@growthbook/growthbook-react';
@@ -576,17 +571,12 @@ export const useHome = () => {
   }
   return {
     ActivationLessonBanner,
-    AssignmentPage,
     HOMEHEADERLIST,
     HomeHeader,
     IonHeader,
     IonPage,
-    LearningPathway,
-    LiveQuiz,
     SOURCE,
-    SearchLesson,
     SkeltonLoading,
-    Subjects,
     WinterCampaignPopupGating,
     canShowAvatar,
     currentHeader,

@@ -267,6 +267,8 @@ export class SqliteApiCoreFoundation {
     const platform = Capacitor.getPlatform();
     this._sqlite = new SQLiteConnection(CapacitorSQLite);
     if (platform === 'web') {
+      const { defineCustomElements } = await import('jeep-sqlite/loader');
+      defineCustomElements(window);
       const jeepEl = document.createElement('jeep-sqlite');
       document.body.appendChild(jeepEl);
 

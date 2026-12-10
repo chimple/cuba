@@ -9,10 +9,12 @@ import {
   LidoGameStartKey,
 } from '../common/constants';
 import { useAppSelector } from '../redux/hooks';
-import { PredictiveDownloadService } from '../services/offline/PredictiveDownloadService';
 import { logger } from '../utility/logger';
 
 const PREDICTIVE_REFRESH_INTERVAL_MS = 2 * 60 * 1000;
+let predictiveServicePromise:
+  | Promise<typeof import('../services/offline/PredictiveDownloadService')>
+  | undefined;
 
 export const usePredictiveDownloads = (): void => {
   const student = useAppSelector((state) => state.auth.user);
@@ -28,7 +30,20 @@ export const usePredictiveDownloads = (): void => {
     });
 
     const refresh = (): void => {
-      void PredictiveDownloadService.refresh();
+      predictiveServicePromise ??=
+        import('../services/offline/PredictiveDownloadService').catch(
+          (error) => {
+            predictiveServicePromise = undefined;
+            throw error;
+          },
+        );
+      void predictiveServicePromise
+        .then(({ PredictiveDownloadService }) =>
+          PredictiveDownloadService.refresh(),
+        )
+        .catch((error) =>
+          logger.warn('[Predictive Downloads] refresh failed', error),
+        );
     };
     refresh();
     const interval = window.setInterval(
