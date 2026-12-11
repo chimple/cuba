@@ -36,6 +36,7 @@ export class ApiHandlerSchoolManagement extends ApiHandlerUserSettings {
     onlySchoolUser?: boolean,
     language?: string | null,
     studentLoginType?: EnumType<'login_type'> | null,
+    whatsappBotNumber?: string | null,
   ): Promise<TableTypes<'school'>> {
     return await this.s.createSchool(
       name,
@@ -53,6 +54,7 @@ export class ApiHandlerSchoolManagement extends ApiHandlerUserSettings {
       onlySchoolUser,
       language,
       studentLoginType,
+      whatsappBotNumber,
     );
   }
 
@@ -68,6 +70,7 @@ export class ApiHandlerSchoolManagement extends ApiHandlerUserSettings {
     udise?: string | null,
     address?: string | null,
     language?: string | null,
+    whatsappBotNumber?: string | null,
   ): Promise<TableTypes<'school'>> {
     return await this.s.updateSchoolProfile(
       school,
@@ -81,6 +84,7 @@ export class ApiHandlerSchoolManagement extends ApiHandlerUserSettings {
       udise ?? null,
       address ?? null,
       language,
+      whatsappBotNumber,
     );
   }
 
