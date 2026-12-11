@@ -11,7 +11,6 @@ import {
 import { ServiceConfig } from '../ServiceConfig';
 import { getPredictiveBundleZipUrls } from '../../utility/util.remoteAssets';
 import { Util } from '../../utility/util';
-import { runBackgroundWorkerStreamingLessonZips } from '../../workers/backgroundWorkerClient';
 import { StorageManager } from '../../utility/storageManager';
 import { PredictiveDownloadServiceJoined } from './PredictiveDownloadServiceJoined';
 import { PredictiveDownloadServiceNotJoined } from './PredictiveDownloadServiceNotJoined';
@@ -40,8 +39,8 @@ export type StoredLearningPath = {
 
 type PredictiveLesson = {
   lessonId: string;
+  lesson: TableTypes<'lesson'>;
   dbVersion: number;
-  zipUrls: string[];
 };
 
 export type PredictiveDownloadType = 'assessment' | 'assignment' | 'normal';
@@ -316,6 +315,7 @@ export class PredictiveDownloadService {
         reason: 'queue_empty',
       });
       localStorage.setItem(PREDICTIVE_BUFFER_LESSON_IDS, '[]');
+      StorageManager.scheduleStorageLimitCheck();
       return;
     }
 
@@ -379,14 +379,12 @@ export class PredictiveDownloadService {
       PREDICTIVE_BUFFER_LESSON_IDS,
       JSON.stringify(predictiveBufferLessonIds),
     );
-    // Evict old assets before downloading; the desired unplayed window was
-    // recorded above so StorageManager will protect it.
-    await StorageManager.checkStorageLimit();
     const zipUrls = getPredictiveBundleZipUrls();
     if (!zipUrls.length) {
       logger.info('[***] No bundle URLs configured', {
         downloadedByCourse: [...downloadedByCourse.values()],
       });
+      StorageManager.scheduleStorageLimitCheck();
       return;
     }
     const candidateLessons = (
@@ -400,8 +398,8 @@ export class PredictiveDownloadService {
           }
           return {
             lessonId: bundleId,
+            lesson,
             dbVersion: Number(lesson.version ?? 1),
-            zipUrls,
           };
         }),
       )
@@ -416,6 +414,7 @@ export class PredictiveDownloadService {
         requestedLessonCount: lessonIds.length,
         downloadedByCourse: [...downloadedByCourse.values()],
       });
+      StorageManager.scheduleStorageLimitCheck();
       return;
     }
 
@@ -428,28 +427,37 @@ export class PredictiveDownloadService {
     }
 
     let downloadIndex = 0;
-    const handleDownloadedLesson: Parameters<
-      typeof runBackgroundWorkerStreamingLessonZips
-    >[1] = async ({ lessonId, dbVersion, arrayBuffer }) => {
-      downloadIndex += 1;
-      const context = courseByBundleId.get(lessonId);
-      logger.info('[***] Downloading lesson', {
-        page:
-          typeof window === 'undefined' ? 'unknown' : window.location.pathname,
-        download: context?.download ?? 'unknown',
-        subject: context?.subject ?? 'unknown',
-        downloading: `${downloadIndex}/${lessons.length}`,
-        courseId: context?.courseId ?? 'unknown',
-        courseName: context?.courseName ?? null,
-        lessonId,
-      });
-      try {
-        const extracted = await Util.extractDownloadedLessonZip(
-          lessonId,
-          arrayBuffer,
-          dbVersion,
+
+    const downloads = lessons.map((lesson) =>
+      Util.enqueueLessonBundleTask(async () => {
+        if (await this.isCached(lesson.lessonId, lesson.dbVersion)) return true;
+        downloadIndex += 1;
+        const context = courseByBundleId.get(lesson.lessonId);
+        logger.info('[***] Downloading lesson', {
+          page:
+            typeof window === 'undefined'
+              ? 'unknown'
+              : window.location.pathname,
+          download: context?.download ?? 'unknown',
+          subject: context?.subject ?? 'unknown',
+          downloading: `${downloadIndex}/${lessons.length}`,
+          courseId: context?.courseId ?? 'unknown',
+          courseName: context?.courseName ?? null,
+          lessonId: lesson.lessonId,
+        });
+
+        const downloaded = await Util.downloadPredictiveLessonBundle(
+          lesson.lesson,
+          zipUrls,
         );
-        if (!extracted) throw new Error(`Failed to extract ${lessonId}`);
+        if (!downloaded) {
+          logger.info('[***] Lesson skipped', {
+            lessonId: lesson.lessonId,
+            reason: 'download_failed',
+          });
+          return false;
+        }
+
         if (context) {
           const counts = downloadedByCourse.get(context.courseId);
           if (counts) {
@@ -460,26 +468,11 @@ export class PredictiveDownloadService {
             if (context.download === 'normal') counts.lessonsDownloaded += 1;
           }
         }
-      } catch (error) {
-        // Resolve this lesson so one bad ZIP cannot block the next one.
-        logger.info('[***] Lesson skipped', {
-          lessonId,
-          error,
-        });
-      }
-    };
-
-    // Yield between background ZIPs so a tapped lesson can start before later predictions.
-    for (const lesson of lessons) {
-      await Util.enqueueLessonBundleTask(async () => {
-        if (await this.isCached(lesson.lessonId, lesson.dbVersion)) return true;
-        await runBackgroundWorkerStreamingLessonZips(
-          { concurrency: 1, lessons: [lesson] },
-          handleDownloadedLesson,
-        );
         return true;
-      });
-    }
+      }, lesson.lessonId),
+    );
+    await Promise.allSettled(downloads);
+    StorageManager.scheduleStorageLimitCheck();
     logger.info('[***] Downloaded counts by course', {
       downloadedByCourse: [...downloadedByCourse.values()],
     });
