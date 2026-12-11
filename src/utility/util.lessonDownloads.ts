@@ -14,6 +14,8 @@ import { GUIDRef } from '../interface/modelInterfaces';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { SqliteApi } from '../services/api/SqliteApi';
 import { REMOTE_CONFIG_KEYS } from '../services/RemoteConfig';
+import { StorageManager } from './storageManager';
+import { LessonBundleTaskQueue } from './lessonBundleTaskQueue';
 import logger from './logger';
 
 type OfflineContentPlugin = {
@@ -55,7 +57,6 @@ export class UtilLessonDownloads {
 
   static LAST_MODAL_SHOWN_KEY = 'lastModalShown';
 
-  protected static lessonBundleDownloadQueue: Promise<void> = Promise.resolve();
   // Normalize GrowthBook attributes that may come as a scalar or array into a consistent array.
 
   public static normalizeGrowthbookArrayAttribute<T>(
@@ -429,32 +430,53 @@ export class UtilLessonDownloads {
     bundleZipUrlsKey: REMOTE_CONFIG_KEYS = REMOTE_CONFIG_KEYS.BUNDLE_ZIP_URLS,
     zipUrl?: string,
   ): Promise<boolean> {
-    return this.enqueueLessonBundleDownload(() =>
-      this.runDownloadZipBundle(lessons, chapterId, bundleZipUrlsKey, zipUrl),
-    );
+    if (Capacitor.isNativePlatform()) {
+      const changedLessonIds = lessons
+        .map((lesson) => this.getLessonBundleId(lesson))
+        .filter((lessonId): lessonId is string => Boolean(lessonId));
+      StorageManager.cancelScheduledStorageLimitCheck(changedLessonIds);
+    }
+    try {
+      return await LessonBundleTaskQueue.enqueueDownload(
+        () =>
+          this.runDownloadZipBundle(
+            lessons,
+            chapterId,
+            bundleZipUrlsKey,
+            zipUrl,
+          ),
+        'requested',
+      );
+    } finally {
+      if (Capacitor.isNativePlatform()) {
+        StorageManager.scheduleStorageLimitCheck();
+      }
+    }
   }
 
-  protected static async enqueueLessonBundleDownload(
-    downloadTask: () => Promise<boolean>,
+  public static downloadPredictiveLessonBundle(
+    lesson: TableTypes<'lesson'>,
+    zipUrls: string[],
   ): Promise<boolean> {
-    const previousDownload = this.lessonBundleDownloadQueue;
-    let releaseQueue: () => void = () => {};
-
-    this.lessonBundleDownloadQueue = new Promise<void>((resolve) => {
-      releaseQueue = resolve;
-    });
-
-    try {
-      await previousDownload.catch(() => undefined);
-      return await downloadTask();
-    } finally {
-      releaseQueue();
-    }
+    return this.runDownloadZipBundle(
+      [lesson],
+      undefined,
+      REMOTE_CONFIG_KEYS.BUNDLE_ZIP_URLS,
+      undefined,
+      'predictive',
+      zipUrls,
+    );
   }
 
   public static enqueueLessonBundleTask(
     downloadTask: () => Promise<boolean>,
+    lessonId?: string,
   ): Promise<boolean> {
-    return this.enqueueLessonBundleDownload(downloadTask);
+    if (Capacitor.isNativePlatform()) {
+      StorageManager.cancelScheduledStorageLimitCheck(
+        lessonId ? [lessonId] : [],
+      );
+    }
+    return LessonBundleTaskQueue.enqueueDownload(downloadTask, 'predictive');
   }
 }

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   CLASS_JOINED_EVENT,
   COURSE_CHANGED,
@@ -10,6 +11,7 @@ import {
 } from '../common/constants';
 import { useAppSelector } from '../redux/hooks';
 import { logger } from '../utility/logger';
+import { StorageManager } from '../utility/storageManager';
 
 const PREDICTIVE_REFRESH_INTERVAL_MS = 2 * 60 * 1000;
 let predictiveServicePromise:
@@ -18,6 +20,12 @@ let predictiveServicePromise:
 
 export const usePredictiveDownloads = (): void => {
   const student = useAppSelector((state) => state.auth.user);
+
+  useEffect(() => {
+    if (Capacitor.isNativePlatform()) {
+      StorageManager.scheduleStorageLimitCheck();
+    }
+  }, []);
 
   useEffect(() => {
     if (!student?.id) {

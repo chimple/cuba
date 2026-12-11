@@ -1,9 +1,11 @@
 package org.chimple.bahama;
 
+import android.app.ActivityManager;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.os.Process;
 import android.util.Log;
 
 import com.getcapacitor.JSArray;
@@ -14,10 +16,12 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.BufferedInputStream;
+import java.io.BufferedReader;
 import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -42,10 +46,36 @@ import okhttp3.Response;
 public class LessonBundlePlugin extends Plugin {
     private static final String TAG = "LessonBundle";
     private static final int BUFFER_SIZE = 64 * 1024;
+    private static final long MIN_RAM_FOR_PARALLEL_DOWNLOADS_BYTES = 4L * 1024 * 1024 * 1024;
+    private static final long CPU_SAMPLE_WINDOW_MS = 100;
+    private static final double MIN_IDLE_CORES_FOR_PARALLEL_DOWNLOADS = 2.0;
     private static final int CONNECT_TIMEOUT_MS = 10000;
     private static final int READ_TIMEOUT_MS = 10000;
     private static final long LAUNCHER_CACHE_TIMEOUT_SECONDS = 5;
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService serialExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService parallelExecutor = Executors.newFixedThreadPool(2);
+    private final ExecutorService capabilityExecutor = Executors.newSingleThreadExecutor();
+
+    @PluginMethod
+    public void getDownloadCapabilities(PluginCall call) {
+        capabilityExecutor.execute(() -> {
+            try {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
+                ActivityManager activityManager = (ActivityManager) getContext()
+                        .getSystemService(Context.ACTIVITY_SERVICE);
+                ActivityManager.MemoryInfo memoryInfo = getMemoryInfo(activityManager);
+
+                JSObject result = new JSObject();
+                result.put("totalMemoryBytes", memoryInfo.totalMem);
+                result.put("availableProcessors", Runtime.getRuntime().availableProcessors());
+                result.put("lowMemory", memoryInfo.lowMemory);
+                result.put("cpuAvailable", hasIdleCpuForParallelDownloads());
+                call.resolve(result);
+            } catch (Exception exception) {
+                call.reject("Unable to read download capabilities", exception);
+            }
+        });
+    }
 
     @PluginMethod
     public void downloadAndExtract(PluginCall call) {
@@ -72,9 +102,16 @@ public class LessonBundlePlugin extends Plugin {
         }
 
         int resolvedDbVersion = dbVersion == null ? 1 : dbVersion;
-        executor.execute(() -> {
+        boolean allowParallel = Boolean.TRUE.equals(call.getBoolean("allowParallel"))
+                && canUseParallelDownloads();
+        ExecutorService downloadExecutor = allowParallel
+                ? parallelExecutor
+                : serialExecutor;
+        downloadExecutor.execute(() -> {
             File zipFile = null;
             try {
+                // Keep ZIP work below the app UI in Android's CPU scheduler.
+                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
                 File rootDir = getExternalRootDirectory(getContext());
                 zipFile = File.createTempFile(lessonId, ".zip", rootDir);
                 DownloadResult downloadResult = zipUrl == null
@@ -100,6 +137,72 @@ public class LessonBundlePlugin extends Plugin {
                 }
             }
         });
+    }
+
+    private ActivityManager.MemoryInfo getMemoryInfo(ActivityManager activityManager) {
+        ActivityManager.MemoryInfo memoryInfo = new ActivityManager.MemoryInfo();
+        if (activityManager != null) {
+            activityManager.getMemoryInfo(memoryInfo);
+        }
+        return memoryInfo;
+    }
+
+    private boolean canUseParallelDownloads() {
+        ActivityManager activityManager = (ActivityManager) getContext()
+                .getSystemService(Context.ACTIVITY_SERVICE);
+        ActivityManager.MemoryInfo memoryInfo = getMemoryInfo(activityManager);
+        return memoryInfo.totalMem > MIN_RAM_FOR_PARALLEL_DOWNLOADS_BYTES
+                && Runtime.getRuntime().availableProcessors() > 1
+                && !memoryInfo.lowMemory;
+    }
+
+    private boolean hasIdleCpuForParallelDownloads() {
+        long[] firstSample = readSystemCpuTimes();
+        if (firstSample == null) return false;
+
+        try {
+            Thread.sleep(CPU_SAMPLE_WINDOW_MS);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+
+        long[] secondSample = readSystemCpuTimes();
+        if (secondSample == null) return false;
+
+        long totalTicks = secondSample[0] - firstSample[0];
+        long idleTicks = secondSample[1] - firstSample[1];
+        if (totalTicks <= 0 || idleTicks < 0 || idleTicks > totalTicks) {
+            return false;
+        }
+
+        double idleCores =
+                ((double) idleTicks / totalTicks) * Runtime.getRuntime().availableProcessors();
+        return idleCores >= MIN_IDLE_CORES_FOR_PARALLEL_DOWNLOADS;
+    }
+
+    private long[] readSystemCpuTimes() {
+        try (BufferedReader reader = new BufferedReader(new FileReader("/proc/stat"))) {
+            String line = reader.readLine();
+            if (line == null) return null;
+
+            String[] columns = line.trim().split("\\s+");
+            if (columns.length < 5 || !"cpu".equals(columns[0])) return null;
+
+            long totalTicks = 0;
+            long idleTicks = 0;
+            int lastCpuColumn = Math.min(columns.length, 9);
+            for (int column = 1; column < lastCpuColumn; column++) {
+                long value = Long.parseLong(columns[column]);
+                totalTicks += value;
+                if (column == 4 || column == 5) {
+                    idleTicks += value;
+                }
+            }
+            return new long[] { totalTicks, idleTicks };
+        } catch (Exception exception) {
+            return null;
+        }
     }
 
     private File getExternalRootDirectory(Context context) {
