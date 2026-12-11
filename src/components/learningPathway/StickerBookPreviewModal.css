@@ -151,7 +151,7 @@
 .StickerBookPreviewModal-book-frame {
   position: relative;
   width: 100%;
-  aspect-ratio: 620 / 346;
+  aspect-ratio: 500 / 282.2;
   border-radius: 1.125rem 1.125rem 0 0;
   background: transparent;
   overflow: hidden;
