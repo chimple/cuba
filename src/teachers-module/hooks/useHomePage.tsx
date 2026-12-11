@@ -70,6 +70,7 @@ export const useHomePage = () => {
   const [currentClass, setCurrentClass] = useState<TableTypes<'class'> | null>(
     null,
   );
+  const [activeSchoolRole, setActiveSchoolRole] = useState<string>();
   const currentSchool = Util.getCurrentSchool();
   // Only the setter is needed to trigger a reload after the selected class changes.
   const [, setRefresh] = useState(false);
@@ -86,6 +87,11 @@ export const useHomePage = () => {
   const { isOpsUser } = useAppSelector(
     (state: RootState) => state.auth as AuthState,
   );
+  const canViewLeaderboard =
+    !isOpsUser && activeSchoolRole?.toLowerCase() === RoleType.TEACHER;
+  // Keep stale navigation state and deep links from displaying leaderboard
+  // content while the active user/school is not a teacher.
+  const visibleTabValue = tabValue === 4 && !canViewLeaderboard ? 0 : tabValue;
   useEffect(() => {
     init();
 
@@ -145,6 +151,10 @@ export const useHomePage = () => {
         page_size: 20,
       },
     );
+    const activeSchoolEntry = activeSchools.find(
+      ({ school }) => school.id === currentSchool?.id,
+    );
+    setActiveSchoolRole(activeSchoolEntry?.role);
 
     const existingRequest = await api.getExistingSchoolRequest(
       currentUser?.id as string,
@@ -241,7 +251,7 @@ export const useHomePage = () => {
     history.replace({ ...parsePath(PAGES.HOME_PAGE), state: { tabValue: 2 } });
   };
   const isLibraryTab = tabValue === 1;
-  const footerTabValue = tabValue === 1 ? 2 : tabValue;
+  const footerTabValue = visibleTabValue === 1 ? 2 : visibleTabValue;
   const today = new Date();
   const oneWeekBack = subDays(today, 6);
   const classSummaryDateRangeLabel = `${format(oneWeekBack, 'dd/MM')} - ${format(today, 'dd/MM')}`;
@@ -254,6 +264,7 @@ export const useHomePage = () => {
     Header,
     PAGES,
     autoStartScan,
+    canViewLeaderboard,
     classSummaryDateRangeLabel,
     currentClass,
     currentSchool,
@@ -280,6 +291,6 @@ export const useHomePage = () => {
     showUnavailableQrAlert,
     showUnavailableQr,
     t,
-    tabValue,
+    tabValue: visibleTabValue,
   };
 };

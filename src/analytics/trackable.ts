@@ -113,6 +113,7 @@ export const TRACKABLE_IDS = {
   TEACHER_ASSIGN_TAB: 'teacher_assign_tab',
   TEACHER_REPORTS_TAB: 'teacher_reports_tab',
   TEACHER_LEADERBOARD_TAB: 'teacher_leaderboard_tab',
+  TEACHER_REPORT_STUDENT_ROW: 'teacher_report_student_row',
   TEACHER_HEADER_INFO_BUTTON: 'teacher_header_info_button',
   TEACHER_HEADER_STREAK_BUTTON: 'teacher_header_streak_button',
   TEACHER_HEADER_MENU_BUTTON: 'teacher_header_menu_button',
