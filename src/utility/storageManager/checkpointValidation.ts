@@ -51,6 +51,14 @@ export function isValidPersistedCheckpoint(
     !validCandidateList(saved.evictionQueue) ||
     !validStringList(saved.downloadChangedLessonIds) ||
     typeof saved.evictionQueueNeedsRefresh !== 'boolean' ||
+    (saved.deletedLessonCount !== undefined &&
+      (!Number.isInteger(saved.deletedLessonCount) ||
+        saved.deletedLessonCount < 0)) ||
+    (saved.bytesFreed !== undefined &&
+      (!Number.isFinite(saved.bytesFreed) || saved.bytesFreed < 0)) ||
+    (saved.failedDeleteCount !== undefined &&
+      (!Number.isInteger(saved.failedDeleteCount) ||
+        saved.failedDeleteCount < 0)) ||
     !Array.isArray(saved.directoryScans)
   ) {
     return false;

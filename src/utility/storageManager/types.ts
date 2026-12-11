@@ -37,6 +37,9 @@ export interface StorageCleanupCheckpoint {
   currentSizeBytes: number;
   evictionIndex: number;
   measuredLessonSizes: Map<string, number>;
+  deletedLessonCount: number;
+  bytesFreed: number;
+  failedDeleteCount: number;
 }
 
 export interface LessonFolderScanCheckpoint {
@@ -80,6 +83,9 @@ export interface PersistedStorageCleanupCheckpoint {
   lessonFolderScan: PersistedLessonFolderScanCheckpoint | null;
   downloadChangedLessonIds: string[];
   evictionQueueNeedsRefresh: boolean;
+  deletedLessonCount?: number;
+  bytesFreed?: number;
+  failedDeleteCount?: number;
 }
 
 export interface StorageLimitConfig {

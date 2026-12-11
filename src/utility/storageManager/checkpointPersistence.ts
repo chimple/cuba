@@ -32,6 +32,9 @@ export class StorageManagerCheckpointPersistence extends StorageManagerCheckpoin
       currentSizeBytes: progress.currentSizeBytes,
       evictionIndex: progress.evictionIndex,
       measuredLessonSizes: [...progress.measuredLessonSizes.entries()],
+      deletedLessonCount: progress.deletedLessonCount,
+      bytesFreed: progress.bytesFreed,
+      failedDeleteCount: progress.failedDeleteCount,
       directoryScans: [...this.directorySizeCheckpoints.values()].map(
         (checkpoint) => ({
           rootPath: checkpoint.rootPath,

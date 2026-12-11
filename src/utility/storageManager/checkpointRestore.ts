@@ -19,6 +19,9 @@ export class StorageManagerCheckpointRestore extends StorageManagerState {
       currentSizeBytes: 0,
       evictionIndex: 0,
       measuredLessonSizes: new Map(),
+      deletedLessonCount: 0,
+      bytesFreed: 0,
+      failedDeleteCount: 0,
     };
   }
 
@@ -52,6 +55,9 @@ export class StorageManagerCheckpointRestore extends StorageManagerState {
         currentSizeBytes: saved.currentSizeBytes,
         evictionIndex: saved.evictionIndex,
         measuredLessonSizes: new Map(saved.measuredLessonSizes),
+        deletedLessonCount: saved.deletedLessonCount ?? 0,
+        bytesFreed: saved.bytesFreed ?? 0,
+        failedDeleteCount: saved.failedDeleteCount ?? 0,
       };
       this.directorySizeCheckpoints.clear();
       for (const scan of saved.directoryScans) {

@@ -72,7 +72,6 @@ export async function deleteLessonFolder(lessonId: string): Promise<boolean> {
       recursive: true,
     });
 
-    logger.warn(`[StorageManager] Deleted lesson folder=${lessonId}`);
     return true;
   } catch (error) {
     logger.warn(

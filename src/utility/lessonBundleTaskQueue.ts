@@ -1,5 +1,10 @@
 type DownloadPriority = 'requested' | 'predictive';
 
+const DOWNLOAD_PRIORITY_ORDER: Readonly<Record<DownloadPriority, number>> = {
+  predictive: 0,
+  requested: 1,
+};
+
 type QueuedDownload = {
   priority: DownloadPriority;
   order: number;
@@ -24,11 +29,9 @@ export class LessonBundleTaskQueue {
       });
       this.downloads.sort(
         (first, second) =>
-          (first.priority === second.priority
-            ? 0
-            : first.priority === 'requested'
-              ? -1
-              : 1) || first.order - second.order,
+          DOWNLOAD_PRIORITY_ORDER[first.priority] -
+            DOWNLOAD_PRIORITY_ORDER[second.priority] ||
+          first.order - second.order,
       );
       this.processNext();
     });
