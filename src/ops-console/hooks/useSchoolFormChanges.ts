@@ -16,6 +16,7 @@ type SchoolData = {
   address?: string | null;
   location_link?: string | null;
   language?: string | null;
+  whatsapp_bot_number?: string | null;
 };
 
 type EditData = {
@@ -29,6 +30,8 @@ type UseSchoolFormChangesProps = {
   fieldCoordinator: { id?: string | null } | null;
   contacts: Contact[];
   schoolName: string;
+  isWhatsAppEnabled: boolean;
+  whatsAppBotNumber: string;
   udise: string;
   schoolModel: string;
   language: string;
@@ -44,6 +47,8 @@ export const useSchoolFormChanges = ({
   fieldCoordinator,
   contacts,
   schoolName,
+  isWhatsAppEnabled,
+  whatsAppBotNumber,
   udise,
   schoolModel,
   language,
@@ -67,6 +72,10 @@ export const useSchoolFormChanges = ({
     const school = editData.schoolData;
     setInitialData({
       schoolName: school?.name || '',
+      isWhatsAppEnabled: Boolean(school?.whatsapp_bot_number),
+      whatsAppBotNumber: String(school?.whatsapp_bot_number || '')
+        .replace(/\D/g, '')
+        .replace(/^91(?=\d{10}$)/, ''),
       udise: school?.udise || '',
       schoolModel: school?.model || '',
       language: school?.language || '',
@@ -100,6 +109,8 @@ export const useSchoolFormChanges = ({
       JSON.stringify(initialData) !==
       JSON.stringify({
         schoolName,
+        isWhatsAppEnabled,
+        whatsAppBotNumber,
         udise,
         schoolModel,
         language,

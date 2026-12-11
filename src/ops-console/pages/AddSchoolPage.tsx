@@ -72,13 +72,17 @@ const AddSchoolPage: React.FC = () => {
           language={controller.language}
           languages={controller.languages}
           isLanguageLoading={controller.loading}
+          isWhatsAppEnabled={controller.isWhatsAppEnabled}
           schoolName={controller.schoolName}
           setSchoolLoginType={controller.setStudentLoginType}
           setSchoolModel={controller.setSchoolModel}
           setLanguage={controller.setLanguage}
+          setIsWhatsAppEnabled={controller.setIsWhatsAppEnabled}
           setSchoolName={controller.setSchoolName}
+          setWhatsAppBotNumber={controller.setWhatsAppBotNumber}
           showSchoolLoginType={!controller.editData}
           udise={controller.udise}
+          whatsAppBotNumber={controller.whatsAppBotNumber}
         />
 
         <SchoolCourseSelector
