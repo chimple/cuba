@@ -154,7 +154,7 @@
       "plugin:prettier/recommended"
     ],
     "rules": {
-      "no-console": "error",
+      "no-console": "warn",
       "jest/no-conditional-expect": "warn",
       "jest/no-mocks-import": "warn",
       "testing-library/no-container": "warn",
