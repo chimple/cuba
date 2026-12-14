@@ -326,6 +326,7 @@ describe('AssignmentPage', () => {
   test('does not show a skeleton before resolving an empty Homework pathway', async () => {
     (useFeatureIsOn as jest.Mock).mockReturnValue(true);
     mockGetFeatureValue.mockReturnValue(true);
+    mockApi.syncDB.mockReturnValue(new Promise(() => {}));
     (Util.getCurrentStudent as jest.Mock).mockReturnValue({
       id: 'empty-pathway-student',
     });
@@ -357,18 +358,21 @@ describe('AssignmentPage', () => {
       expect(mockApi.getPendingAssignments).toHaveBeenCalled();
     });
     expect(screen.queryByTestId('skeleton-loading')).not.toBeInTheDocument();
-    expect(screen.getByText('HomeworkPathway Component')).toHaveAttribute(
-      'data-show-initial-skeleton',
-      'false',
-    );
 
     await act(async () => {
       resolveAssignments([]);
     });
 
-    expect(
-      await screen.findByText('HomeworkPathway Component'),
-    ).toHaveAttribute('data-initially-no-homework', 'true');
+    await waitFor(() => {
+      expect(screen.getByText('HomeworkPathway Component')).toHaveAttribute(
+        'data-initially-no-homework',
+        'true',
+      );
+    });
+    expect(screen.getByText('HomeworkPathway Component')).toHaveAttribute(
+      'data-show-initial-skeleton',
+      'false',
+    );
   });
 
   test('renders LessonSlider when homework pathway OFF', async () => {

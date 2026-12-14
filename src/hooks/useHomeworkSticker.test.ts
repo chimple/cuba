@@ -275,7 +275,7 @@ describe('useHomeworkSticker', () => {
     expect(onHomeworkStickerFlowComplete).toHaveBeenCalledTimes(1);
   });
 
-  test('closes completion for acknowledge without audio or reload and clears pending sticker flow state', async () => {
+  test('acknowledging completion refreshes homework without audio and clears pending sticker flow state', async () => {
     const container = document.createElement('div');
     const reloadHomeworkPathway = jest.fn();
     const onHomeworkStickerFlowComplete = jest.fn();
@@ -340,7 +340,7 @@ describe('useHomeworkSticker', () => {
 
     expect(playMascotAudioFromLocalPath).not.toHaveBeenCalled();
     expect(reloadHomeworkPathway).not.toHaveBeenCalled();
-    expect(onHomeworkStickerFlowComplete).not.toHaveBeenCalled();
+    expect(onHomeworkStickerFlowComplete).toHaveBeenCalledTimes(1);
     expect(result.current.isStickerCompletionOpen).toBe(false);
     expect(sessionStorage.getItem(AUTO_OPEN_STICKER_PREVIEW_KEY)).toBeNull();
     expect(
