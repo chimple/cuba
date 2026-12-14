@@ -33,12 +33,11 @@ export const resolveEmptyHomeworkPath = async ({
   setLoading,
   setSelectedSubject,
 }: ResolveEmptyHomeworkPathParams): Promise<boolean> => {
-  if (pathData.lessons.length > 0) return false;
+  if (pathData.lessons.length > 0 || hasPendingRewardTransition) return false;
   const hasPendingStickerFlow = hasPendingHomeworkStickerFlow();
   if (
     pathData.lessons.length === 0 &&
     currentPendingAssignmentIds.length === 0 &&
-    !hasPendingRewardTransition &&
     !hasPendingStickerFlow
   ) {
     if (isCurrentRequest()) localStorage.removeItem(HOMEWORK_PATHWAY);
@@ -51,7 +50,6 @@ export const resolveEmptyHomeworkPath = async ({
   if (
     pathData.lessons.length === 0 &&
     currentPendingAssignmentIds.length > 0 &&
-    !hasPendingRewardTransition &&
     !hasPendingStickerFlow
   ) {
     if (effectiveSubjectId) {
