@@ -104,6 +104,7 @@ export const buildScoreCardProgressRows = async ({
   allowZeroStickerProgress = false,
   stickerProgressCurrentOverride,
   pathwayAssignments,
+  pathwayStickerSource,
   badgeProgressSnapshot,
   badgeMilestoneReached,
 }: BuildScoreCardProgressRowsParams): Promise<ScoreCardProgressRowData[]> => {
@@ -122,6 +123,7 @@ export const buildScoreCardProgressRows = async ({
     allowZeroStickerProgress,
     stickerProgressCurrentOverride,
     pathwayAssignments: resolvedPathwayAssignments,
+    pathwayStickerSource,
   });
 
   const shouldAnimateDailyReward =

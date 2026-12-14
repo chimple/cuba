@@ -6,6 +6,7 @@ export function usePathwaySceneOverlay(
   ready: boolean,
   hasScene: boolean,
   overlayRef: RefObject<HTMLDivElement | null>,
+  skipFade = false,
 ) {
   const [retained, setRetained] = useState(hasScene);
   const visible = hasScene && (!ready || retained);
@@ -18,6 +19,7 @@ export function usePathwaySceneOverlay(
     if (!visible) return;
     const overlay = overlayRef.current;
     if (
+      skipFade ||
       !overlay?.animate ||
       window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
     ) {
@@ -39,7 +41,7 @@ export function usePathwaySceneOverlay(
       cancelled = true;
       animation.cancel();
     };
-  }, [ready, hasScene, visible, overlayRef]);
+  }, [ready, hasScene, visible, overlayRef, skipFade]);
 
   return visible;
 }

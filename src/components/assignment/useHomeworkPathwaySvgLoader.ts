@@ -9,11 +9,11 @@ import {
   IS_REWARD_FEATURE_ON,
   MASCOT_X_OFFSET,
   PENDING_HOMEWORK_REWARD_TRANSITION_KEY,
+  PAGES,
   PENDING_PATHWAY_STICKER_REWARD_KEY,
   REWARD_FLIGHT_ARC_Y_OFFSET,
   REWARD_FLIGHT_DURATION_MS,
   REWARD_FLIGHT_TARGET_X_OFFSET,
-  REWARD_LEARNING_PATH,
   STICKER_BOOK_COMPLETION_READY_EVENT,
   TableTypes,
   FINAL_HOMEWORK_REWARD_AUDIO_DELAY_MS,
@@ -23,6 +23,7 @@ import { Util } from '../../utility/util';
 import logger from '../../utility/logger';
 import { getPathwayImageSrc } from '../../utility/pathwayImageSource';
 import { mapInBatches } from '../../utility/batch';
+import { parsePathwayStickerSession } from '../../utility/pathwayStickerSession';
 import {
   clearPendingHomeworkStickerFlow,
   clearPendingHomeworkStickerPreviewState,
@@ -85,7 +86,11 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
   );
 
   const loadSVG = useCallback(async () => {
-    if (!containerRef.current) return;
+    if (
+      !containerRef.current ||
+      history.location.pathname === PAGES.LIDO_PLAYER
+    )
+      return;
     const requestId = loadSvgRequestIdRef.current + 1;
     loadSvgRequestIdRef.current = requestId;
 
@@ -161,30 +166,6 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
 
       const firstHomeworkItem = lessonsToRender[0];
 
-      const resolvedLessonImageUrlsPromise = mapInBatches(
-        lessonsToRender,
-        5,
-        async ({ lesson }, lessonIdx) => {
-          const isPlayed = lessonIdx < visualCurrentIndex;
-          const isActive = lessonIdx === visualCurrentIndex;
-          const isValidUrl =
-            typeof lesson.image === 'string' &&
-            /^(https?:\/\/|\/)/.test(lesson.image);
-
-          const lessonImageUrl =
-            isPlayed || isActive
-              ? isValidUrl
-                ? (lesson.image ?? 'assets/icons/DefaultIcon.png')
-                : 'assets/icons/DefaultIcon.png'
-              : 'assets/icons/NextNodeIcon.svg';
-
-          return await getPathwayImageSrc(lessonImageUrl);
-        },
-      );
-      const resolvedPointerSrcPromise = getPathwayImageSrc(
-        '/pathwayAssets/touchpointer.svg',
-      );
-
       const metadataPromise = (async () => {
         let fetchedCourse: TableTypes<'course'> | undefined;
         let fetchedChapter: TableTypes<'chapter'> | undefined;
@@ -203,7 +184,6 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
           logger.warn(
             'Offline: Could not fetch Course/Chapter metadata. Using fallbacks.',
           );
-          // Create minimal fallbacks so the UI doesn't crash
           fetchedCourse = {
             id: firstHomeworkItem.course_id,
             name: 'Course',
@@ -224,18 +204,40 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
             id: firstHomeworkItem.chapter_id,
           } as TableTypes<'chapter'>;
         }
+
         return { fetchedCourse, fetchedChapter };
       })();
 
       const lessons = lessonsToRender.map((item) => item.lesson);
-      // Preload lesson art in the background; pathway rendering can use its fallback timer.
+      const resolvedLessonImageUrlsPromise = mapInBatches(
+        lessonsToRender,
+        5,
+        async ({ lesson }, lessonIdx) => {
+          const isPlayed = lessonIdx < visualCurrentIndex;
+          const isActive = lessonIdx === visualCurrentIndex;
+          const isValidUrl =
+            typeof lesson.image === 'string' &&
+            /^(https?:\/\/|\/)/.test(lesson.image);
+
+          const lessonImageUrl =
+            isPlayed || isActive
+              ? isValidUrl
+                ? (lesson.image ?? 'assets/icons/DefaultIcon.png')
+                : 'assets/icons/DefaultIcon.png'
+              : 'assets/icons/NextNodeIcon.svg';
+
+          return getPathwayImageSrc(lessonImageUrl);
+        },
+      );
+      const resolvedPointerSrcPromise = getPathwayImageSrc(
+        '/pathwayAssets/touchpointer.svg',
+      );
       void preloadAllLessonImages(lessons).catch((error: unknown) => {
         logger.warn('Failed to preload homework lesson images', error);
       });
       const currentStudent = Util.getCurrentStudent();
       if (!isStickerBookCelebrationPopupOn) {
         clearPendingHomeworkStickerPreviewState();
-        sessionStorage.removeItem(REWARD_LEARNING_PATH);
         if (!isStickerBookCompletionPopupOn) {
           clearPendingHomeworkStickerFlow();
         }
@@ -258,18 +260,15 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
         const rawPreview = sessionStorage.getItem(
           AUTO_OPEN_STICKER_PREVIEW_KEY,
         );
-        if (rawPreview && currentStudent?.id) {
-          try {
-            const parsed = JSON.parse(rawPreview);
-            if (parsed?.studentId === currentStudent.id) {
-              previewOverrideParsed = parsed;
-              shouldOpenCelebrationPopup =
-                isStickerBookCelebrationPopupOn &&
-                Boolean(parsed?.awardedStickerId);
-            }
-          } catch {
-            previewOverrideParsed = null;
-          }
+        const parsed = parsePathwayStickerSession(
+          rawPreview,
+          'homework_pathway',
+        );
+        if (parsed?.studentId === currentStudent?.id) {
+          previewOverrideParsed = parsed;
+          shouldOpenCelebrationPopup =
+            isStickerBookCelebrationPopupOn &&
+            Boolean(parsed?.awardedStickerId);
         }
       }
 
@@ -277,30 +276,24 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
         const rawCompletion = sessionStorage.getItem(
           AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
         );
-        if (rawCompletion && currentStudent?.id) {
-          try {
-            const parsed = JSON.parse(rawCompletion);
-            if (parsed?.studentId === currentStudent.id) {
-              completionOverrideParsed = parsed;
-            }
-          } catch {
-            completionOverrideParsed = null;
-          }
+        const parsed = parsePathwayStickerSession(
+          rawCompletion,
+          'homework_pathway',
+        );
+        if (parsed?.studentId === currentStudent?.id) {
+          completionOverrideParsed = parsed;
         }
       }
 
       const rawPendingStickerReward = sessionStorage.getItem(
         PENDING_PATHWAY_STICKER_REWARD_KEY,
       );
-      if (rawPendingStickerReward && currentStudent?.id) {
-        try {
-          const parsed = JSON.parse(rawPendingStickerReward);
-          if (parsed?.studentId === currentStudent.id) {
-            pendingStickerRewardParsed = parsed;
-          }
-        } catch {
-          pendingStickerRewardParsed = null;
-        }
+      const parsedPendingReward = parsePathwayStickerSession(
+        rawPendingStickerReward,
+        'homework_pathway',
+      );
+      if (parsedPendingReward?.studentId === currentStudent?.id) {
+        pendingStickerRewardParsed = parsedPendingReward;
       }
 
       const stickerPreviewPromise = isStickerBookPreviewOn
@@ -331,6 +324,7 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
         giftSVG3,
         haloPath,
         stickerPreviewPayload,
+        metadata,
       ] = await Promise.all([
         checkAndUpdateReward().catch((e: unknown) => {
           logger.warn('Check Reward failed offline', e);
@@ -371,20 +365,19 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
           '/pathwayAssets/English/halo.svg',
         ),
         stickerPreviewPromise,
+        metadataPromise,
       ]);
-      const { fetchedCourse, fetchedChapter } = await metadataPromise;
+      const { fetchedCourse, fetchedChapter } = metadata;
       setCurrentCourse(fetchedCourse);
       setCurrentChapter(fetchedChapter);
-
       let didScheduleStickerCompletionPopup = false;
       let didDispatchStickerCompletionPopupImmediately = false;
       if (
         completionOverrideParsed &&
-        !shouldOpenCelebrationPopup &&
+        !(shouldOpenCelebrationPopup && stickerPreviewPayload) &&
         isStickerBookCompletionPopupOn &&
         stickerCompletionPayload
       ) {
-        sessionStorage.removeItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY);
         didScheduleStickerCompletionPopup = true;
         window.setTimeout(() => {
           window.dispatchEvent(
@@ -438,8 +431,6 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
         sessionStorage.removeItem(PENDING_HOMEWORK_REWARD_TRANSITION_KEY);
       }
 
-      // These independent lookups run together; getPathwayImageSrc lets rendering
-      // proceed with the source URL while a slow native cache download continues.
       const [
         resolvedLessonImageUrls,
         resolvedHaloSrc,

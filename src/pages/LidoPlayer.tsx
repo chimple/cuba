@@ -165,6 +165,9 @@ const LidoPlayer: FC = () => {
                 ? state.homeworkIndex
                 : undefined,
             pathwayAssignments: state?.pathwayAssignments,
+            pathwayStickerSource: state?.isHomework
+              ? 'homework_pathway'
+              : 'learning_pathway',
             animateDailyReward: Boolean(state?.reward),
             showDailyReward: shouldShowDailyRewardProgressRow,
             showStickerProgress:

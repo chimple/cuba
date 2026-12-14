@@ -21,6 +21,7 @@ import type {
   StickerRowContext,
   StickerRowIcon,
 } from './scoreCardTypes';
+import { parsePathwayStickerSession } from '../../utility/pathwayStickerSession';
 
 const stickerImageCache: Record<string, string> = {};
 
@@ -114,12 +115,17 @@ const appendUniqueStickerId = (stickerIds: string[], stickerId?: string) => {
 
 const getPendingAwardedStickerContext = (
   studentId?: string,
+  source?: 'learning_pathway' | 'homework_pathway',
 ): AwardedStickerContext | null => {
   if (!studentId) return null;
 
-  const pendingReward = readSessionJson(PENDING_PATHWAY_STICKER_REWARD_KEY);
-  const previewReward = readSessionJson(AUTO_OPEN_STICKER_PREVIEW_KEY);
-  const completionReward = readSessionJson(
+  const readStickerSession = (key: string) =>
+    source
+      ? parsePathwayStickerSession(sessionStorage.getItem(key), source)
+      : readSessionJson(key);
+  const pendingReward = readStickerSession(PENDING_PATHWAY_STICKER_REWARD_KEY);
+  const previewReward = readStickerSession(AUTO_OPEN_STICKER_PREVIEW_KEY);
+  const completionReward = readStickerSession(
     AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
   );
   const completionPayload = completionReward?.payload;
@@ -266,8 +272,12 @@ const getLatestCompletedStickerBookToday = async (
 const resolveStickerRowContext = async (
   api: ScoreCardLogicApi,
   studentId: string,
+  source?: 'learning_pathway' | 'homework_pathway',
 ): Promise<StickerRowContext> => {
-  const sessionAwardedSticker = getPendingAwardedStickerContext(studentId);
+  const sessionAwardedSticker = getPendingAwardedStickerContext(
+    studentId,
+    source,
+  );
   const currentBookWithProgress =
     await api.getCurrentStickerBookWithProgress(studentId);
   const currentBook = currentBookWithProgress?.book ?? null;
@@ -420,6 +430,7 @@ export const buildStickerRow = async ({
   allowZeroStickerProgress = false,
   stickerProgressCurrentOverride,
   pathwayAssignments,
+  pathwayStickerSource,
 }: BuildScoreCardProgressRowsParams): Promise<ScoreCardProgressRowData | null> => {
   if (!showStickerProgress) return null;
 
@@ -442,7 +453,11 @@ export const buildStickerRow = async ({
   }
 
   try {
-    const stickerRowContext = await resolveStickerRowContext(api, studentId);
+    const stickerRowContext = await resolveStickerRowContext(
+      api,
+      studentId,
+      pathwayStickerSource,
+    );
 
     if (
       !stickerRowContext.currentBook?.id &&

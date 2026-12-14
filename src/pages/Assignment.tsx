@@ -2,6 +2,11 @@ import './Assignment.css';
 import { useAssignmentPage } from '../hooks/useAssignmentPage';
 import { TRACKABLE_IDS, getTrackableProps } from '../analytics/trackable';
 import { HOMEWORK_PATHWAY_SKELETON_HEADER } from '../components/SkeltonLoading';
+import {
+  HOMEWORK_PATHWAY,
+  PENDING_HOMEWORK_REWARD_TRANSITION_KEY,
+} from '../common/constants';
+import { hasPendingHomeworkStickerFlow } from '../utility/homeworkStickerFlow';
 import { schoolUtil } from '../utility/schoolUtil';
 
 const AssignmentPage = (
@@ -39,6 +44,7 @@ const AssignmentPage = (
     lessons,
     loading,
     hasLoadedAssignments,
+    hasResolvedAssignments,
     onPlayMoreHomework,
     online,
     presentToast,
@@ -66,6 +72,32 @@ const AssignmentPage = (
     isLinked &&
     Boolean(currentClass ?? schoolUtil.getCurrentClass()) &&
     (isHomeworkPathwayOnLocal || !isHomeworkModeResolved);
+  const hasPendingHomeworkReturnFlow =
+    Boolean(sessionStorage.getItem(PENDING_HOMEWORK_REWARD_TRANSITION_KEY)) ||
+    hasPendingHomeworkStickerFlow();
+  const hasInProgressHomeworkPath = (() => {
+    try {
+      const storedPath = localStorage.getItem(HOMEWORK_PATHWAY);
+      if (!storedPath) return false;
+      const { lessons, currentIndex } = JSON.parse(storedPath) as {
+        lessons?: unknown[];
+        currentIndex?: number;
+      };
+      return (
+        Array.isArray(lessons) &&
+        lessons.length > 0 &&
+        (currentIndex ?? 0) < lessons.length
+      );
+    } catch {
+      return false;
+    }
+  })();
+
+  // Wait for the first assignment result before showing the pathway skeleton.
+  // With no Homework, that skeleton would flash just before the completion banner.
+  if (!showContent && showHomeworkSkeleton && !hasResolvedAssignments) {
+    return null;
+  }
 
   return showContent ? (
     <div>
@@ -185,6 +217,18 @@ const AssignmentPage = (
                   // ✅ Pathway mode: always render HomeworkPathway.
                   // It handles reward-transition and completion modal internally.
                   <HomeworkPathway
+                    showInitialSkeleton={
+                      !hasResolvedAssignments ||
+                      hasInProgressHomeworkPath ||
+                      hasPendingHomeworkReturnFlow ||
+                      (hasResolvedAssignments && assignments.length > 0)
+                    }
+                    initiallyNoHomework={
+                      hasResolvedAssignments &&
+                      assignments.length === 0 &&
+                      !hasPendingHomeworkReturnFlow &&
+                      !hasInProgressHomeworkPath
+                    }
                     isLessonReturn={props.isLessonReturn}
                     showUnlockPending={props.showUnlockPending}
                     classId={currentClass?.id ?? null}

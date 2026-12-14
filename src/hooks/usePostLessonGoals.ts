@@ -58,6 +58,7 @@ export const usePostLessonGoals = ({
   const stickerProgressCurrentOverride =
     progressContext?.stickerProgressCurrentOverride;
   const pathwayAssignments = progressContext?.pathwayAssignments;
+  const pathwayStickerSource = progressContext?.pathwayStickerSource;
   const completedAssignmentId = progressContext?.completedAssignmentId;
   const shouldLoadGoals = shouldLoad && !hasProvidedGoals;
 
@@ -144,6 +145,7 @@ export const usePostLessonGoals = ({
           allowZeroStickerProgress,
           stickerProgressCurrentOverride,
           pathwayAssignments,
+          pathwayStickerSource,
           badgeProgressSnapshot,
           badgeMilestoneReached,
         };
@@ -177,6 +179,7 @@ export const usePostLessonGoals = ({
     allowZeroStickerProgress,
     stickerProgressCurrentOverride,
     pathwayAssignments,
+    pathwayStickerSource,
     completedAssignmentId,
     shouldLoadGoals,
   ]);

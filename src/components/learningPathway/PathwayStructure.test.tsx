@@ -16,6 +16,7 @@ import {
   AUTO_OPEN_STICKER_PREVIEW_KEY,
   COURSE_CHANGED,
   EVENTS,
+  PATHWAY_COURSE_CHANGE_STARTED,
   PATHWAY_REWARD_AUDIO_READY_EVENT,
   PATHWAY_REWARD_CELEBRATION_STARTED_EVENT,
   REWARD_LEARNING_PATH,
@@ -172,6 +173,18 @@ describe('PathwayStructure', () => {
     ).toBeInTheDocument();
   });
 
+  test('blocks clicks on the previous pathway when a course change starts', async () => {
+    const { container } = render(<PathwayStructure />);
+    const pathway = container.querySelector('.PathwayStructure-div')!;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('data-pathway-ready', 'true');
+    act(() => pathway.appendChild(svg));
+    await waitFor(() => expect(pathway).toHaveStyle({ pointerEvents: 'auto' }));
+
+    act(() => window.dispatchEvent(new Event(PATHWAY_COURSE_CHANGE_STARTED)));
+    expect(pathway).toHaveStyle({ pointerEvents: 'none' });
+  });
+
   test('shows only the pathway skeleton while mascot and reward stay visible', () => {
     (usePathwayData as jest.Mock).mockReturnValue(
       buildHookData({ hasTodayReward: true, isRewardFeatureOn: true }),
@@ -268,6 +281,26 @@ describe('PathwayStructure', () => {
     });
   });
 
+  test('marks a same-scene return ready only after its refresh settles', async () => {
+    const view = render(
+      <PathwayStructure showPathwaySkeleton isLessonReturn showUnlockPending />,
+    );
+    const pathway = view.container.querySelector(
+      '[data-pathway-kind="learning"]',
+    );
+    expect(pathway).toHaveAttribute('data-pathway-refresh-complete', 'false');
+
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('data-pathway-ready', 'true');
+    svg.setAttribute('data-pathway-scene-key', 'same-lesson');
+    act(() => pathway?.appendChild(svg));
+    view.rerender(<PathwayStructure isLessonReturn showUnlockPending />);
+
+    await waitFor(() =>
+      expect(pathway).toHaveAttribute('data-pathway-refresh-complete', 'true'),
+    );
+  });
+
   test('shows the next flower as active after lesson completion', async () => {
     const first = render(<PathwayStructure />);
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -308,6 +341,11 @@ describe('PathwayStructure', () => {
     );
     expect(displayedNext).toBeInTheDocument();
     expect(displayedNext).toHaveStyle({ filter: 'none' });
+    expect(displayedNext).not.toHaveClass('pathway-node-arriving');
+    expect(returning.container.querySelector('.pathway-node-bloom')).toBeNull();
+    expect(
+      returning.container.querySelector('.pathway-node-completing'),
+    ).toBeNull();
     expect(
       returning.container.querySelector('.learningpathway-skeleton-transition'),
     ).toHaveClass('learningpathway-skeleton-transition--hide');
@@ -556,6 +594,7 @@ describe('PathwayStructure', () => {
       AUTO_OPEN_STICKER_PREVIEW_KEY,
       JSON.stringify({
         studentId: 'student-1',
+        source: 'learning_pathway',
         awardedStickerId: 'sticker-1',
       }),
     );
@@ -619,6 +658,7 @@ describe('PathwayStructure', () => {
       AUTO_OPEN_STICKER_PREVIEW_KEY,
       JSON.stringify({
         studentId: 'student-1',
+        source: 'learning_pathway',
         awardedStickerId: 'sticker-1',
       }),
     );
@@ -959,6 +999,7 @@ describe('PathwayStructure', () => {
       AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
       JSON.stringify({
         studentId: 'student-1',
+        source: 'learning_pathway',
         payload: buildCompletionData(),
       }),
     );
@@ -995,7 +1036,7 @@ describe('PathwayStructure', () => {
   test('opens sticker completion modal from completion-ready window event and clears session key', async () => {
     sessionStorage.setItem(
       AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
-      JSON.stringify({ studentId: 'student-1' }),
+      JSON.stringify({ studentId: 'student-1', source: 'learning_pathway' }),
     );
     render(<PathwayStructure />);
 
@@ -1018,7 +1059,7 @@ describe('PathwayStructure', () => {
   test('ignores homework sticker completion events', async () => {
     sessionStorage.setItem(
       AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
-      JSON.stringify({ studentId: 'student-1' }),
+      JSON.stringify({ studentId: 'student-1', source: 'learning_pathway' }),
     );
     render(<PathwayStructure />);
 

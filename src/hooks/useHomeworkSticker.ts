@@ -13,7 +13,6 @@ import {
   PATHWAY_REWARD_AUDIO_READY_EVENT,
   PATHWAY_REWARD_CELEBRATION_STARTED_EVENT,
   PENDING_PATHWAY_STICKER_REWARD_KEY,
-  REWARD_LEARNING_PATH,
   STICKER_BOOK_CELEBRATION_POPUP_ENABLED,
   STICKER_BOOK_COMPLETION_POPUP,
   STICKER_BOOK_COMPLETION_READY_EVENT,
@@ -27,6 +26,10 @@ import {
   StickerBookPreviewVariant,
 } from '../components/learningPathway/StickerBookPreviewModal.logic';
 import { setCachedGrowthBookFeatureValue } from '../growthbook/Growthbook';
+import {
+  clearPathwayStickerSessionForSource,
+  parsePathwayStickerSession,
+} from '../utility/pathwayStickerSession';
 import { useAppSelector } from '../redux/hooks';
 import logger from '../utility/logger';
 import {
@@ -55,7 +58,7 @@ export function useHomeworkSticker({
   riveContainer,
   currentMascotStateValue,
   reloadHomeworkPathway,
-  onFinalHomeworkStickerComplete,
+  onHomeworkStickerFlowComplete,
   playMascotAudioFromLocalPath,
   playRewardAudio,
 }: UseHomeworkStickerParams) {
@@ -80,19 +83,12 @@ export function useHomeworkSticker({
   const [isStickerCompletionOpen, setIsStickerCompletionOpen] = useState(false);
   const [isStickerCollectSpeaking, setIsStickerCollectSpeaking] =
     useState(false);
-  const [
-    shouldCelebrateAfterPathwayReload,
-    setShouldCelebrateAfterPathwayReload,
-  ] = useState(false);
-
   const lastStickerCompletionOpenKeyRef = useRef<string | null>(null);
   const shouldRefreshPathAfterCompletionRef = useRef(false);
   const isStickerCollectSpeakingRef = useRef(false);
   const hasCollectedStickerRef = useRef(false);
   const hasCheckedStickerReplayEligibilityRef = useRef(false);
   const isFinishingFinalHomeworkStickerFlowRef = useRef(false);
-  const pendingCelebrationRiveContainerRef = useRef<Element | null>(null);
-  const latestRiveContainerRef = useRef<Element | null>(null);
   const rewardStickerTiltRequestIdRef = useRef(0);
   const rewardAudioSequenceRef = useRef({
     rewardId: null as string | null,
@@ -191,7 +187,10 @@ export function useHomeworkSticker({
   );
 
   const clearPendingPathwayStickerReward = useCallback(() => {
-    sessionStorage.removeItem(PENDING_PATHWAY_STICKER_REWARD_KEY);
+    clearPathwayStickerSessionForSource(
+      PENDING_PATHWAY_STICKER_REWARD_KEY,
+      'homework_pathway',
+    );
   }, []);
 
   const hasPendingPathwayStickerReward = useCallback(() => {
@@ -200,7 +199,7 @@ export function useHomeworkSticker({
     if (!raw || !currentStudentId) return false;
 
     try {
-      const parsed = JSON.parse(raw);
+      const parsed = parsePathwayStickerSession(raw, 'homework_pathway');
       return Boolean(
         parsed?.studentId === currentStudentId && parsed?.awardedStickerId,
       );
@@ -213,11 +212,17 @@ export function useHomeworkSticker({
     shouldRefreshPathAfterCompletionRef.current = false;
     clearPendingFinalHomeworkStickerFlow();
     clearPendingPathwayStickerReward();
-    sessionStorage.removeItem(AUTO_OPEN_STICKER_PREVIEW_KEY);
-    sessionStorage.removeItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY);
+    clearPathwayStickerSessionForSource(
+      AUTO_OPEN_STICKER_PREVIEW_KEY,
+      'homework_pathway',
+    );
+    clearPathwayStickerSessionForSource(
+      AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
+      'homework_pathway',
+    );
     localStorage.removeItem(HOMEWORK_PATHWAY);
-    onFinalHomeworkStickerComplete?.();
-  }, [clearPendingPathwayStickerReward, onFinalHomeworkStickerComplete]);
+    onHomeworkStickerFlowComplete?.();
+  }, [clearPendingPathwayStickerReward, onHomeworkStickerFlowComplete]);
 
   const resetRewardAudioSequence = useCallback(() => {
     rewardAudioSequenceRef.current = {
@@ -237,8 +242,9 @@ export function useHomeworkSticker({
     if (!currentStudentId) return false;
 
     try {
-      const parsed = JSON.parse(
-        sessionStorage.getItem(AUTO_OPEN_STICKER_PREVIEW_KEY) || 'null',
+      const parsed = parsePathwayStickerSession(
+        sessionStorage.getItem(AUTO_OPEN_STICKER_PREVIEW_KEY),
+        'homework_pathway',
       );
       return Boolean(
         parsed?.studentId === currentStudentId && parsed?.awardedStickerId,
@@ -321,11 +327,6 @@ export function useHomeworkSticker({
     });
   }, [finishHomeworkAfterStickerFlow, playStickerAudioAndClearPending]);
 
-  const playStickerAudioAfterReload = useCallback(() => {
-    pendingCelebrationRiveContainerRef.current = latestRiveContainerRef.current;
-    setShouldCelebrateAfterPathwayReload(true);
-  }, []);
-
   const canReplayStickerAudio = useCallback(async (): Promise<boolean> => {
     if (hasCollectedStickerRef.current) return true;
     if (hasCheckedStickerReplayEligibilityRef.current) return false;
@@ -367,10 +368,10 @@ export function useHomeworkSticker({
     hasCheckedStickerReplayEligibilityRef,
     hasPendingPathwayStickerReward,
     lastStickerCompletionOpenKeyRef,
-    playStickerAudioAfterReload,
     playStickerAudioAndClearPending,
     playStickerAudioAndFinishHomework,
     reloadHomeworkPathway,
+    onHomeworkStickerFlowComplete,
     setIsStickerCompletionOpen,
     setIsStickerPreviewOpen,
     setStickerCompletionData,
@@ -385,13 +386,10 @@ export function useHomeworkSticker({
   });
 
   const resetStickerCelebrationState = useCallback(() => {
-    pendingCelebrationRiveContainerRef.current = null;
-    latestRiveContainerRef.current = null;
     hasCollectedStickerRef.current = false;
     hasCheckedStickerReplayEligibilityRef.current = false;
     isFinishingFinalHomeworkStickerFlowRef.current = false;
     isStickerCollectSpeakingRef.current = false;
-    setShouldCelebrateAfterPathwayReload(false);
     setStickerCollectTiltActive(false);
     setIsStickerPreviewOpen(false);
     setStickerPreviewData(null);
@@ -420,7 +418,6 @@ export function useHomeworkSticker({
     if (isStickerBookCelebrationPopupOn) return;
 
     clearPendingHomeworkStickerPreviewState();
-    sessionStorage.removeItem(REWARD_LEARNING_PATH);
     setIsStickerPreviewOpen(false);
     setStickerPreviewData(null);
     setStickerPreviewLaunchMotion(null);
@@ -458,34 +455,6 @@ export function useHomeworkSticker({
     clearPendingPathwayStickerReward,
     resetRewardAudioSequence,
     resetStickerCelebrationState,
-  ]);
-
-  useEffect(() => {
-    latestRiveContainerRef.current = riveContainer;
-    if (
-      !shouldCelebrateAfterPathwayReload ||
-      !riveContainer ||
-      riveContainer === pendingCelebrationRiveContainerRef.current
-    ) {
-      return;
-    }
-
-    const frameId = window.requestAnimationFrame(() => {
-      pendingCelebrationRiveContainerRef.current = null;
-      setShouldCelebrateAfterPathwayReload(false);
-      if (hasPendingFinalHomeworkStickerFlow()) {
-        playStickerAudioAndFinishHomework();
-        return;
-      }
-      playStickerAudioAndClearPending();
-    });
-
-    return () => window.cancelAnimationFrame(frameId);
-  }, [
-    playStickerAudioAndFinishHomework,
-    playStickerAudioAndClearPending,
-    riveContainer,
-    shouldCelebrateAfterPathwayReload,
   ]);
 
   useHomeworkStickerRewardAudioEffects({
@@ -546,7 +515,10 @@ export function useHomeworkSticker({
       const data = customEvent.detail;
       if (!data?.stickerBookId || data.source !== 'homework_pathway') return;
 
-      sessionStorage.removeItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY);
+      clearPathwayStickerSessionForSource(
+        AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
+        'homework_pathway',
+      );
       openStickerCompletion(data);
     };
 

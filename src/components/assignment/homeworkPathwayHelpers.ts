@@ -1,4 +1,16 @@
-import { TableTypes } from '../../common/constants';
+import { v4 as uuidv4 } from 'uuid';
+import {
+  AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
+  AUTO_OPEN_STICKER_PREVIEW_KEY,
+  EVENTS,
+  HOMEWORK_PATHWAY,
+  PENDING_PATHWAY_STICKER_REWARD_KEY,
+  TableTypes,
+} from '../../common/constants';
+import type { ApiHandler } from '../../services/api/ApiHandler';
+import { Util } from '../../utility/util';
+import logger from '../../utility/logger';
+import { parsePathwayStickerSession } from '../../utility/pathwayStickerSession';
 
 /**
  * Represents a lesson shape that can be safely stored inside the homework path.
@@ -69,6 +81,28 @@ export interface HomeworkPath {
   pendingAssignmentIds?: string[];
   isPlaceholderSnapshot?: boolean;
 }
+
+export const getHomeworkPathSignature = (path: HomeworkPath): string =>
+  JSON.stringify({
+    currentIndex: path.currentIndex,
+    isPlaceholderSnapshot: path.isPlaceholderSnapshot,
+    lessons: path.lessons.map((item) => [
+      item.assignment_id,
+      item.lesson_id,
+      item.course_id,
+    ]),
+  });
+
+export const getStoredHomeworkPathSignature = (): string | null => {
+  try {
+    const storedPath = localStorage.getItem(HOMEWORK_PATHWAY);
+    return storedPath
+      ? getHomeworkPathSignature(JSON.parse(storedPath) as HomeworkPath)
+      : null;
+  } catch {
+    return null;
+  }
+};
 
 /**
  * Compares two string arrays in order so we can detect real pathway changes.
@@ -195,4 +229,139 @@ export const hasHomeworkPathChanged = (
       getHomeworkAssignmentId(right.lessons[index])
     );
   });
+};
+
+export const getHomeworkStickerSessionSignature = (): string[] => {
+  const sessionValue = (key: string, fallback: string) => {
+    const raw = sessionStorage.getItem(key);
+    return parsePathwayStickerSession(raw, 'homework_pathway')
+      ? (raw ?? fallback)
+      : fallback;
+  };
+
+  return [
+    sessionValue(AUTO_OPEN_STICKER_PREVIEW_KEY, 'no-sticker-preview'),
+    sessionValue(
+      AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
+      'no-sticker-completion',
+    ),
+    sessionValue(
+      PENDING_PATHWAY_STICKER_REWARD_KEY,
+      'no-pending-sticker-reward',
+    ),
+  ];
+};
+
+export const buildAndSaveInitialHomeworkPath = async (
+  api: ApiHandler,
+  student: TableTypes<'user'>,
+  pendingAssignments: HomeworkPathwayAssignment[],
+  subjectId: string | undefined,
+  normalizeAssignment: (
+    assignment: HomeworkPathwayAssignment,
+  ) => Promise<HomeworkPathwayItem | null>,
+  saveHomeworkPath: (
+    student: TableTypes<'user'>,
+    path: HomeworkPath,
+  ) => Promise<void>,
+  setSelectedSubject: (subjectId: string) => void,
+  isCurrentRequest: () => boolean = () => true,
+): Promise<HomeworkPath | null> => {
+  if (!isCurrentRequest()) return null;
+  if (!pendingAssignments.length) {
+    const emptyPath: HomeworkPath = {
+      path_id: uuidv4(),
+      lessons: [],
+      currentIndex: 0,
+      pendingAssignmentIds: [],
+    };
+    if (!isCurrentRequest()) return null;
+    await saveHomeworkPath(student, emptyPath);
+    return emptyPath;
+  }
+
+  const pendingBySubject: Record<string, HomeworkPathwayAssignment[]> = {};
+  for (const assignment of pendingAssignments) {
+    if (!assignment.lesson_id) continue;
+    const lesson =
+      assignment.lesson ??
+      (assignment.lesson_id ? await api.getLesson(assignment.lesson_id) : null);
+    if (!isCurrentRequest()) return null;
+    if (lesson?.subject_id) {
+      pendingBySubject[lesson.subject_id] = [
+        ...(pendingBySubject[lesson.subject_id] || []),
+        assignment,
+      ];
+    }
+  }
+
+  let maxPending = 0;
+  let subjectsWithMaxPending: string[] = [];
+  Object.keys(pendingBySubject).forEach((subject) => {
+    const length = pendingBySubject[subject].length;
+    if (length > maxPending) {
+      maxPending = length;
+      subjectsWithMaxPending = [subject];
+    } else if (length === maxPending) {
+      subjectsWithMaxPending.push(subject);
+    }
+  });
+
+  const bestSubject = subjectsWithMaxPending[0];
+  const assignmentsForSubject = pendingBySubject[bestSubject] || [];
+  assignmentsForSubject.sort((a, b) => {
+    const isAManual = a.source === 'manual';
+    const isBManual = b.source === 'manual';
+    if (isAManual && !isBManual) return -1;
+    if (!isAManual && isBManual) return 1;
+    return 0;
+  });
+
+  const lessonsWithDetails = await Promise.all(
+    assignmentsForSubject
+      .slice(0, 5)
+      .map((assignment) => normalizeAssignment(assignment)),
+  );
+  if (!isCurrentRequest()) return null;
+  const newHomeworkPath: HomeworkPath = {
+    path_id: uuidv4(),
+    lessons: filterPlayableHomeworkItems(lessonsWithDetails),
+    currentIndex: 0,
+    pendingAssignmentIds: pendingAssignments
+      .map((assignment) => assignment.id ?? assignment.assignment_id)
+      .filter((id): id is string => !!id)
+      .map(String),
+  };
+
+  if (!isCurrentRequest()) return null;
+  await saveHomeworkPath(student, newHomeworkPath);
+  if (!isCurrentRequest()) return null;
+  if (subjectId) setSelectedSubject(subjectId);
+  try {
+    const changedEvent = {
+      user_id: student.id,
+      new_path_id: newHomeworkPath.path_id,
+      subject_id: subjectId ?? null,
+      new_course_id: newHomeworkPath.lessons[0]?.course_id ?? null,
+      new_lesson_id: newHomeworkPath.lessons[0]?.lesson_id ?? null,
+      assignment_id: newHomeworkPath.lessons[0]?.assignment_id ?? null,
+      total_lessons_in_path: newHomeworkPath.lessons.length,
+      lesson_ids: newHomeworkPath.lessons.map(
+        (lesson) => lesson.lesson_id ?? null,
+      ),
+      assignment_ids: newHomeworkPath.lessons.map(
+        (lesson) => lesson.assignment_id ?? null,
+      ),
+      changed_at: new Date().toISOString(),
+      reason: subjectId ? 'subject_changed' : 'default_pathway',
+    };
+    Util.logEvent(EVENTS.HOMEWORK_PATHWAY_COURSE_CHANGED, changedEvent);
+  } catch (error) {
+    logger.error(
+      '[HomeworkPathway] Failed to log HOMEWORK_PATHWAY_CHANGED event',
+      error,
+    );
+  }
+
+  return newHomeworkPath;
 };
