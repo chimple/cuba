@@ -79,3 +79,8 @@
   z-index: 1;
   text-align: center;
 }
+.add-subjects-content {
+  align-self: center;
+  overflow-y: scroll;
+  height: 100%;
+}
