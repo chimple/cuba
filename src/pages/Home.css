@@ -3,12 +3,6 @@
   box-shadow: none !important;
 }
 
-div p {
-  margin: 0px;
-  color: var(--text-color);
-  text-align: center;
-}
-
 .no-lesson {
   color: var(--text-color);
   position: relative;

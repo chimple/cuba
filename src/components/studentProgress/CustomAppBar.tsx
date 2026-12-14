@@ -7,6 +7,7 @@ import {
   getTrackableProps,
   type TrackableId,
 } from '../../analytics/trackable';
+import './CustomAppBar.css';
 
 interface TabBarProps {
   tabs: { [key: string]: React.ReactNode }; // Using an object map for tabs
