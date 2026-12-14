@@ -1,5 +1,14 @@
 import React from 'react';
-import { Box, FormLabel, Grid, TextField, Typography } from '@mui/material';
+import {
+  Box,
+  Checkbox,
+  FormControlLabel,
+  FormLabel,
+  Grid,
+  InputAdornment,
+  TextField,
+  Typography,
+} from '@mui/material';
 import { t } from 'i18next';
 import type { EnumType } from '../../../common/constants';
 import DropdownField from '../DropdownField';
@@ -18,34 +27,42 @@ export const AddSchoolDetailsSection = ({
   isLanguageLoading,
   language,
   languages,
+  isWhatsAppEnabled,
   schoolLoginType,
   schoolModelDisabled,
   schoolModelOptions,
   schoolModel,
   schoolName,
   setLanguage,
+  setIsWhatsAppEnabled,
   setSchoolLoginType,
   setSchoolModel,
   setSchoolName,
+  setWhatsAppBotNumber,
   showSchoolLoginType,
   udise,
+  whatsAppBotNumber,
 }: {
   errorMessage: string;
   handleUdiseChange: (value: string) => void;
   isLanguageLoading: boolean;
   language: string;
   languages: { id: string; name: string }[];
+  isWhatsAppEnabled: boolean;
   schoolLoginType: EnumType<'login_type'> | '';
   schoolModelDisabled: boolean;
   schoolModelOptions: { label: string; value: string }[];
   schoolModel: string;
   schoolName: string;
   setLanguage: (value: string) => void;
+  setIsWhatsAppEnabled: (value: boolean) => void;
   setSchoolLoginType: (value: EnumType<'login_type'>) => void;
   setSchoolModel: (value: string) => void;
   setSchoolName: (value: string) => void;
+  setWhatsAppBotNumber: (value: string) => void;
   showSchoolLoginType: boolean;
   udise: string;
+  whatsAppBotNumber: string;
 }) => {
   const handleSchoolLoginTypeChange = (value: string): void => {
     const loginType = SCHOOL_LOGIN_TYPE_OPTIONS.find(
@@ -138,6 +155,55 @@ export const AddSchoolDetailsSection = ({
               }))}
               placeholder={t('Select Language') ?? ''}
               openDirection="down"
+            />
+          </Grid>
+        )}
+
+        <Grid size={{ xs: 12, md: 4.5 }}>
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={isWhatsAppEnabled}
+                onChange={(event) => setIsWhatsAppEnabled(event.target.checked)}
+              />
+            }
+            label={t('WhatsApp enabled')}
+            sx={{ color: '#111827', marginTop: '18px' }}
+          />
+        </Grid>
+
+        {isWhatsAppEnabled && (
+          <Grid size={{ xs: 12, md: 4.5 }}>
+            <FormLabel sx={{ color: '#111827' }}>
+              {t('WhatsApp bot number')}{' '}
+              <span className="add-school-requird">*</span>
+            </FormLabel>
+            <TextField
+              fullWidth
+              size="small"
+              value={whatsAppBotNumber}
+              inputProps={{
+                maxLength: 10,
+                inputMode: 'numeric',
+                pattern: '[0-9]*',
+              }}
+              slotProps={{
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">+91</InputAdornment>
+                  ),
+                },
+              }}
+              placeholder={t('Enter 10 digit bot number') ?? ''}
+              onChange={(event) => setWhatsAppBotNumber(event.target.value)}
+              error={
+                whatsAppBotNumber.length > 0 && whatsAppBotNumber.length !== 10
+              }
+              helperText={
+                whatsAppBotNumber.length > 0 && whatsAppBotNumber.length !== 10
+                  ? t('Enter a valid 10 digit number')
+                  : ' '
+              }
             />
           </Grid>
         )}

@@ -153,6 +153,12 @@ it.each(['create', 'edit'])(
 
     act(() => result.current.toggleCourse('course-1'));
     expect(result.current.isSaveDisabled()).toBe(false);
+    if (mode === 'create') {
+      act(() => {
+        result.current.setIsWhatsAppEnabled(true);
+        result.current.setWhatsAppBotNumber('9876543210');
+      });
+    }
     await act(async () => {
       await result.current.handleApprove();
     });
@@ -164,9 +170,54 @@ it.each(['create', 'edit'])(
       expect(mockApi.createSchool.mock.calls[0][14]).toBe(
         'parent_phone_number',
       );
+      expect(mockApi.createSchool.mock.calls[0][15]).toBe('919876543210');
     }
   },
 );
+
+it('loads and updates the WhatsApp bot number for an existing school', async () => {
+  mockLocation.state = {
+    schoolData: {
+      id: 'school-1',
+      name: 'School',
+      udise: '12345678901',
+      model: 'at_home',
+      group1: 'State',
+      group2: 'District',
+      group3: 'Block',
+      whatsapp_bot_number: '919876543210',
+      key_contacts: [{ name: 'Contact', phone: '9876543210' }],
+    },
+    programData: program,
+  };
+
+  const { result } = renderHook(() => useAddSchoolPage());
+  await waitFor(() => expect(result.current.isCoursesLoading).toBe(false));
+  await waitFor(() =>
+    expect(result.current.isFieldCoordinatorReady).toBe(true),
+  );
+
+  expect(result.current.isWhatsAppEnabled).toBe(true);
+  expect(result.current.whatsAppBotNumber).toBe('9876543210');
+  expect(result.current.isSaveDisabled()).toBe(true);
+
+  act(() => result.current.setWhatsAppBotNumber('98a76543211'));
+  expect(result.current.whatsAppBotNumber).toBe('9876543211');
+  expect(result.current.isSaveDisabled()).toBe(false);
+
+  await act(async () => {
+    await result.current.handleApprove();
+  });
+
+  expect(mockApi.updateSchoolProfile.mock.calls[0][11]).toBe('919876543211');
+
+  act(() => result.current.setIsWhatsAppEnabled(false));
+  await act(async () => {
+    await result.current.handleApprove();
+  });
+
+  expect(mockApi.updateSchoolProfile.mock.calls[1][11]).toBeNull();
+});
 
 it('shows the affected class and blocks profile changes until the selection is corrected', async () => {
   mockLocation.state = {
