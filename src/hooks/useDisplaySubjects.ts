@@ -112,6 +112,7 @@ export const useDisplaySubjects = () => {
   useEffect(() => {
     init();
   }, []);
+
   useEffect(() => {
     if (!localGradeMap || !localGradeMap.grades) {
       if (currentCourse) {
@@ -140,17 +141,14 @@ export const useDisplaySubjects = () => {
       setCurrentGrade(localData.currentGrade);
       setCurrentCourse(localData.currentCourse);
       setCurrentChapter(localData.currentChapter);
-      if (localData.lessonResultMap) {
-        setLessonResultMap(localData.lessonResultMap);
-      } else {
-        const currentStudent = await Util.getCurrentStudent();
-        if (currentStudent) {
-          //loading student result cache (seems like a new user)
-          const result = await api.getStudentResult(currentStudent.docId, true);
-          const lessons = result?.lessons;
-          localData.lessonResultMap = lessons;
-          setLessonResultMap(lessons);
-        }
+      const currentStudent = await Util.getCurrentStudent();
+      if (currentStudent) {
+        const result = await api.getStudentResultInMap(currentStudent.id);
+        screenCache.studentId = currentStudent.id;
+        screenCache.lessonResultMap = result;
+        localData.lessonResultMap = result;
+        localStorageData.lessonResultMap = result;
+        setLessonResultMap(result);
       }
 
       !!localData.localGradeMap && setLocalGradeMap(localData.localGradeMap);
