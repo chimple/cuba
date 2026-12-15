@@ -259,12 +259,12 @@
   white-space: nowrap;
 }
 
-.play-button-shadow {
+#display-students .play-button-shadow {
   position: relative;
   display: inline-flex;
 }
 
-.play-button-shadow::before {
+#display-students .play-button-shadow::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -272,7 +272,7 @@
   background: #8a2901;
   border-radius: 13px;
 
-  transform: translate(5px);
+  transform: translateY(5px);
   z-index: 0;
 }
 
