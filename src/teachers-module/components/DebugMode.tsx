@@ -1,25 +1,28 @@
 import './DebugMode.css';
 import { TRACKABLE_IDS, getTrackableProps } from '../../analytics/trackable';
+import { LessonUpdateProgress } from './LessonUpdateProgress';
 import { useDebugMode } from '../hooks/useDebugMode';
-
 const DebugPage = () => {
   const {
     classData,
     data,
     handleCaptureScreenshot,
     handleClearLessons,
+    handleDownloadLatestLessons,
+    handleRetryFailedLessons,
     handleManualHotUpdate,
     handleSyncNow,
     hotUpdateMeta,
     hotUpdateState,
     isHotUpdating,
     isSyncing,
+    isUpdatingLessons,
+    lessonUpdateProgress,
     ref,
     syncLogs,
     t,
     totals,
   } = useDebugMode();
-
   return (
     <div className="debug-debug-page">
       <div className="debug-scroll-wrapper">
@@ -42,6 +45,29 @@ const DebugPage = () => {
             Clear Downloaded Lessons
           </button>
           <button
+            id="debug-lessons-update-btn"
+            className="debug-btn debug-lessons-update-btn"
+            onClick={handleDownloadLatestLessons}
+            disabled={isUpdatingLessons}
+            {...getTrackableProps('debug-lessons-update-btn')}
+          >
+            {isUpdatingLessons
+              ? 'Updating Lessons...'
+              : 'Download Latest Lessons'}
+          </button>
+          {lessonUpdateProgress &&
+            lessonUpdateProgress.failed.length > 0 &&
+            !isUpdatingLessons && (
+              <button
+                id="debug-retry-lessons-btn"
+                className="debug-btn debug-retry-lessons-btn"
+                onClick={handleRetryFailedLessons}
+                {...getTrackableProps('debug-retry-lessons-btn')}
+              >
+                Retry Failed Lessons
+              </button>
+            )}
+          <button
             className="debug-btn debug-screenshot-btn"
             onClick={handleCaptureScreenshot}
             {...getTrackableProps(TRACKABLE_IDS.LEADERBOARD_DEBUG_SCREENSHOT)}
@@ -57,6 +83,9 @@ const DebugPage = () => {
             {isHotUpdating ? 'Updating App...' : 'Manual Hot Update'}
           </button>
         </div>
+        {lessonUpdateProgress && isUpdatingLessons && (
+          <LessonUpdateProgress progress={lessonUpdateProgress} />
+        )}
         {isHotUpdating && (
           <div className="debug-card">
             <strong>{t('Hot Update Progress')}</strong>
@@ -75,11 +104,10 @@ const DebugPage = () => {
             </p>
           </div>
         )}
-
         {syncLogs && (
           <div className="debug-card debug-log-card">
             <div className="debug-card-content">
-              <strong>Sync Logs:</strong>
+              <strong>Lesson Download Report:</strong>
               <pre className="debug-log-text">{syncLogs}</pre>
             </div>
           </div>

@@ -84,6 +84,7 @@ public class LessonBundlePlugin extends Plugin {
                 File extractDir = new File(rootDir, lessonId + "_temp");
                 deleteRecursively(extractDir);
                 unzip(zipFile, extractDir);
+                validateLessonDirectory(extractDir);
                 writeVersionFile(extractDir, resolvedDbVersion);
                 replaceLessonDirectory(rootDir, lessonId, extractDir);
 
@@ -390,6 +391,14 @@ public class LessonBundlePlugin extends Plugin {
         }
 
         deleteRecursively(backupDir);
+    }
+
+    private void validateLessonDirectory(File lessonDir) throws IOException {
+        File config = new File(lessonDir, "config.json");
+        File index = new File(lessonDir, "index.xml");
+        if (!config.isFile() && !index.isFile()) {
+            throw new IOException("Lesson bundle is missing config.json or index.xml");
+        }
     }
 
     private void writeVersionFile(File lessonDir, int dbVersion) throws IOException {

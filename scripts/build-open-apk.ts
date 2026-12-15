@@ -1,4 +1,4 @@
-// - Copy/extract lesson ZIPs from local D:\chimple-zips first, then fall back to prod remote bundle URLs
+// - Fetch lesson ZIPs from the configured remote bundle URLs (R2 first)
 // - Add full-path mascot .riv input and copy it into bundled app assets
 // - Continue APK builds while reporting missing bundles unless --fail-on-missing is passed
 
@@ -6,15 +6,14 @@
 
 // npx ts-node scripts/build-open-apk.ts --language=pt --avatar=G:\mascot_with_accessories_sep_2025.riv --course_ids=0937c891-9bed-4fa2-b422-ad3bee7f4569 --output=G:\open-apk-output
 // npx ts-node scripts/build-open-apk.ts --language=en --subjects=math-subject-id --avatar=G:\mascot_with_accessories_sep_2025.riv --output=G:\open-apk-output
-// npx ts-node scripts/build-open-apk.ts --language=pt --avatar=G:\mascot_with_accessories_sep_2025.riv --course_ids=0937c891-9bed-4fa2-b422-ad3bee7f4569 --output=G:\open-apk-output --zip-source=D:\chimple-zips
-// npx ts-node scripts/build-open-apk.ts --language=pt --avatar=G:\mascot_with_accessories_sep_2025.riv --course_ids=0937c891-9bed-4fa2-b422-ad3bee7f4569 --output=G:\open-apk-output --zip-source=D:\chimple-zips --splashtime=2000 --splashimage=G:\new-splash.png
+// npx ts-node scripts/build-open-apk.ts --language=pt --avatar=G:\mascot_with_accessories_sep_2025.riv --course_ids=0937c891-9bed-4fa2-b422-ad3bee7f4569 --output=G:\open-apk-output
+// npx ts-node scripts/build-open-apk.ts --language=pt --avatar=G:\mascot_with_accessories_sep_2025.riv --course_ids=0937c891-9bed-4fa2-b422-ad3bee7f4569 --output=G:\open-apk-output --splashtime=2000 --splashimage=G:\new-splash.png
 
 // Optional flags:
 
 // --skip-build       Prepare bundles only, do not build APK
 // --debug            Build and copy app-debug.apk instead of release APK
 // --dry-run          Resolve lessons and write manifest only
-// --zip-source=PATH  Override local ZIP folder, defaults to D:\chimple-zips
 // --fail-on-missing  Stop if any bundle cannot be found
 // --splashtime=MS    Set the native splash duration in milliseconds
 // --splashimage=PATH Replace the native splash PNG for this APK build
@@ -34,7 +33,6 @@ type CliOptions = {
   courseIds: string[];
   subjectIds: string[];
   output: string;
-  zipSource: string;
   skipBuild: boolean;
   dryRun: boolean;
   debug: boolean;
@@ -118,7 +116,7 @@ type LessonRow = {
 type BundleManifestEntry = {
   bundleId: string;
   lessonIds: string[];
-  status: 'already-packaged' | 'packaged' | 'missing' | 'dry-run';
+  status: 'packaged' | 'missing' | 'dry-run';
   source?: string;
   sourceUrl?: string;
   zipPath?: string;
@@ -215,13 +213,18 @@ const splashDurationPath = path.join(
 );
 const maxAndroidInteger = 2_147_483_647;
 
-const remoteBundleBaseUrls = [
-  'https://pub-9d27d46558f64e93a979827424d3e766.r2.dev/',
-  'https://chimple-bundles.web.app/',
-  'https://cuba-stage-zip-bundle.web.app/',
-  'https://cdn.jsdelivr.net/gh/chimple/chimple-zips@main/',
-  'https://raw.githubusercontent.com/chimple/chimple-zips/main/',
-];
+const configuredAppEnvironment = (
+  process.env.VITE_ENVIRONMENT ??
+  process.env.VITE_ENV ??
+  'dev'
+)
+  .trim()
+  .toLowerCase();
+const remoteBundleBaseUrls =
+  configuredAppEnvironment === 'prod' ||
+  configuredAppEnvironment === 'production'
+    ? ['https://pub-9d27d46558f64e93a979827424d3e766.r2.dev/']
+    : ['https://pub-ea1c3bce75704acdadd2eb5e79dbdd04.r2.dev/'];
 
 const unique = <T>(items: T[]): T[] => Array.from(new Set(items));
 const imageColumnNames = new Set(['image', 'image_url', 'thumbnail', 'icon']);
@@ -310,7 +313,6 @@ const parseArgs = (argv: string[]): CliOptions => {
     courseIds,
     subjectIds,
     output: getString('output') ?? '',
-    zipSource: getString('zip-source') ?? 'D:\\chimple-zips',
     skipBuild: raw['skip-build'] === true,
     dryRun: raw['dry-run'] === true,
     debug: raw.debug === true,
@@ -1382,33 +1384,8 @@ const prepareBundle = async (
   dbVersion: number,
   options: CliOptions,
 ): Promise<BundleManifestEntry> => {
-  const finalZipPath = path.join(lessonBundlesDir, `${bundleId}.zip`);
-  if (await fileExists(finalZipPath)) {
-    return {
-      bundleId,
-      lessonIds,
-      status: 'already-packaged',
-      source: 'bundled',
-      dbVersion,
-    };
-  }
-
   if (options.dryRun) {
     return { bundleId, lessonIds, status: 'dry-run', dbVersion };
-  }
-
-  const localZipPath = path.join(options.zipSource, `${bundleId}.zip`);
-  if (await fileExists(localZipPath)) {
-    const zipData = await fs.readFile(localZipPath);
-    await packageZipForBundle(zipData, bundleId, dbVersion);
-    return {
-      bundleId,
-      lessonIds,
-      status: 'packaged',
-      source: 'local',
-      zipPath: localZipPath,
-      dbVersion,
-    };
   }
 
   const remoteZip = await downloadZip(bundleId);
@@ -1643,6 +1620,26 @@ const main = async (): Promise<void> => {
   };
 
   await fs.writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  await fs.writeFile(
+    path.join(lessonBundlesDir, 'lesson-bundle-versions.json'),
+    `${JSON.stringify(
+      Object.fromEntries(
+        bundles
+          .filter((bundle) => bundle.status !== 'missing')
+          .map((bundle) => [bundle.bundleId, bundle.dbVersion]),
+      ),
+      null,
+      2,
+    )}\n`,
+  );
+  await fs.writeFile(
+    path.join(lessonBundlesDir, 'lesson-course-scope.json'),
+    `${JSON.stringify(
+      { courseIds: courses.map((course) => course.id) },
+      null,
+      2,
+    )}\n`,
+  );
   console.log(`Manifest written to ${manifestPath}`);
 
   if (lessonsWithoutBundle.length > 0) {
@@ -1679,7 +1676,7 @@ const main = async (): Promise<void> => {
   }
 
   console.log(
-    `Prepared ${bundles.length} bundles: ${bundles.filter((bundle) => bundle.status === 'packaged').length} packaged, ${bundles.filter((bundle) => bundle.status === 'already-packaged').length} already present.`,
+    `Prepared ${bundles.length} bundles: ${bundles.filter((bundle) => bundle.status === 'packaged').length} fetched from remote, ${bundles.filter((bundle) => bundle.status === 'missing').length} missing.`,
   );
   console.log(
     `Prepared ${imageAssets.length} image assets: ${imageAssets.filter((asset) => asset.status === 'downloaded').length} downloaded, ${imageAssets.filter((asset) => asset.status === 'already-present').length} already present.`,

@@ -132,6 +132,26 @@ export interface HotUpdateState {
 export class UtilRemoteAssets extends UtilLessonDownloads {
   static [key: string]: any;
 
+  private static packagedLessonVersions: Record<string, number> | null = null;
+  protected static async getPackagedLessonVersion(
+    lessonId: string,
+  ): Promise<number> {
+    if (this.packagedLessonVersions === null) {
+      try {
+        const response = await fetch(
+          `${LOCAL_LESSON_BUNDLES_PATH}lesson-bundle-versions.json`,
+          { cache: 'no-store' },
+        );
+        this.packagedLessonVersions = response.ok
+          ? ((await response.json()) as Record<string, number>)
+          : {};
+      } catch {
+        this.packagedLessonVersions = {};
+      }
+    }
+    return Number(this.packagedLessonVersions[lessonId] ?? 0);
+  }
+
   protected static async runDownloadZipBundle(
     lessons: TableTypes<'lesson'>[],
     chapterId?: string,
@@ -179,15 +199,23 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
               let dbVersion = Number(lesson.version ?? 1);
 
               let localVersion = 0;
+              let packagedVersion = 0;
 
               // 🔥 EXISTENCE + VERSION CHECK (MAIN CHANGE)
               try {
                 // Only the presence of config.json matters here; avoid reading
                 // its contents through the native bridge on every cache hit.
-                await Filesystem.stat({
-                  path: lessonId + '/config.json',
-                  directory: Directory.External,
-                });
+                try {
+                  await Filesystem.stat({
+                    path: lessonId + '/config.json',
+                    directory: Directory.External,
+                  });
+                } catch {
+                  await Filesystem.stat({
+                    path: lessonId + '/index.xml',
+                    directory: Directory.External,
+                  });
+                }
 
                 localVersion = await this.getLocalLessonVersion(lessonId);
 
@@ -200,7 +228,7 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
                   );
                   return true;
                 }
-              } catch {
+              } catch (error) {
                 // Continue with packaged or remote bundle resolution.
               }
 
@@ -214,7 +242,8 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
                 const response = await fetch(localBundlePath, {
                   method: 'HEAD',
                 });
-                if (response.ok && localVersion === 0) {
+                packagedVersion = await this.getPackagedLessonVersion(lessonId);
+                if (response.ok && packagedVersion >= dbVersion) {
                   this.setGameUrl(LOCAL_BUNDLES_PATH);
                   return true;
                 }

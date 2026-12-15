@@ -89,8 +89,31 @@
   color: white;
 }
 
+.debug-lessons-update-btn {
+  background-color: #1976d2;
+  color: white;
+}
+
+.debug-lessons-update-btn:disabled {
+  background-color: #90caf9;
+  cursor: not-allowed;
+}
+
+.debug-retry-lessons-btn {
+  background-color: #6a1b9a;
+  color: white;
+}
+
+.debug-lesson-update-card {
+  padding: 0;
+}
+
 .debug-log-card {
   background-color: #fff3f3;
+}
+
+.debug-log-card strong {
+  color: #1976d2;
 }
 
 .debug-log-text {

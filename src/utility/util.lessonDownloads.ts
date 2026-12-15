@@ -381,20 +381,26 @@ export class UtilLessonDownloads {
         return false;
       }
     };
+    const existsLessonEntry = async (basePath: string) =>
+      (await exists(`${basePath}index.xml`)) ||
+      (await exists(`${basePath}config.json`));
     const androidBase = await this.getAndroidBundlePath();
-    if (androidBase && (await exists(`${androidBase}${lessonId}/index.xml`))) {
+    if (
+      androidBase &&
+      (await existsLessonEntry(`${androidBase}${lessonId}/`))
+    ) {
       return `${androidBase}${lessonId}/`;
     }
 
     const extractedLessonPath = `/assets/lessonBundles/${lessonId}/`;
-    const extractedIndexPath = `${extractedLessonPath}index.xml`;
 
-    // Both branches check the same file; use else to avoid a duplicate fetch.
-    // Prefer an extracted/downloaded copy over the APK-bundled ZIP. The
-    // downloaded copy may contain newer content for the same lesson ID.
+    // Prefer an extracted/downloaded copy over the APK-bundled ZIP. Support
+    // both standard Lido lessons (index.xml) and Live Quiz bundles
+    // (config.json).
     if (gameUrl?.startsWith(LOCAL_BUNDLES_PATH)) {
-      if (await exists(extractedIndexPath)) return extractedLessonPath;
-    } else if (await exists(extractedIndexPath)) {
+      if (await existsLessonEntry(extractedLessonPath))
+        return extractedLessonPath;
+    } else if (await existsLessonEntry(extractedLessonPath)) {
       return extractedLessonPath;
     }
 
