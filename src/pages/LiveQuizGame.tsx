@@ -25,6 +25,8 @@ import { useFeatureValue } from '@growthbook/growthbook-react';
 import { getAppSearchParams } from '../utility/routerLocation';
 import { parsePath } from 'history';
 import { PopupConfig } from '../components/GenericPopUp/GenericPopUpType';
+import { preparePathwayReturnScene } from '../components/pathwayReturnScene';
+import { v4 as uuidv4 } from 'uuid';
 
 const LiveQuizGame: FC = () => {
   const api = ServiceConfig.getI().apiHandler;
@@ -133,13 +135,19 @@ const LiveQuizGame: FC = () => {
   };
 
   const push = () => {
+    if (state?.learning_path || state?.isHomework) {
+      preparePathwayReturnScene(
+        state.isHomework ? 'homework' : 'learning',
+        Util.getCurrentStudent()?.id,
+      );
+    }
     const urlParams = getAppSearchParams();
     const fromPath: string = state?.from ?? PAGES.HOME;
     const returnState = {
       ...(state?.returnState ?? state),
       fromLiveQuiz: true,
       ...(state?.learning_path || state?.isHomework
-        ? { pathwayUnlockPending: true }
+        ? { pathwayUnlockPending: true, pathwayReturnVisitId: uuidv4() }
         : {}),
     };
     if (Capacitor.isNativePlatform()) {
@@ -147,22 +155,14 @@ const LiveQuizGame: FC = () => {
         ...parsePath(fromPath + '&isReload=false'),
         state: returnState,
       });
+    } else if (urlParams.get('isReload')) {
+      const separator = fromPath.includes('?') ? '&' : '?';
+      history.replace({
+        ...parsePath(`${fromPath}${separator}isReload=true`),
+        state: returnState,
+      });
     } else {
-      if (!!urlParams.get('isReload')) {
-        if (fromPath.includes('?')) {
-          history.replace({
-            ...parsePath(fromPath + '&isReload=true'),
-            state: returnState,
-          });
-        } else {
-          history.replace({
-            ...parsePath(fromPath + '?isReload=true'),
-            state: returnState,
-          });
-        }
-      } else {
-        history.replace({ ...parsePath(fromPath), state: returnState });
-      }
+      history.replace({ ...parsePath(fromPath), state: returnState });
     }
   };
 

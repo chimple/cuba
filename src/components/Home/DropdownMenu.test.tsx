@@ -1,9 +1,20 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+} from '@testing-library/react';
 import DropdownMenu from './DropdownMenu';
 import { ServiceConfig } from '../../services/ServiceConfig';
 import { Util } from '../../utility/util';
-import { COURSE_CHANGED, EVENTS, LIVE_QUIZ } from '../../common/constants';
+import {
+  COURSE_CHANGED,
+  EVENTS,
+  LIVE_QUIZ,
+  PATHWAY_COURSE_CHANGE_STARTED,
+} from '../../common/constants';
 import logger from '../../utility/logger';
 
 jest.mock('../displaySubjects/SelectIconImage', () => (props: any) => (
@@ -155,6 +166,34 @@ describe('DropdownMenu', () => {
     });
     fireEvent.click(screen.getByText('Science'));
     expect(onSubjectChange).toHaveBeenCalledWith('c2');
+  });
+
+  test('accepts a newer Homework selection while the previous one is loading', async () => {
+    primeHomeworkCourses();
+    const finishRequests: Array<() => void> = [];
+    const onSubjectChange = jest.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishRequests.push(resolve);
+        }),
+    );
+    const { container } = render(
+      <DropdownMenu
+        syncWithLearningPath={false}
+        onSubjectChange={onSubjectChange}
+      />,
+    );
+    await screen.findByText('Grade Math');
+    fireEvent.click(
+      container.querySelector('.dropdownmenu-dropdown-container')!,
+    );
+    fireEvent.click(screen.getByText('Science'));
+    fireEvent.click(screen.getByText('Math'));
+    expect(onSubjectChange.mock.calls.map(([courseId]) => courseId)).toEqual([
+      'c2',
+      'c1',
+    ]);
+    await act(async () => finishRequests.forEach((finish) => finish()));
   });
 
   test('supports externally selected subject in homework mode', async () => {
@@ -329,11 +368,15 @@ describe('DropdownMenu', () => {
     if (dropdown) fireEvent.click(dropdown);
     fireEvent.click(await screen.findByText('Science'));
 
-    await waitFor(() => {
-      expect(dispatchSpy).toHaveBeenCalledWith(expect.any(CustomEvent));
-    });
-    const evtName = (dispatchSpy.mock.calls[0][0] as CustomEvent).type;
-    expect(evtName).toBe(COURSE_CHANGED);
+    await waitFor(() =>
+      expect(dispatchSpy.mock.calls.map(([event]) => event.type)).toContain(
+        COURSE_CHANGED,
+      ),
+    );
+    const eventTypes = dispatchSpy.mock.calls.map(([event]) => event.type);
+    expect(eventTypes.indexOf(PATHWAY_COURSE_CHANGE_STARTED)).toBeLessThan(
+      eventTypes.indexOf(COURSE_CHANGED),
+    );
     dispatchSpy.mockRestore();
   });
 

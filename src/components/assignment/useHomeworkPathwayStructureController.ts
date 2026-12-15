@@ -22,9 +22,7 @@ import {
   IS_REWARD_FEATURE_ON,
   MASCOT_X_OFFSET,
   PENDING_HOMEWORK_REWARD_TRANSITION_KEY,
-  AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
-  PENDING_PATHWAY_STICKER_REWARD_KEY,
-  AUTO_OPEN_STICKER_PREVIEW_KEY,
+  PAGES,
   REWARD_FLIGHT_ARC_Y_OFFSET,
   REWARD_FLIGHT_DURATION_MS,
   REWARD_FLIGHT_TARGET_X_OFFSET,
@@ -41,6 +39,7 @@ import { useHomeworkPathwayLessonLoader } from './useHomeworkPathwayLessonLoader
 import { useHomeworkPathwaySvgLoader } from './useHomeworkPathwaySvgLoader';
 import { useHomeworkPathwayRewardModalActions } from './useHomeworkPathwayRewardModalActions';
 import { useHomeworkDailyRewardModalVisibility } from './useHomeworkDailyRewardModalVisibility';
+import { getHomeworkStickerSessionSignature } from './homeworkPathwayHelpers';
 import {
   DailyRewardAudioClipName,
   HomeworkPathLessonItem,
@@ -52,7 +51,7 @@ const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
 export const useHomeworkPathwayStructureController = ({
   selectedSubject,
   onHomeworkComplete,
-  onFinalHomeworkStickerComplete,
+  onHomeworkStickerFlowComplete,
 }: HomeworkPathwayStructureProps) => {
   const api = ServiceConfig.getI().apiHandler;
   const history = useHistory();
@@ -353,7 +352,7 @@ export const useHomeworkPathwayStructureController = ({
     riveContainer,
     currentMascotStateValue: chimpleRiveStateValue,
     reloadHomeworkPathway,
-    onFinalHomeworkStickerComplete,
+    onHomeworkStickerFlowComplete,
     playMascotAudioFromLocalPath,
     playRewardAudio,
   });
@@ -457,6 +456,7 @@ export const useHomeworkPathwayStructureController = ({
   }, [fetchHomeworkLessons, isRewardPathLoaded]);
 
   useEffect(() => {
+    if (history.location.pathname === PAGES.LIDO_PLAYER) return;
     if (homeworkLessons.length > 0) {
       const homeworkPathSignature = (() => {
         const pendingRewardTransition = sessionStorage.getItem(
@@ -478,12 +478,7 @@ export const useHomeworkPathwayStructureController = ({
             : 'celebration-off',
           isStickerBookCompletionPopupOn ? 'completion-on' : 'completion-off',
           isOffline ? 'offline' : 'online',
-          sessionStorage.getItem(AUTO_OPEN_STICKER_PREVIEW_KEY) ??
-            'no-sticker-preview',
-          sessionStorage.getItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY) ??
-            'no-sticker-completion',
-          sessionStorage.getItem(PENDING_PATHWAY_STICKER_REWARD_KEY) ??
-            'no-pending-sticker-reward',
+          ...getHomeworkStickerSessionSignature(),
         ].join('::');
         const lessonIds = homeworkLessons
           .map((item) => item.lesson?.id || item.assignment_id || '')
@@ -526,6 +521,7 @@ export const useHomeworkPathwayStructureController = ({
     }
   }, [
     homeworkLessons,
+    history.location.pathname,
     isOffline,
     isStickerBookCelebrationPopupOn,
     isStickerBookCompletionPopupOn,

@@ -15,7 +15,8 @@ const IconButton: React.FC<{
 
   return (
     <div
-      className={iconButtonClass}
+      id={trackableId}
+      className={`${iconButtonClass} ${trackableId}`}
       onClick={onClick}
       {...(trackableId ? getTrackableProps(trackableId) : {})}
     >

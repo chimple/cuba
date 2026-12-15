@@ -13,6 +13,7 @@ import { ServiceConfig } from '../services/ServiceConfig';
 import logger from './logger';
 import { StickerBookModalData } from '../components/learningPathway/StickerBookPreviewModal';
 import { UtilHomeworkPaths } from './util.homeworkPaths';
+import { clearPathwayStickerSessionForSource } from './pathwayStickerSession';
 
 declare global {
   interface Window {
@@ -33,11 +34,13 @@ export class UtilPathwayRewards extends UtilHomeworkPaths {
   static [key: string]: any;
   protected static seedPathwayStickerRewardSession({
     studentId,
+    source = 'learning_pathway',
     stickerAwardResult,
     preAwardCollectedStickerIds,
     rewardLearningPathSnapshot,
   }: {
     studentId: string;
+    source?: StickerBookModalData['source'];
     stickerAwardResult: {
       completed: boolean;
       stickerBookId: string | null;
@@ -51,16 +54,30 @@ export class UtilPathwayRewards extends UtilHomeworkPaths {
     const stickerBookId = stickerAwardResult.stickerBookId;
     const createdAt = new Date().toISOString();
 
-    if (awardedStickerId && rewardLearningPathSnapshot) {
-      sessionStorage.setItem(REWARD_LEARNING_PATH, rewardLearningPathSnapshot);
-    } else {
-      sessionStorage.removeItem(REWARD_LEARNING_PATH);
+    if (source === 'learning_pathway') {
+      if (awardedStickerId && rewardLearningPathSnapshot) {
+        sessionStorage.setItem(
+          REWARD_LEARNING_PATH,
+          rewardLearningPathSnapshot,
+        );
+      } else {
+        sessionStorage.removeItem(REWARD_LEARNING_PATH);
+      }
     }
 
     if (!awardedStickerId) {
-      sessionStorage.removeItem(AUTO_OPEN_STICKER_PREVIEW_KEY);
-      sessionStorage.removeItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY);
-      sessionStorage.removeItem(PENDING_PATHWAY_STICKER_REWARD_KEY);
+      clearPathwayStickerSessionForSource(
+        AUTO_OPEN_STICKER_PREVIEW_KEY,
+        source,
+      );
+      clearPathwayStickerSessionForSource(
+        AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
+        source,
+      );
+      clearPathwayStickerSessionForSource(
+        PENDING_PATHWAY_STICKER_REWARD_KEY,
+        source,
+      );
       return;
     }
 
@@ -68,6 +85,7 @@ export class UtilPathwayRewards extends UtilHomeworkPaths {
       PENDING_PATHWAY_STICKER_REWARD_KEY,
       JSON.stringify({
         studentId,
+        source,
         awardedStickerId,
         stickerBookId,
         createdAt,
@@ -79,6 +97,7 @@ export class UtilPathwayRewards extends UtilHomeworkPaths {
         AUTO_OPEN_STICKER_PREVIEW_KEY,
         JSON.stringify({
           studentId,
+          source,
           createdAt,
           awardedStickerId,
           preAwardCollectedStickerIds,
@@ -93,13 +112,16 @@ export class UtilPathwayRewards extends UtilHomeworkPaths {
         AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
         JSON.stringify({
           studentId,
+          source,
           stickerBookId,
           createdAt,
           payload: stickerAwardResult.payload,
         }),
       );
 
-      if (stickerAwardResult.payload) {
+      // Homework replays the saved completion after its pathway loads. Sending
+      // this event now can open the modal on the still-mounted previous page.
+      if (stickerAwardResult.payload && source === 'learning_pathway') {
         window.dispatchEvent(
           new CustomEvent(STICKER_BOOK_COMPLETION_READY_EVENT, {
             detail: stickerAwardResult.payload,
@@ -113,12 +135,16 @@ export class UtilPathwayRewards extends UtilHomeworkPaths {
       AUTO_OPEN_STICKER_PREVIEW_KEY,
       JSON.stringify({
         studentId,
+        source,
         awardedStickerId,
         preAwardCollectedStickerIds,
         createdAt,
       }),
     );
-    sessionStorage.removeItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY);
+    clearPathwayStickerSessionForSource(
+      AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
+      source,
+    );
   }
 
   protected static async tryAwardStickerForCompletedPathway(

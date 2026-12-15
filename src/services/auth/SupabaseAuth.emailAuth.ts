@@ -33,6 +33,7 @@ import logger from '../../utility/logger';
 import { isRecoverableStorageError } from '../../utility/recoverableStorageError';
 import { logAuthDebug } from '../../utility/authDebug';
 import { normalizeTcVersion } from '../../utility/termsAndConditions';
+import { measureLoginStep } from '../../utility/loginPerformance';
 import {
   clearWebGoogleLoginPending,
   markWebGoogleLoginPending,
@@ -109,10 +110,10 @@ export class SupabaseAuthEmailAuth {
       this.beginEmailPasswordLogin();
       let api = ServiceConfig.getI().apiHandler;
       store.dispatch(setRefreshToken(null));
-      const { data, error } = await this._auth.signInWithPassword({
-        email,
-        password,
-      });
+      const { data, error } = await measureLoginStep(
+        'Supabase password authentication',
+        () => this._auth!.signInWithPassword({ email, password }),
+      );
       if (error) {
         throw new Error(error.message || 'Authentication failed.');
       }
@@ -148,19 +149,27 @@ export class SupabaseAuthEmailAuth {
       }
       if (!isSpl) {
         let isFirstSync = true;
-        await api.syncDB(
-          Object.values(TABLES),
-          REFRESH_TABLES_ON_LOGIN,
-          isFirstSync,
+        await measureLoginStep('initial database sync', () =>
+          api.syncDB(
+            Object.values(TABLES),
+            REFRESH_TABLES_ON_LOGIN,
+            isFirstSync,
+          ),
         );
       } else {
         ServiceConfig.getInstance(APIMode.SQLITE).switchMode(APIMode.SUPABASE);
         api = ServiceConfig.getInstance(APIMode.SUPABASE).apiHandler;
       }
-      await api.updateFcmToken(user.id);
+      await measureLoginStep('update push notification token', () =>
+        api.updateFcmToken(user.id),
+      );
       Util.storeLoginDetails(email, password);
-      await api.subscribeToClassTopic();
-      const userData = await api.getUserByDocId(user.id);
+      await measureLoginStep('subscribe to class notifications', () =>
+        api.subscribeToClassTopic(),
+      );
+      const userData = await measureLoginStep('fetch user profile', () =>
+        api.getUserByDocId(user.id),
+      );
       if (userData?.id) {
         this._currentUser = userData;
       }
@@ -191,10 +200,10 @@ export class SupabaseAuthEmailAuth {
       if (!this._auth) return { success: false, isSpl: isSplValue };
       this.beginEmailPasswordLogin();
       store.dispatch(setRefreshToken(null));
-      const { data, error } = await this._auth.signInWithPassword({
-        email,
-        password,
-      });
+      const { data, error } = await measureLoginStep(
+        'Supabase password authentication',
+        () => this._auth!.signInWithPassword({ email, password }),
+      );
       if (error) {
         throw new Error(error.message || 'Authentication failed.');
       }
@@ -205,17 +214,29 @@ export class SupabaseAuthEmailAuth {
       const { user } = data.session;
       this._currentUser = { id: user.id } as TableTypes<'user'>;
       let api = ServiceConfig.getI().apiHandler;
-      const isSpl = await this._supabaseDb?.rpc('is_special_or_program_user');
+      const isSpl = await measureLoginStep(
+        'check special/program account type',
+        () => this._supabaseDb!.rpc('is_special_or_program_user'),
+      );
       isSplValue = isSpl?.data === true;
       if (isSplValue) {
         ServiceConfig.getInstance(APIMode.SQLITE).switchMode(APIMode.SUPABASE);
         api = ServiceConfig.getInstance(APIMode.SUPABASE).apiHandler;
       } else {
-        await api.syncDB(Object.values(TABLES), REFRESH_TABLES_ON_LOGIN);
+        await measureLoginStep('initial database sync', () =>
+          api.syncDB(Object.values(TABLES), REFRESH_TABLES_ON_LOGIN),
+        );
       }
-      await api.updateFcmToken(user.id);
+      await measureLoginStep('update push notification token', () =>
+        api.updateFcmToken(user.id),
+      );
       Util.storeLoginDetails(email, password);
-      const userData = await api.getUserByDocId(user.id);
+      await measureLoginStep('subscribe to class notifications', () =>
+        api.subscribeToClassTopic(),
+      );
+      const userData = await measureLoginStep('fetch user profile', () =>
+        api.getUserByDocId(user.id),
+      );
       if (userData?.id) {
         this._currentUser = userData;
       }

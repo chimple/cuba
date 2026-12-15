@@ -78,6 +78,10 @@
   padding: 0;
   position: static;
   font-weight: 500;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0px 2vh;
 }
 .header-custom-text {
   display: flex;

@@ -72,6 +72,7 @@ export class SqliteApiSchoolVisits extends SqliteApiResultsProgress {
     udise: string | null,
     address: string | null,
     language?: string | null,
+    whatsappBotNumber?: string | null,
   ): Promise<TableTypes<'school'>> {
     const _currentUser =
       await ServiceConfig.getI().authHandler.getCurrentUser();
@@ -102,11 +103,15 @@ export class SqliteApiSchoolVisits extends SqliteApiResultsProgress {
       udise: udise ?? school.udise,
       address: address ?? school.address,
       language: language ?? school.language,
+      whatsapp_bot_number:
+        whatsappBotNumber === undefined
+          ? school.whatsapp_bot_number
+          : whatsappBotNumber,
     };
     const updatedSchoolQuery = `
     UPDATE school
     SET name = ?, group1 = ?, group2 = ?, group3 = ?, group4 = ?, image = ?,
-        program_id = ?, udise = ?, address = ?, language = ?, updated_at = ?
+        program_id = ?, udise = ?, address = ?, language = ?, whatsapp_bot_number = ?, updated_at = ?
     WHERE id = ?;
     `;
 
@@ -121,6 +126,7 @@ export class SqliteApiSchoolVisits extends SqliteApiResultsProgress {
       updatedSchool.udise,
       updatedSchool.address,
       updatedSchool.language,
+      updatedSchool.whatsapp_bot_number,
       updatedSchool.updated_at,
       school.id,
     ]);

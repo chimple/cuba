@@ -1,5 +1,6 @@
 import React from 'react';
 import { t } from 'i18next';
+import './NewBackButton.css';
 
 type Props = {
   onClick: () => void;

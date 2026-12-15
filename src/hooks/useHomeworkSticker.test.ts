@@ -52,6 +52,7 @@ jest.mock('../utility/logger', () => ({
 describe('useHomeworkSticker', () => {
   const mockApi = {
     getCurrentStickerBookWithProgress: jest.fn(),
+    getStickersByIds: jest.fn(),
   };
   const originalRequestAnimationFrame = window.requestAnimationFrame;
   const originalCancelAnimationFrame = window.cancelAnimationFrame;
@@ -94,6 +95,76 @@ describe('useHomeworkSticker', () => {
     window.cancelAnimationFrame = originalCancelAnimationFrame;
   });
 
+  test('builds the final sticker preview from saved book context after the book is no longer current', async () => {
+    const container = document.createElement('div');
+    mockApi.getCurrentStickerBookWithProgress.mockResolvedValue(null);
+    mockApi.getStickersByIds.mockResolvedValue([
+      { image: 'sticker.png', name: 'Final sticker' },
+    ]);
+
+    const { result } = renderHook(() =>
+      useHomeworkSticker({
+        containerRef: { current: container },
+        riveContainer: null,
+        currentMascotStateValue: 1,
+        reloadHomeworkPathway: jest.fn(),
+        onHomeworkStickerFlowComplete: jest.fn(),
+        playMascotAudioFromLocalPath: jest.fn().mockResolvedValue(true),
+        playRewardAudio: jest.fn().mockResolvedValue(undefined),
+      }),
+    );
+
+    let preview: Awaited<
+      ReturnType<typeof result.current.getStickerPreviewPayload>
+    > = null;
+    await act(async () => {
+      preview = await result.current.getStickerPreviewPayload(
+        'sticker-5',
+        ['sticker-1', 'sticker-2'],
+        { stickerBookId: 'book-1', stickerBookSvgUrl: '' },
+      );
+    });
+
+    expect(preview).toMatchObject({
+      stickerBookId: 'book-1',
+      nextStickerId: 'sticker-5',
+      nextStickerName: 'Final sticker',
+    });
+    expect(mockApi.getCurrentStickerBookWithProgress).not.toHaveBeenCalled();
+  });
+
+  test('keeps the saved final sticker preview when sticker details cannot load', async () => {
+    mockApi.getStickersByIds.mockRejectedValue(new Error('offline'));
+
+    const { result } = renderHook(() =>
+      useHomeworkSticker({
+        containerRef: { current: document.createElement('div') },
+        riveContainer: null,
+        currentMascotStateValue: 1,
+        reloadHomeworkPathway: jest.fn(),
+        onHomeworkStickerFlowComplete: jest.fn(),
+        playMascotAudioFromLocalPath: jest.fn().mockResolvedValue(true),
+        playRewardAudio: jest.fn().mockResolvedValue(undefined),
+      }),
+    );
+
+    let preview: Awaited<
+      ReturnType<typeof result.current.getStickerPreviewPayload>
+    > = null;
+    await act(async () => {
+      preview = await result.current.getStickerPreviewPayload('sticker-5', [], {
+        stickerBookId: 'book-1',
+        stickerBookSvgUrl: '',
+      });
+    });
+
+    expect(preview).toMatchObject({
+      stickerBookId: 'book-1',
+      nextStickerId: 'sticker-5',
+      nextStickerName: 'Sticker',
+    });
+  });
+
   test('ignores learning pathway sticker completion events', () => {
     const container = document.createElement('div');
     renderHook(() =>
@@ -102,14 +173,14 @@ describe('useHomeworkSticker', () => {
         riveContainer: document.createElement('div'),
         currentMascotStateValue: 1,
         reloadHomeworkPathway: jest.fn(),
-        onFinalHomeworkStickerComplete: jest.fn(),
+        onHomeworkStickerFlowComplete: jest.fn(),
         playMascotAudioFromLocalPath: jest.fn().mockResolvedValue(true),
         playRewardAudio: jest.fn().mockResolvedValue(undefined),
       }),
     );
     sessionStorage.setItem(
       AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
-      JSON.stringify({ studentId: 'student-1' }),
+      JSON.stringify({ studentId: 'student-1', source: 'learning_pathway' }),
     );
 
     act(() => {
@@ -134,7 +205,7 @@ describe('useHomeworkSticker', () => {
   test('waits for sticker audio stop before completing final homework flow', async () => {
     const container = document.createElement('div');
     const reloadHomeworkPathway = jest.fn();
-    const onFinalHomeworkStickerComplete = jest.fn();
+    const onHomeworkStickerFlowComplete = jest.fn();
     let capturedPlaybackStop: (() => void) | undefined;
 
     const playMascotAudioFromLocalPath = jest.fn(
@@ -162,7 +233,7 @@ describe('useHomeworkSticker', () => {
           riveContainer,
           currentMascotStateValue: 1,
           reloadHomeworkPathway,
-          onFinalHomeworkStickerComplete,
+          onHomeworkStickerFlowComplete,
           playMascotAudioFromLocalPath,
           playRewardAudio: jest.fn().mockResolvedValue(undefined),
         }),
@@ -195,25 +266,26 @@ describe('useHomeworkSticker', () => {
       jest.advanceTimersByTime(4000);
     });
 
-    expect(onFinalHomeworkStickerComplete).not.toHaveBeenCalled();
+    expect(onHomeworkStickerFlowComplete).not.toHaveBeenCalled();
 
     act(() => {
       capturedPlaybackStop?.();
     });
 
-    expect(onFinalHomeworkStickerComplete).toHaveBeenCalledTimes(1);
+    expect(onHomeworkStickerFlowComplete).toHaveBeenCalledTimes(1);
   });
 
-  test('closes completion for acknowledge without audio or reload and clears pending sticker flow state', async () => {
+  test('acknowledging completion refreshes homework without audio and clears pending sticker flow state', async () => {
     const container = document.createElement('div');
     const reloadHomeworkPathway = jest.fn();
-    const onFinalHomeworkStickerComplete = jest.fn();
+    const onHomeworkStickerFlowComplete = jest.fn();
     const playMascotAudioFromLocalPath = jest.fn().mockResolvedValue(true);
 
     sessionStorage.setItem(
       AUTO_OPEN_STICKER_PREVIEW_KEY,
       JSON.stringify({
         studentId: 'student-1',
+        source: 'homework_pathway',
         awardedStickerId: 'sticker-1',
       }),
     );
@@ -221,6 +293,7 @@ describe('useHomeworkSticker', () => {
       AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
       JSON.stringify({
         studentId: 'student-1',
+        source: 'homework_pathway',
         payload: {
           stickerBookId: 'book-1',
           collectedStickerIds: ['sticker-1'],
@@ -231,6 +304,7 @@ describe('useHomeworkSticker', () => {
       PENDING_PATHWAY_STICKER_REWARD_KEY,
       JSON.stringify({
         studentId: 'student-1',
+        source: 'homework_pathway',
         awardedStickerId: 'sticker-1',
       }),
     );
@@ -241,7 +315,7 @@ describe('useHomeworkSticker', () => {
         riveContainer: document.createElement('div'),
         currentMascotStateValue: 1,
         reloadHomeworkPathway,
-        onFinalHomeworkStickerComplete,
+        onHomeworkStickerFlowComplete,
         playMascotAudioFromLocalPath,
         playRewardAudio: jest.fn().mockResolvedValue(undefined),
       }),
@@ -266,7 +340,7 @@ describe('useHomeworkSticker', () => {
 
     expect(playMascotAudioFromLocalPath).not.toHaveBeenCalled();
     expect(reloadHomeworkPathway).not.toHaveBeenCalled();
-    expect(onFinalHomeworkStickerComplete).not.toHaveBeenCalled();
+    expect(onHomeworkStickerFlowComplete).toHaveBeenCalledTimes(1);
     expect(result.current.isStickerCompletionOpen).toBe(false);
     expect(sessionStorage.getItem(AUTO_OPEN_STICKER_PREVIEW_KEY)).toBeNull();
     expect(
@@ -315,6 +389,7 @@ describe('useHomeworkSticker', () => {
       AUTO_OPEN_STICKER_PREVIEW_KEY,
       JSON.stringify({
         studentId: 'student-1',
+        source: 'homework_pathway',
         awardedStickerId: 'sticker-1',
       }),
     );
@@ -325,7 +400,7 @@ describe('useHomeworkSticker', () => {
         riveContainer: document.createElement('div'),
         currentMascotStateValue: 2,
         reloadHomeworkPathway,
-        onFinalHomeworkStickerComplete: jest.fn(),
+        onHomeworkStickerFlowComplete: jest.fn(),
         playMascotAudioFromLocalPath: jest.fn().mockResolvedValue(true),
         playRewardAudio,
       }),
@@ -379,7 +454,7 @@ describe('useHomeworkSticker', () => {
   test('finishes final homework after collecting the sticker preview without pathway reload', async () => {
     const container = document.createElement('div');
     const reloadHomeworkPathway = jest.fn();
-    const onFinalHomeworkStickerComplete = jest.fn();
+    const onHomeworkStickerFlowComplete = jest.fn();
     let capturedPlaybackStop: (() => void) | undefined;
 
     const playMascotAudioFromLocalPath = jest.fn(
@@ -406,7 +481,7 @@ describe('useHomeworkSticker', () => {
         riveContainer: document.createElement('div'),
         currentMascotStateValue: 1,
         reloadHomeworkPathway,
-        onFinalHomeworkStickerComplete,
+        onHomeworkStickerFlowComplete,
         playMascotAudioFromLocalPath,
         playRewardAudio: jest.fn().mockResolvedValue(undefined),
       }),
@@ -439,18 +514,18 @@ describe('useHomeworkSticker', () => {
 
     expect(reloadHomeworkPathway).not.toHaveBeenCalled();
     expect(playMascotAudioFromLocalPath).toHaveBeenCalledTimes(1);
-    expect(onFinalHomeworkStickerComplete).not.toHaveBeenCalled();
+    expect(onHomeworkStickerFlowComplete).not.toHaveBeenCalled();
 
     act(() => {
       capturedPlaybackStop?.();
     });
 
-    expect(onFinalHomeworkStickerComplete).toHaveBeenCalledTimes(1);
+    expect(onHomeworkStickerFlowComplete).toHaveBeenCalledTimes(1);
   });
 
   test('guards final homework sticker finish against duplicate triggers', async () => {
     const container = document.createElement('div');
-    const onFinalHomeworkStickerComplete = jest.fn();
+    const onHomeworkStickerFlowComplete = jest.fn();
     let capturedPlaybackStop: (() => void) | undefined;
 
     const playMascotAudioFromLocalPath = jest.fn(
@@ -477,7 +552,7 @@ describe('useHomeworkSticker', () => {
         riveContainer: document.createElement('div'),
         currentMascotStateValue: 1,
         reloadHomeworkPathway: jest.fn(),
-        onFinalHomeworkStickerComplete,
+        onHomeworkStickerFlowComplete,
         playMascotAudioFromLocalPath,
         playRewardAudio: jest.fn().mockResolvedValue(undefined),
       }),
@@ -495,13 +570,13 @@ describe('useHomeworkSticker', () => {
 
     expect(hasPendingFinalHomeworkStickerFlow()).toBe(false);
     expect(playMascotAudioFromLocalPath).toHaveBeenCalledTimes(1);
-    expect(onFinalHomeworkStickerComplete).not.toHaveBeenCalled();
+    expect(onHomeworkStickerFlowComplete).not.toHaveBeenCalled();
 
     act(() => {
       capturedPlaybackStop?.();
     });
 
-    expect(onFinalHomeworkStickerComplete).toHaveBeenCalledTimes(1);
+    expect(onHomeworkStickerFlowComplete).toHaveBeenCalledTimes(1);
   });
 
   test('keeps completion popup state when celebration popup is disabled but completion popup is enabled', async () => {
@@ -517,6 +592,7 @@ describe('useHomeworkSticker', () => {
       AUTO_OPEN_STICKER_PREVIEW_KEY,
       JSON.stringify({
         studentId: 'student-1',
+        source: 'homework_pathway',
         awardedStickerId: 'sticker-1',
       }),
     );
@@ -524,6 +600,7 @@ describe('useHomeworkSticker', () => {
       AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
       JSON.stringify({
         studentId: 'student-1',
+        source: 'homework_pathway',
         payload: {
           stickerBookId: 'book-1',
           collectedStickerIds: ['sticker-1'],
@@ -534,6 +611,7 @@ describe('useHomeworkSticker', () => {
       PENDING_PATHWAY_STICKER_REWARD_KEY,
       JSON.stringify({
         studentId: 'student-1',
+        source: 'homework_pathway',
         awardedStickerId: 'sticker-1',
       }),
     );
@@ -546,7 +624,7 @@ describe('useHomeworkSticker', () => {
         riveContainer: document.createElement('div'),
         currentMascotStateValue: 1,
         reloadHomeworkPathway: jest.fn(),
-        onFinalHomeworkStickerComplete: jest.fn(),
+        onHomeworkStickerFlowComplete: jest.fn(),
         playMascotAudioFromLocalPath: jest.fn().mockResolvedValue(true),
         playRewardAudio: jest.fn().mockResolvedValue(undefined),
       }),
@@ -563,7 +641,9 @@ describe('useHomeworkSticker', () => {
     expect(
       sessionStorage.getItem(PENDING_PATHWAY_STICKER_REWARD_KEY),
     ).not.toBeNull();
-    expect(sessionStorage.getItem(REWARD_LEARNING_PATH)).toBeNull();
+    expect(sessionStorage.getItem(REWARD_LEARNING_PATH)).toBe(
+      JSON.stringify({ courses: {} }),
+    );
     expect(hasPendingFinalHomeworkStickerFlow()).toBe(true);
     expect(hasPendingHomeworkStickerFlow()).toBe(true);
   });
@@ -581,6 +661,7 @@ describe('useHomeworkSticker', () => {
       AUTO_OPEN_STICKER_PREVIEW_KEY,
       JSON.stringify({
         studentId: 'student-1',
+        source: 'homework_pathway',
         awardedStickerId: 'sticker-1',
       }),
     );
@@ -588,6 +669,7 @@ describe('useHomeworkSticker', () => {
       AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
       JSON.stringify({
         studentId: 'student-1',
+        source: 'homework_pathway',
         payload: {
           stickerBookId: 'book-1',
           collectedStickerIds: ['sticker-1'],
@@ -598,6 +680,7 @@ describe('useHomeworkSticker', () => {
       PENDING_PATHWAY_STICKER_REWARD_KEY,
       JSON.stringify({
         studentId: 'student-1',
+        source: 'homework_pathway',
         awardedStickerId: 'sticker-1',
       }),
     );
@@ -610,7 +693,7 @@ describe('useHomeworkSticker', () => {
         riveContainer: document.createElement('div'),
         currentMascotStateValue: 1,
         reloadHomeworkPathway: jest.fn(),
-        onFinalHomeworkStickerComplete: jest.fn(),
+        onHomeworkStickerFlowComplete: jest.fn(),
         playMascotAudioFromLocalPath: jest.fn().mockResolvedValue(true),
         playRewardAudio: jest.fn().mockResolvedValue(undefined),
       }),
@@ -627,7 +710,9 @@ describe('useHomeworkSticker', () => {
     expect(
       sessionStorage.getItem(PENDING_PATHWAY_STICKER_REWARD_KEY),
     ).toBeNull();
-    expect(sessionStorage.getItem(REWARD_LEARNING_PATH)).toBeNull();
+    expect(sessionStorage.getItem(REWARD_LEARNING_PATH)).toBe(
+      JSON.stringify({ courses: {} }),
+    );
     expect(hasPendingFinalHomeworkStickerFlow()).toBe(false);
     expect(hasPendingHomeworkStickerFlow()).toBe(false);
   });

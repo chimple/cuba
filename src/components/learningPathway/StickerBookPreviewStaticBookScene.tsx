@@ -19,7 +19,7 @@ const InlineSvg = React.forwardRef<
     });
     el.setAttribute('width', '100%');
     el.setAttribute('height', '100%');
-    el.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+    el.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     onReady?.();
   }, [svg, className, onReady]);
 

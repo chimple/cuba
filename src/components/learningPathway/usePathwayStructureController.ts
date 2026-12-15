@@ -8,6 +8,7 @@ import { usePathwayStickerModals } from '../../hooks/usePathwayStickerModals';
 import { usePathwaySVG } from '../../hooks/usePathwaySVG';
 import { ServiceConfig } from '../../services/ServiceConfig';
 import { Util } from '../../utility/util';
+import { clearPathwayStickerSessionForSource } from '../../utility/pathwayStickerSession';
 import { getPathwayStickerCollectedEvent } from '../../analytics/rewardEvents';
 import {
   AUTO_OPEN_STICKER_PREVIEW_KEY,
@@ -15,6 +16,7 @@ import {
   CHIMPLE_MASCOT_INPUT_REWARD,
   CHIMPLE_MASCOT_STATE_MACHINE_REWARD,
   COURSE_CHANGED,
+  PATHWAY_COURSE_CHANGE_STARTED,
   CURRENT_STUDENT_CHANGED_EVENT,
   EVENTS,
   PENDING_PATHWAY_STICKER_REWARD_KEY,
@@ -50,6 +52,8 @@ export const usePathwayStructureController = () => {
   const history = useHistory();
   const [isPathwaySvgLoading, setIsPathwaySvgLoading] =
     React.useState<boolean>(false);
+  const [isCourseChangeInProgress, setIsCourseChangeInProgress] =
+    React.useState(false);
   const [showRewardConfetti, setShowRewardConfetti] =
     React.useState<boolean>(false);
   const rewardConfettiTimerRef = React.useRef<number | null>(null);
@@ -193,6 +197,22 @@ export const usePathwayStructureController = () => {
       pathwayLoadingDelayRef.current.timerId = null;
     }
     setIsPathwaySvgLoading(false);
+    setIsCourseChangeInProgress(false);
+  }, []);
+
+  React.useEffect(() => {
+    const blockPreviousCourse = () => {
+      setIsCourseChangeInProgress(true);
+      if (containerRef.current) {
+        containerRef.current.style.pointerEvents = 'none';
+      }
+    };
+    window.addEventListener(PATHWAY_COURSE_CHANGE_STARTED, blockPreviousCourse);
+    return () =>
+      window.removeEventListener(
+        PATHWAY_COURSE_CHANGE_STARTED,
+        blockPreviousCourse,
+      );
   }, []);
 
   const openStickerCompletion = React.useCallback(
@@ -490,7 +510,10 @@ export const usePathwayStructureController = () => {
       const data = customEvent.detail;
       if (!data?.stickerBookId || data.source !== 'learning_pathway') return;
 
-      sessionStorage.removeItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY);
+      clearPathwayStickerSessionForSource(
+        AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
+        'learning_pathway',
+      );
       openStickerCompletion(data);
     };
 
@@ -520,6 +543,7 @@ export const usePathwayStructureController = () => {
     hasTodayReward,
     inactiveText,
     isPathwaySvgLoading,
+    isCourseChangeInProgress,
     isRewardFeatureOn,
     isStickerCompletionOpen,
     isStickerPreviewOpen,

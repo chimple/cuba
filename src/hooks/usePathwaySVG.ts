@@ -42,6 +42,7 @@ import { runPathwayRewardAnimation } from './pathwayRewardAnimation';
 import { navigateToPathwayLesson } from './pathwayLessonNavigation';
 import { renderPathwaySvgScene } from './pathwaySvgSceneRenderer';
 import { usePathwayStickerFeatureFlags } from './usePathwayStickerFeatureFlags';
+import { parsePathwayStickerSession } from '../utility/pathwayStickerSession';
 import {
   PendingStickerReward,
   UsePathwaySVGParams,
@@ -224,18 +225,26 @@ export function usePathwaySVG({
       let pendingStickerRewardParsed: PendingStickerReward | null = null;
       if (isStickerBookPreviewOn) {
         const raw = sessionStorage.getItem(AUTO_OPEN_STICKER_PREVIEW_KEY);
-        if (raw) {
-          try {
-            const parsed = JSON.parse(raw);
-            if (parsed?.studentId && parsed.studentId === currentStudent.id) {
-              overrideParsed = parsed;
-            }
-          } catch (e) {}
+        const parsed = parsePathwayStickerSession(raw, 'learning_pathway');
+        if (parsed?.studentId === currentStudent.id) {
+          overrideParsed = parsed;
         }
       } else {
         // Preview disabled: clear pending auto-open state and refresh to new path.
-        sessionStorage.removeItem(AUTO_OPEN_STICKER_PREVIEW_KEY);
-        sessionStorage.removeItem(PENDING_PATHWAY_STICKER_REWARD_KEY);
+        const learningPreview = parsePathwayStickerSession(
+          sessionStorage.getItem(AUTO_OPEN_STICKER_PREVIEW_KEY),
+          'learning_pathway',
+        );
+        if (learningPreview) {
+          sessionStorage.removeItem(AUTO_OPEN_STICKER_PREVIEW_KEY);
+        }
+        const learningReward = parsePathwayStickerSession(
+          sessionStorage.getItem(PENDING_PATHWAY_STICKER_REWARD_KEY),
+          'learning_pathway',
+        );
+        if (learningReward) {
+          sessionStorage.removeItem(PENDING_PATHWAY_STICKER_REWARD_KEY);
+        }
         if (sessionStorage.getItem(REWARD_LEARNING_PATH)) {
           sessionStorage.removeItem(REWARD_LEARNING_PATH);
           setTimeout(() => {
@@ -251,7 +260,13 @@ export function usePathwaySVG({
 
       if (overrideParsed && !shouldOpenCelebrationPopup) {
         sessionStorage.removeItem(AUTO_OPEN_STICKER_PREVIEW_KEY);
-        sessionStorage.removeItem(PENDING_PATHWAY_STICKER_REWARD_KEY);
+        const learningReward = parsePathwayStickerSession(
+          sessionStorage.getItem(PENDING_PATHWAY_STICKER_REWARD_KEY),
+          'learning_pathway',
+        );
+        if (learningReward) {
+          sessionStorage.removeItem(PENDING_PATHWAY_STICKER_REWARD_KEY);
+        }
         if (sessionStorage.getItem(REWARD_LEARNING_PATH)) {
           sessionStorage.removeItem(REWARD_LEARNING_PATH);
           setTimeout(() => {
@@ -263,25 +278,24 @@ export function usePathwaySVG({
       const rawCompletionPopup = sessionStorage.getItem(
         AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
       );
-      if (rawCompletionPopup) {
-        try {
-          const parsed = JSON.parse(rawCompletionPopup);
-          if (parsed?.studentId && parsed.studentId === currentStudent.id) {
-            completionOverrideParsed = parsed;
-          }
-        } catch (e) {}
+      const parsedCompletion = parsePathwayStickerSession(
+        rawCompletionPopup,
+        'learning_pathway',
+      );
+      if (parsedCompletion?.studentId === currentStudent.id) {
+        completionOverrideParsed = parsedCompletion;
       }
 
       const rawPendingStickerReward = sessionStorage.getItem(
         PENDING_PATHWAY_STICKER_REWARD_KEY,
       );
-      if (rawPendingStickerReward) {
-        try {
-          const parsed = JSON.parse(rawPendingStickerReward);
-          if (parsed?.studentId && parsed.studentId === currentStudent.id) {
-            pendingStickerRewardParsed = parsed;
-          }
-        } catch (e) {}
+      const parsedPendingReward =
+        parsePathwayStickerSession<PendingStickerReward>(
+          rawPendingStickerReward,
+          'learning_pathway',
+        );
+      if (parsedPendingReward?.studentId === currentStudent.id) {
+        pendingStickerRewardParsed = parsedPendingReward;
       }
 
       const isRewardFeatureEnabled =
@@ -392,28 +406,19 @@ export function usePathwaySVG({
         typeof newRewardIdFromCheck === 'string' && isRewardFeatureEnabled;
 
       let didScheduleStickerCompletionPopup = false;
-      if (rawCompletionPopup) {
-        try {
-          const parsed = JSON.parse(rawCompletionPopup);
-          const shouldOpenForStudent =
-            parsed?.studentId && parsed.studentId === currentStudent.id;
-          if (
-            shouldOpenForStudent &&
-            !shouldOpenCelebrationPopup &&
-            isStickerBookCompletionPopupOn &&
-            stickerCompletionPayload
-          ) {
-            sessionStorage.removeItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY);
-            didScheduleStickerCompletionPopup = true;
-            if (!shouldWaitForRewardAnimationBeforeSticker) {
-              setTimeout(
-                () => onStickerCompletionReady(stickerCompletionPayload),
-                0,
-              );
-            }
-          }
-        } catch {
-          sessionStorage.removeItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY);
+      if (
+        completionOverrideParsed?.studentId === currentStudent.id &&
+        !shouldOpenCelebrationPopup &&
+        isStickerBookCompletionPopupOn &&
+        stickerCompletionPayload
+      ) {
+        sessionStorage.removeItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY);
+        didScheduleStickerCompletionPopup = true;
+        if (!shouldWaitForRewardAnimationBeforeSticker) {
+          setTimeout(
+            () => onStickerCompletionReady(stickerCompletionPayload),
+            0,
+          );
         }
       }
 

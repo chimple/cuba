@@ -190,10 +190,21 @@ export async function runHomeworkPathwayRewardAnimation(params: any) {
     onComplete?: () => void,
   ) => {
     // If offline, this might fail, wrap in try/catch or skip if no internet
+    let completionDelivered = false;
+    const deliverCompletion = () => {
+      if (completionDelivered || isCancelled()) return;
+      completionDelivered = true;
+      onComplete?.();
+    };
     try {
       if (isCancelled()) return;
       const rewardRecord = await api.getRewardById(newRewardId);
-      if (!rewardRecord || isCancelled()) return;
+      if (isCancelled()) return;
+      if (!rewardRecord) {
+        deliverCompletion();
+        settle();
+        return;
+      }
       setHasTodayReward(false);
       const rewardStateValue = rewardRecord.state_number_input || 1;
       const completedLessonIndex =
@@ -206,6 +217,8 @@ export async function runHomeworkPathwayRewardAnimation(params: any) {
       if (completedLessonIndex < 0) {
         sessionStorage.removeItem(HOMEWORK_REWARD_COMPLETED_INDEX_KEY);
         sessionStorage.removeItem(PENDING_HOMEWORK_REWARD_TRANSITION_KEY);
+        deliverCompletion();
+        settle();
         return;
       }
       const isFinalRewardTransition =
@@ -309,7 +322,9 @@ export async function runHomeworkPathwayRewardAnimation(params: any) {
           sessionStorage.removeItem(HOMEWORK_REWARD_COMPLETED_INDEX_KEY);
           sessionStorage.removeItem(PENDING_HOMEWORK_REWARD_TRANSITION_KEY);
           if (isFinalRewardTransition) {
-            localStorage.removeItem(HOMEWORK_PATHWAY);
+            if (!hasPendingHomeworkStickerFlow()) {
+              localStorage.removeItem(HOMEWORK_PATHWAY);
+            }
           } else {
             await animateChimpleMovement();
             if (isCancelled()) {
@@ -349,7 +364,7 @@ export async function runHomeworkPathwayRewardAnimation(params: any) {
               return;
             }
           }
-          onComplete?.();
+          deliverCompletion();
           // Reload only after every animation/audio callback has settled. This
           // prevents Android from tearing down the WebView render tree mid-frame.
           shouldReloadPathway =
@@ -371,7 +386,13 @@ export async function runHomeworkPathwayRewardAnimation(params: any) {
           if (t < 1) {
             requestFrame(animateBezier);
           } else {
-            void onBoxArrival();
+            void onBoxArrival().catch((error) => {
+              if (!isCancelled()) {
+                logger.warn('Homework reward arrival failed', error);
+                deliverCompletion();
+              }
+              complete();
+            });
           }
         };
         const rewardDiv = document.createElement('div');
@@ -396,6 +417,7 @@ export async function runHomeworkPathwayRewardAnimation(params: any) {
       }
     } catch (e) {
       if (!isCancelled()) logger.warn('Reward animation failed offline', e);
+      deliverCompletion();
       settle();
     }
   };

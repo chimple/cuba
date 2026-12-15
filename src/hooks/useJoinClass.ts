@@ -1,5 +1,6 @@
 import { t } from 'i18next';
-import { FC, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { TableTypes } from '../common/constants';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { Util } from '../utility/util';
 import {
@@ -8,31 +9,43 @@ import {
 } from '../utility/studentSchoolLanguage';
 import { Capacitor, PluginListenerHandle } from '@capacitor/core';
 import { Keyboard } from '@capacitor/keyboard';
-import { useHistory, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
 import { useOnlineOfflineErrorMessageHandler } from '../common/onlineOfflineErrorMessageHandler';
 import { schoolUtil } from '../utility/schoolUtil';
 import InputWithIcons from '../components/common/InputWithIcons';
 import Loading from '../components/Loading';
 import logger from '../utility/logger';
 import { JoinClassInviteLookupResult } from '../services/api/ServiceApi';
-import { CLASS_JOINED_EVENT, STUDENT_RESULT } from '../common/constants';
-const urlClassCode: any = {};
+import {
+  CLASS_JOINED_EVENT,
+  EVENTS,
+  STUDENT_RESULT,
+} from '../common/constants';
+import {
+  CLASS_ENROLLMENT_ANALYTICS_REASON,
+  CLASS_ENROLLMENT_ANALYTICS_SOURCE,
+} from '../common/constants/rewardsPathway';
 
-export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
+export const useJoinClass = ({
+  onClassJoin,
+  prompt = false,
+}: {
+  onClassJoin: () => void;
+  prompt?: boolean;
+}) => {
   const [loading, setLoading] = useState(false);
   const [joiningClass, setJoiningClass] = useState(false);
-  const [showDialogBox, setShowDialogBox] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
+  const lookupSequence = useRef(0);
   const [codeResult, setCodeResult] = useState<
     JoinClassInviteLookupResult | undefined
   >();
   const [error, setError] = useState('');
-  const [schoolName, setSchoolName] = useState<string>();
-  const scrollToRef = useRef<null | HTMLDivElement>(null);
-  const history = useHistory();
   const { online, presentToast } = useOnlineOfflineErrorMessageHandler();
   const [fullName, setFullName] = useState('');
-  const [currStudent] = useState<any>(Util.getCurrentStudent());
+  const [currStudent] = useState<TableTypes<'user'> | undefined>(
+    Util.getCurrentStudent(),
+  );
   const currentStudentName = currStudent?.name?.trim?.() ?? '';
   const hasExistingStudentName = currentStudentName.length > 0;
 
@@ -57,15 +70,31 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
     const translatedText = t(key);
     return typeof translatedText === 'string' ? translatedText : key;
   };
-
-  const isNextButtonEnabled = () => {
-    let tempInviteCode = urlClassCode.inviteCode
-      ? urlClassCode.inviteCode
-      : inviteCode;
-    return !!tempInviteCode && tempInviteCode.toString().length === 6;
+  const getInvalidCodeText = () => {
+    const existing = getTranslatedText(
+      'Invalid code. Please check and Try again.',
+    );
+    return prompt &&
+      (!existing || existing === 'Invalid code. Please check and Try again.')
+      ? 'Invalid Code. Please check & try again!'
+      : existing;
+  };
+  const logEnrollmentEvent = (
+    event: EVENTS,
+    params: Record<string, unknown> = {},
+  ) => {
+    if (!prompt) return;
+    void Util.logEvent(event, {
+      ...params,
+      student_id: currStudent?.id ?? 'null',
+      source: CLASS_ENROLLMENT_ANALYTICS_SOURCE.POST_LESSON_GOALS,
+    });
   };
 
-  const getClassData = async () => {
+  const getClassData = async (codeToVerify: string) => {
+    const request = ++lookupSequence.current;
+    setCodeResult(undefined);
+    setError('');
     if (!online) {
       presentToast({
         message: t(`Device is offline. Cannot join a class`),
@@ -81,11 +110,11 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
       });
       return;
     } else {
-      if (!!error) setError('');
-      // if (!isNextButtonEnabled()) return;
+      logEnrollmentEvent(EVENTS.CLASS_ENROLLMENT_CODE_LOOKUP_STARTED, {
+        code_length: codeToVerify.length,
+      });
       setLoading(true);
       try {
-        const codeToVerify = urlClassCode.inviteCode || inviteCode;
         logJoinDebug('Join class lookup started', 'getClassData', {
           inviteCode: codeToVerify,
           currentStudentId: currStudent?.id,
@@ -102,12 +131,17 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
           className: result?.inviteData?.['class_name'],
           schoolName: result?.inviteData?.['school_name'],
         });
-        setCodeResult(result);
-        setShowDialogBox(true);
+        if (request === lookupSequence.current) {
+          setCodeResult(result);
+          logEnrollmentEvent(EVENTS.CLASS_ENROLLMENT_CODE_LOOKUP_SUCCEEDED, {
+            class_id: result?.inviteData?.['class_id'],
+            school_id: result?.inviteData?.['school_id'],
+          });
+        }
       } catch (error) {
         if (error instanceof Object) {
           logJoinDebug('Join class lookup failed', 'getClassData', {
-            inviteCode: urlClassCode.inviteCode || inviteCode,
+            inviteCode: codeToVerify,
             currentStudentId: currStudent?.id,
             syncInProgress: api.isSyncInProgress(),
             rawMessage: getErrorMessage(error),
@@ -116,12 +150,18 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
           const rawMessage = getErrorMessage(error);
           let eMsg: string =
             rawMessage === 'Invalid inviteCode'
-              ? getTranslatedText('Invalid code. Please check and Try again.')
+              ? getInvalidCodeText()
               : getTranslatedText('Something went wrong. Please try again.');
-          setError(eMsg);
+          if (request === lookupSequence.current) setError(eMsg);
+          logEnrollmentEvent(EVENTS.CLASS_ENROLLMENT_CODE_LOOKUP_FAILED, {
+            reason:
+              rawMessage === 'Invalid inviteCode'
+                ? CLASS_ENROLLMENT_ANALYTICS_REASON.INVALID_CODE
+                : CLASS_ENROLLMENT_ANALYTICS_REASON.LOOKUP_ERROR,
+          });
         }
       }
-      setLoading(false);
+      if (request === lookupSequence.current) setLoading(false);
     }
   };
 
@@ -198,8 +238,18 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
   };
 
   const onJoin = async () => {
-    // setShowDialogBox(false);
     if (loading || joiningClass) return;
+    if (!isFormValid) {
+      logEnrollmentEvent(EVENTS.CLASS_ENROLLMENT_SUBMIT_FAILED, {
+        reason: error
+          ? CLASS_ENROLLMENT_ANALYTICS_REASON.INVALID_CODE
+          : CLASS_ENROLLMENT_ANALYTICS_REASON.REQUIRED_FIELDS_MISSING,
+      });
+      return;
+    }
+    logEnrollmentEvent(EVENTS.CLASS_ENROLLMENT_SUBMIT_STARTED, {
+      code_length: inviteCode.length,
+    });
     setJoiningClass(true);
 
     try {
@@ -216,7 +266,7 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
       if (!student || inviteCode.length !== 6) {
         throw new Error('Student or invite code is missing.');
       }
-      if (student.name == null || student.name === '') {
+      if (!student.name?.trim()) {
         logJoinDebug('Updating blank student profile before join', 'onJoin', {
           studentId: student.id,
           fullName,
@@ -297,6 +347,10 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
         });
       }
       onClassJoin();
+      logEnrollmentEvent(EVENTS.CLASS_ENROLLMENT_SUBMIT_SUCCEEDED, {
+        class_id: codeResult?.inviteData?.['class_id'],
+        school_id: codeResult?.inviteData?.['school_id'],
+      });
       logJoinDebug('Join class flow completed successfully', 'onJoin', {
         inviteCode: parsedInviteCode,
         studentId: student.id,
@@ -318,8 +372,6 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
 
       const event = new CustomEvent(CLASS_JOINED_EVENT, { detail: 'Joined' });
       window.dispatchEvent(event);
-      // history.replace("/");
-      // window.location.reload();
     } catch (error) {
       logJoinDebug('Join class flow failed', 'onJoin', {
         inviteCode,
@@ -329,6 +381,9 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
         rawMessage: getErrorMessage(error),
       });
       logger.error('Join class failed:', error);
+      logEnrollmentEvent(EVENTS.CLASS_ENROLLMENT_SUBMIT_FAILED, {
+        reason: CLASS_ENROLLMENT_ANALYTICS_REASON.ENROLLMENT_ERROR,
+      });
       if (error instanceof Object)
         setError(getTranslatedText('Something went wrong. Please try again.'));
     } finally {
@@ -341,15 +396,10 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
     setFullName(currStudent?.name || '');
 
     const urlParams = new URLSearchParams(location.search);
-    const joinClassParam = urlParams.get('join-class');
     const classCode = urlParams.get('classCode');
 
     if (classCode && /^\d{1,6}$/.test(classCode)) {
       setInviteCode(classCode);
-      urlClassCode.inviteCode = classCode;
-      if (classCode.length === 6) {
-        getClassData();
-      }
     }
   }, []);
 
@@ -364,7 +414,6 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
         });
       };
 
-      let showSub: PluginListenerHandle;
       let hideSub: PluginListenerHandle;
 
       // Use an async IIFE to await the subscriptions
@@ -382,15 +431,20 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
   }, []);
 
   useEffect(() => {
-    if (inviteCode && inviteCode.length === 6) {
-      getClassData();
+    if (inviteCode?.length === 6) void getClassData(inviteCode);
+    else {
+      lookupSequence.current += 1;
+      setCodeResult(undefined);
+      setError('');
+      setLoading(false);
     }
   }, [inviteCode]);
 
   const isFormValid =
     !!codeResult &&
     !error &&
-    (fullName.trim().length >= 3 || fullName === currentStudentName) &&
+    (fullName.trim().length >= 3 ||
+      (hasExistingStudentName && fullName === currentStudentName)) &&
     inviteCode?.length === 6;
   return {
     InputWithIcons,

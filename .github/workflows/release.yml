@@ -125,7 +125,7 @@ jobs:
 #      - name: Generate the Android App assembleDebug
 #        working-directory: ./android/
 #        # android/app/build/outputs/apk/debug/app-debug.apk
-#        run: ./gradlew assembleDebug
+#        run: ./gradlew assembleDebug --stacktrace
 #
 #      - uses: ncipollo/release-action@v1
 #        with:

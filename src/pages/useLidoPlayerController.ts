@@ -53,6 +53,7 @@ import {
 } from '../services/respect/RespectLessonLaunchService';
 import { getPreparedRespectLessonLaunchState } from '../services/respect/RespectLaunchCache';
 import type { PathwayGoalAssignment } from '../components/scorecards/scoreCardTypes';
+import { preparePathwayReturnScene } from '../components/pathwayReturnScene';
 
 interface LidoPlayerRouteState {
   courseDocId?: string;
@@ -305,12 +306,20 @@ export const useLidoPlayerController = () => {
 
     const urlParams = getAppSearchParams();
     const fromPath: string = state?.from ?? PAGES.HOME;
+    const isPathwayCompletion =
+      completedLesson && Boolean(state?.learning_path || state?.isHomework);
     const returnState = {
       ...(state?.returnState ?? state),
       fromLido: true,
-      pathwayUnlockPending:
-        completedLesson && Boolean(state?.learning_path || state?.isHomework),
+      pathwayUnlockPending: isPathwayCompletion,
+      ...(isPathwayCompletion ? { pathwayReturnVisitId: uuidv4() } : {}),
     };
+    if (isPathwayCompletion) {
+      preparePathwayReturnScene(
+        state?.isHomework ? 'homework' : 'learning',
+        Util.getCurrentStudent()?.id,
+      );
+    }
     let targetPath = fromPath;
     if (Capacitor.isNativePlatform() || !!urlParams.get('isReload')) {
       const separator = fromPath.includes('?') ? '&' : '?';

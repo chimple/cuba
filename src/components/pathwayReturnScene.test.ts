@@ -1,7 +1,48 @@
-import { showOptimisticPathwayCompletion } from './pathwayReturnScene';
+import {
+  getPathwayReturnScene,
+  preparePathwayReturnScene,
+  savePathwayReturnScene,
+  showOptimisticPathwayCompletion,
+} from './pathwayReturnScene';
 
 const svgNode = <T extends keyof SVGElementTagNameMap>(tag: T) =>
   document.createElementNS('http://www.w3.org/2000/svg', tag);
+
+test.each(['learning', 'homework'] as const)(
+  'prepares the %s preview before navigation and advances it only once',
+  (kind) => {
+    const svg = svgNode('svg');
+    const played = svgNode('g');
+    played.setAttribute('data-pathway-played-lesson', 'true');
+    const playedIcon = svgNode('image');
+    playedIcon.setAttribute('x', '28');
+    playedIcon.setAttribute('href', 'old.svg');
+    played.appendChild(playedIcon);
+    const active = svgNode('g');
+    active.setAttribute('data-pathway-active-lesson', 'true');
+    const activeIcon = svgNode('image');
+    activeIcon.setAttribute('x', '40');
+    activeIcon.setAttribute('href', 'completed.svg');
+    active.appendChild(activeIcon);
+    svg.append(played, active);
+    savePathwayReturnScene(kind, 'prepared-preview-student', svg);
+
+    preparePathwayReturnScene(kind, 'prepared-preview-student');
+    const prepared = getPathwayReturnScene(kind, 'prepared-preview-student')!;
+    expect(prepared.querySelector('image[x="28"]')).toHaveAttribute(
+      'href',
+      'completed.svg',
+    );
+    expect(prepared.querySelector('image[x="40"]')).toHaveStyle({
+      opacity: '0',
+    });
+    const beforeMount = prepared.outerHTML;
+    const displayed = prepared.cloneNode(true) as SVGSVGElement;
+    showOptimisticPathwayCompletion(displayed, kind);
+    expect(displayed.outerHTML).toBe(beforeMount);
+    expect(playedIcon).toHaveAttribute('href', 'old.svg');
+  },
+);
 
 test('shows the completed lesson in the faded slot before the new path arrives', () => {
   const svg = svgNode('svg');
