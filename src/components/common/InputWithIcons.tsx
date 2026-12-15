@@ -14,6 +14,7 @@ type InputProps = {
   required?: boolean;
   id?: string;
   labelOffsetClass?: string;
+  highlighted?: boolean;
 };
 
 const InputWithIcons: FC<InputProps> = ({
@@ -29,6 +30,7 @@ const InputWithIcons: FC<InputProps> = ({
   required,
   id,
   labelOffsetClass = '',
+  highlighted = false,
 }) => {
   const labelRef = useRef<HTMLDivElement>(null);
   const [labelWidth, setLabelWidth] = useState(0);
@@ -41,7 +43,7 @@ const InputWithIcons: FC<InputProps> = ({
 
   return (
     <div
-      className="with-icon-input-wrapper"
+      className={`with-icon-input-wrapper${highlighted ? ' with-icon-input-wrapper--highlighted' : ''}`}
       style={{ '--label-width': `${labelWidth}px` } as React.CSSProperties}
     >
       <div
@@ -76,6 +78,7 @@ const InputWithIcons: FC<InputProps> = ({
           readOnly={readOnly}
           className="with-icon-text-input"
           placeholder={placeholder}
+          aria-invalid={highlighted}
         />
         <div className="with-icon-status">{statusIcon}</div>
       </div>

@@ -5,6 +5,7 @@ import authreducer, { authTransform } from './slices/auth/authSlice';
 import growthbookReducer from './slices/growthbook/growthbookSlice';
 import badgeProgressReducer from './slices/badgeProgress/badgeProgressSlice';
 import campaignRewardsReducer from './slices/campaignRewards/campaignRewardsSlice';
+import classEnrollmentPromptReducer from './slices/classEnrollmentPrompt/classEnrollmentPromptSlice';
 import { GrowthBookAttributes } from '../common/constants';
 
 const rootReducer = combineReducers({
@@ -12,13 +13,20 @@ const rootReducer = combineReducers({
   growthbook: growthbookReducer,
   badgeProgress: badgeProgressReducer,
   campaignRewards: campaignRewardsReducer,
+  classEnrollmentPrompt: classEnrollmentPromptReducer,
 });
 
 const persistConfig: PersistConfig<RootState> = {
   key: 'root',
   storage,
   version: 1,
-  whitelist: ['auth', 'growthbook', 'badgeProgress', 'campaignRewards'],
+  whitelist: [
+    'auth',
+    'growthbook',
+    'badgeProgress',
+    'campaignRewards',
+    'classEnrollmentPrompt',
+  ],
   transforms: [authTransform],
 };
 
