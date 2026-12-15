@@ -139,6 +139,24 @@ export const SHOULD_SHOW_HOMEWORK_REMOTE_ASSETS =
   'shouldShowHomeworkRemoteAssets';
 export const HOMEWORK_PATHWAY_DROPDOWN = 'homework_pathway_dropdown';
 export const HOMEWORK_PATHWAY = 'homework_pathway';
+/** GrowthBook gate for the post-lesson school/class enrollment prompt. */
+export const POST_LESSON_CLASS_ENROLLMENT_PROMPT =
+  'post_lesson_class_enrollment_prompt_v2';
+
+export const CLASS_ENROLLMENT_ANALYTICS_SOURCE = {
+  POST_LESSON_GOALS: 'post_lesson_goals',
+} as const;
+
+export const CLASS_ENROLLMENT_ANALYTICS_REASON = {
+  FEATURE_DISABLED: 'feature_disabled',
+  NOT_ELIGIBLE: 'not_eligible',
+  DISPLAY_LIMIT_OR_FREQUENCY_LIMIT: 'display_limit_or_frequency_limit',
+  ALREADY_ASSOCIATED_WITH_SCHOOL: 'already_associated_with_school',
+  INVALID_CODE: 'invalid_code',
+  LOOKUP_ERROR: 'lookup_error',
+  REQUIRED_FIELDS_MISSING: 'required_fields_missing',
+  ENROLLMENT_ERROR: 'enrollment_error',
+} as const;
 export const HOMEWORK_REWARD_COMPLETED_INDEX_KEY =
   'homework_reward_completed_index';
 export const PENDING_HOMEWORK_REWARD_TRANSITION_KEY =
