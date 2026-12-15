@@ -5,6 +5,7 @@ import logger from '../../../utility/logger';
 import { Util } from '../../../utility/util';
 import { ServiceConfig } from '../../ServiceConfig';
 import { SqliteApiCoreSync } from './SqliteApi.core.sync';
+import { measureLoginStep } from '../../../utility/loginPerformance';
 import {
   logPushErrorMessage,
   logPushQueueRows,
@@ -426,9 +427,13 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
     refreshTables: TABLES[] = [],
     isFirstSync?: boolean,
   ): Promise<boolean | undefined> {
-    await this.ensureInitialized();
+    await measureLoginStep('sync: initialize local SQLite database', () =>
+      this.ensureInitialized(),
+    );
     if (!this._db) return;
-    await this.createSyncTables();
+    await measureLoginStep('sync: prepare SQLite sync metadata', () =>
+      this.createSyncTables(),
+    );
     // 🔒 LOCK
     if (this._syncInProgress) {
       if (refreshTables && refreshTables.length > 0) {
@@ -449,17 +454,23 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
           `UPDATE pull_sync_info SET last_pulled = '2024-01-01 00:00:00' WHERE table_name IN (${refresh_tables})`,
         );
       }
-      const syncResult = await this.pullChanges(
-        tableNames,
-        isFirstSync,
-        refreshTables.length > 0,
+      const syncResult = await measureLoginStep('sync: pull and save tables', () =>
+        this.pullChanges(
+          tableNames,
+          isFirstSync,
+          refreshTables.length > 0,
+        ),
       );
       if (syncResult.resultRowsChanged) {
         await this.onResultSyncCompleted(true);
       }
       this.schedulePostSyncAssetPrefetch();
-      const res = await this.pushChanges(Object.values(TABLES));
-      await this.pushQueuedCampaignRewards();
+      const res = await measureLoginStep('sync: upload pending local changes', () =>
+        this.pushChanges(Object.values(TABLES)),
+      );
+      await measureLoginStep('sync: upload queued campaign rewards', () =>
+        this.pushQueuedCampaignRewards(),
+      );
       const tables = "'" + tableNames.join("', '") + "'";
       // logger.info('logs to check synced tables1', JSON.stringify(tables));
       const currentTimestamp = new Date();
