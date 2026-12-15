@@ -9,6 +9,9 @@ import {
   DOWNLOAD_BUTTON_LOADING_STATUS,
   IS_CUBA,
   OFFLINE_LESSON_INDEX_UPDATED_EVENT,
+  OFFLINE_IMPORT_COMPLETED_EVENT,
+  OFFLINE_IMPORT_PROGRESS_EVENT,
+  OFFLINE_IMPORT_FAILED_EVENT,
   PortPlugin,
 } from '../common/constants';
 import { Util } from '../utility/util';
@@ -42,9 +45,25 @@ type RichLocalNotificationsPlugin = {
 };
 
 type OfflineContentEventPlugin = {
+  getImportStatus(): Promise<{
+    active?: boolean;
+    completed?: boolean;
+    failed?: boolean;
+    message?: string;
+    percent?: number;
+    stage?: string;
+  }>;
   addListener(
     eventName: 'offlineImportCompleted',
     listenerFunc: (data: { success?: boolean }) => void,
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'offlineImportProgress',
+    listenerFunc: (data: { percent?: number; stage?: string }) => void,
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'offlineImportFailed',
+    listenerFunc: (data: { message?: string }) => void,
   ): Promise<PluginListenerHandle>;
 };
 
@@ -91,6 +110,8 @@ export const useNativeAppListeners = () => {
     let localNotificationActionListener: PluginListenerHandle | undefined;
     let richLocalNotificationActionListener: PluginListenerHandle | undefined;
     let offlineImportListener: PluginListenerHandle | undefined;
+    let offlineImportProgressListener: PluginListenerHandle | undefined;
+    let offlineImportFailedListener: PluginListenerHandle | undefined;
 
     void Promise.resolve(
       CapApp.addListener?.('appStateChange', (state) => {
@@ -183,7 +204,58 @@ export const useNativeAppListeners = () => {
         const offlineContentPlugin =
           registerPlugin<OfflineContentEventPlugin>('OfflineContent');
         void offlineContentPlugin
+          .addListener('offlineImportProgress', (data) => {
+            window.dispatchEvent(
+              new CustomEvent(OFFLINE_IMPORT_PROGRESS_EVENT, {
+                detail: {
+                  percent: Math.max(0, Math.min(100, data?.percent ?? 0)),
+                  stage: data?.stage ?? 'Transferring lessons',
+                },
+              }),
+            );
+          })
+          .then((listener) => {
+            offlineImportProgressListener = listener;
+          });
+        void offlineContentPlugin
+          .getImportStatus()
+          .then((status) => {
+            if (status.failed) {
+              window.dispatchEvent(
+                new CustomEvent(OFFLINE_IMPORT_FAILED_EVENT, {
+                  detail: { message: status.message },
+                }),
+              );
+            } else if (status.completed) {
+              window.dispatchEvent(new Event(OFFLINE_IMPORT_COMPLETED_EVENT));
+            } else if (status.active) {
+              window.dispatchEvent(
+                new CustomEvent(OFFLINE_IMPORT_PROGRESS_EVENT, {
+                  detail: {
+                    percent: status.percent ?? 0,
+                    stage: status.stage ?? 'Starting import',
+                  },
+                }),
+              );
+            }
+          })
+          .catch((error) => {
+            logger.error('Unable to read offline import status:', error);
+          });
+        void offlineContentPlugin
+          .addListener('offlineImportFailed', (data) => {
+            window.dispatchEvent(
+              new CustomEvent(OFFLINE_IMPORT_FAILED_EVENT, {
+                detail: { message: data?.message ?? 'Lessons import failed.' },
+              }),
+            );
+          })
+          .then((listener) => {
+            offlineImportFailedListener = listener;
+          });
+        void offlineContentPlugin
           .addListener('offlineImportCompleted', () => {
+            window.dispatchEvent(new Event(OFFLINE_IMPORT_COMPLETED_EVENT));
             void Util.syncImportedLessonIds()
               .then(() => {
                 window.dispatchEvent(
@@ -218,6 +290,8 @@ export const useNativeAppListeners = () => {
       localNotificationActionListener?.remove();
       richLocalNotificationActionListener?.remove();
       offlineImportListener?.remove();
+      offlineImportProgressListener?.remove();
+      offlineImportFailedListener?.remove();
       window.removeEventListener(
         DAILY_REWARDS_ACTIVITY_CHANGED,
         onPathwayActivityChanged,

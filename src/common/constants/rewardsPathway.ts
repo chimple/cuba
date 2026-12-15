@@ -48,6 +48,9 @@ export const LESSON_DOWNLOAD_SUCCESS_EVENT = 'lesson_download_success';
 export const ALL_LESSON_DOWNLOAD_SUCCESS_EVENT = 'all_lesson_download_success';
 export const OFFLINE_LESSON_INDEX_UPDATED_EVENT =
   'offline_lesson_index_updated';
+export const OFFLINE_IMPORT_PROGRESS_EVENT = 'offline_import_progress';
+export const OFFLINE_IMPORT_COMPLETED_EVENT = 'offline_import_completed';
+export const OFFLINE_IMPORT_FAILED_EVENT = 'offline_import_failed';
 export const CLASS_OR_SCHOOL_CHANGE_EVENT = 'class_or_school_change_event';
 export const CLASS_JOINED_EVENT = 'JoinClassListner';
 export const DOWNLOAD_BUTTON_LOADING_STATUS = 'download_button_loading_status';
