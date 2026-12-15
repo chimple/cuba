@@ -1,4 +1,5 @@
 import { Util } from '../utility/util';
+import { measureLoginStep } from '../utility/loginPerformance';
 
 export const createLoginCredentialAuthHandlers = (ctx: any) => {
   const {
@@ -121,6 +122,7 @@ export const createLoginCredentialAuthHandlers = (ctx: any) => {
 
   // Handler for email login
   const handleEmailLogin = async (email: string, password: string) => {
+    let emailLoginStartedAt: number | undefined;
     try {
       if (!online) {
         presentToast({
@@ -158,6 +160,9 @@ export const createLoginCredentialAuthHandlers = (ctx: any) => {
         return;
       }
 
+      emailLoginStartedAt =
+        typeof performance !== 'undefined' ? performance.now() : Date.now();
+      console.info('[LoginPerf] complete email login flow started');
       setAnimatedLoading(true);
       dispatch(setAuthLoading(true));
       const {
@@ -165,17 +170,26 @@ export const createLoginCredentialAuthHandlers = (ctx: any) => {
         success: result,
         isSpl: isOpsUser,
         userData,
-      } = await authInstance.signInWithEmail(email, password, latestTcVersion);
+      } = await measureLoginStep<any>(
+        'email auth and local data sync',
+        () => authInstance.signInWithEmail(email, password, latestTcVersion),
+      );
 
       if (authUser && result && userData && userData.id) {
         dispatch(setAuthLoading(false));
         dispatch(setAuthUser(authUser));
         dispatch(setUser(userData));
         dispatch(setIsOpsUser(isOpsUser));
-        await setUserRoles(userData.id);
+        await measureLoginStep('fetch user roles', () =>
+          setUserRoles(userData.id),
+        );
 
-        const userSchools = await getSchoolsForUser(userData.id);
-        await redirectUser(userSchools, isOpsUser);
+        const userSchools = await measureLoginStep('fetch user schools', () =>
+          getSchoolsForUser(userData.id),
+        );
+        await measureLoginStep('choose destination and route', () =>
+          redirectUser(userSchools, isOpsUser),
+        );
 
         setAnimatedLoading(false);
         const studentDetails = {
@@ -221,6 +235,14 @@ export const createLoginCredentialAuthHandlers = (ctx: any) => {
       // Abort the email login process
       setEmail('');
       setPassword('');
+    } finally {
+      if (emailLoginStartedAt !== undefined) {
+        const emailLoginEndedAt =
+          typeof performance !== 'undefined' ? performance.now() : Date.now();
+        console.info(
+          `[LoginPerf] complete email login flow finished in ${(emailLoginEndedAt - emailLoginStartedAt).toFixed(0)} ms`,
+        );
+      }
     }
   };
 
