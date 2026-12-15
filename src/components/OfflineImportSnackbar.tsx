@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import {
   OFFLINE_IMPORT_COMPLETED_EVENT,
   OFFLINE_IMPORT_PROGRESS_EVENT,
@@ -7,6 +8,17 @@ import {
 import './OfflineImportSnackbar.css';
 
 type ImportProgress = { percent: number; stage: string };
+
+type OfflineContentStatusPlugin = {
+  getImportStatus: () => Promise<{
+    active?: boolean;
+    completed?: boolean;
+    failed?: boolean;
+    message?: string;
+    percent?: number;
+    stage?: string;
+  }>;
+};
 
 const OfflineImportSnackbar = () => {
   const [progress, setProgress] = useState<ImportProgress | null>(null);
@@ -44,6 +56,42 @@ const OfflineImportSnackbar = () => {
       window.removeEventListener(OFFLINE_IMPORT_COMPLETED_EVENT, onCompleted);
       window.removeEventListener(OFFLINE_IMPORT_FAILED_EVENT, onFailed);
     };
+  }, []);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    const offlineContent =
+      registerPlugin<OfflineContentStatusPlugin>('OfflineContent');
+    void offlineContent
+      .getImportStatus()
+      .then((status) => {
+        if (status.failed) {
+          setFailed(true);
+          setCompleted(false);
+          setProgress({
+            percent: 0,
+            stage: status.message ?? 'Lessons import failed. Please try again.',
+          });
+        } else if (status.completed) {
+          setFailed(false);
+          setCompleted(true);
+          setProgress({
+            percent: 100,
+            stage: 'Lessons imported successfully.',
+          });
+        } else if (status.active) {
+          setFailed(false);
+          setCompleted(false);
+          setProgress({
+            percent: Math.max(0, Math.min(100, status.percent ?? 0)),
+            stage: status.stage ?? 'Starting import',
+          });
+        }
+      })
+      .catch(() => {
+        // The Snackbar remains hidden when no import status is available.
+      });
   }, []);
 
   if (!progress) return null;
