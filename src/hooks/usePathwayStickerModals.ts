@@ -9,6 +9,10 @@ import {
 } from '../common/constants';
 import { Util } from '../utility/util';
 import { StickerBookModalData } from '../components/learningPathway/StickerBookPreviewModal';
+import {
+  clearPathwayStickerSessionForSource,
+  parsePathwayStickerSession,
+} from '../utility/pathwayStickerSession';
 
 export const usePathwayStickerModals = (ctx: any) => {
   const {
@@ -29,35 +33,31 @@ export const usePathwayStickerModals = (ctx: any) => {
     stickerPreviewTrigger,
   } = ctx;
   const getDeferredStickerCompletionPayload = React.useCallback(() => {
-    const raw = sessionStorage.getItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY);
-    if (!raw) return null;
-
-    try {
-      const parsed = JSON.parse(raw);
-      const payload = parsed?.payload;
-      if (
-        !payload ||
-        typeof payload !== 'object' ||
-        !payload.stickerBookId ||
-        !Array.isArray(payload.collectedStickerIds)
-      ) {
-        return null;
-      }
-
-      return {
-        source: payload.source ?? 'learning_pathway',
-        stickerBookId: payload.stickerBookId,
-        stickerBookTitle: payload.stickerBookTitle || 'Sticker Book',
-        stickerBookSvgUrl: payload.stickerBookSvgUrl || '',
-        collectedStickerIds: payload.collectedStickerIds,
-        totalStickerCount:
-          typeof payload.totalStickerCount === 'number'
-            ? payload.totalStickerCount
-            : payload.collectedStickerIds.length,
-      } as StickerBookModalData;
-    } catch {
+    const parsed = parsePathwayStickerSession(
+      sessionStorage.getItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY),
+      'learning_pathway',
+    );
+    const payload = parsed?.payload;
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      !payload.stickerBookId ||
+      !Array.isArray(payload.collectedStickerIds)
+    ) {
       return null;
     }
+
+    return {
+      source: payload.source ?? 'learning_pathway',
+      stickerBookId: payload.stickerBookId,
+      stickerBookTitle: payload.stickerBookTitle || 'Sticker Book',
+      stickerBookSvgUrl: payload.stickerBookSvgUrl || '',
+      collectedStickerIds: payload.collectedStickerIds,
+      totalStickerCount:
+        typeof payload.totalStickerCount === 'number'
+          ? payload.totalStickerCount
+          : payload.collectedStickerIds.length,
+    } as StickerBookModalData;
   }, []);
 
   const refreshPathAfterRewardModal = React.useCallback(() => {
@@ -102,7 +102,10 @@ export const usePathwayStickerModals = (ctx: any) => {
       if (stickerPreviewTrigger === 'pathway_completion_auto') {
         hasCollectedStickerRef.current = true;
         hasCheckedStickerReplayEligibilityRef.current = true;
-        sessionStorage.removeItem(AUTO_OPEN_STICKER_PREVIEW_KEY);
+        clearPathwayStickerSessionForSource(
+          AUTO_OPEN_STICKER_PREVIEW_KEY,
+          'learning_pathway',
+        );
         sessionStorage.removeItem(REWARD_LEARNING_PATH);
         const deferredCompletionPayload = getDeferredStickerCompletionPayload();
         if (deferredCompletionPayload) {
@@ -150,7 +153,10 @@ export const usePathwayStickerModals = (ctx: any) => {
           window.dispatchEvent(new CustomEvent(COURSE_CHANGED));
         }, 0);
       } else if (
-        sessionStorage.getItem(AUTO_OPEN_STICKER_PREVIEW_KEY) ||
+        parsePathwayStickerSession(
+          sessionStorage.getItem(AUTO_OPEN_STICKER_PREVIEW_KEY),
+          'learning_pathway',
+        ) ||
         hasPendingPathwayStickerReward()
       ) {
         playStickerAudioAfterReload();

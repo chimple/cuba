@@ -18,6 +18,7 @@ import {
   LIVE_QUIZ,
   TABLES,
   CURRENT_CLASS,
+  HOMEWORK_PATHWAY,
   IS_CONECTED,
 } from '../common/constants';
 
@@ -107,7 +108,20 @@ jest.mock('../components/LessonSlider', () => ({
 
 jest.mock('../components/assignment/HomeworkPathway', () => ({
   __esModule: true,
-  default: () => <div>HomeworkPathway Component</div>,
+  default: ({
+    initiallyNoHomework,
+    showInitialSkeleton,
+  }: {
+    initiallyNoHomework?: boolean;
+    showInitialSkeleton?: boolean;
+  }) => (
+    <div
+      data-initially-no-homework={String(Boolean(initiallyNoHomework))}
+      data-show-initial-skeleton={String(Boolean(showInitialSkeleton))}
+    >
+      HomeworkPathway Component
+    </div>
+  ),
 }));
 
 jest.mock('../components/assignment/HomeworkCompleteModal', () => ({
@@ -287,7 +301,7 @@ describe('AssignmentPage', () => {
     ).not.toBeInTheDocument();
   });
 
-  test('shows the Homework skeleton immediately when the class is cached', () => {
+  test('waits for assignment data before showing a Homework pathway skeleton', () => {
     (useFeatureIsOn as jest.Mock).mockReturnValue(true);
     mockGetFeatureValue.mockReturnValue(true);
     (Util.getCurrentStudent as jest.Mock).mockReturnValue({
@@ -306,9 +320,58 @@ describe('AssignmentPage', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByTestId('skeleton-loading')).toHaveAttribute(
-      'data-header',
-      'HOMEWORK_PATHWAY',
+    expect(screen.queryByTestId('skeleton-loading')).not.toBeInTheDocument();
+  });
+
+  test('does not show a skeleton before resolving an empty Homework pathway', async () => {
+    (useFeatureIsOn as jest.Mock).mockReturnValue(true);
+    mockGetFeatureValue.mockReturnValue(true);
+    mockApi.syncDB.mockReturnValue(new Promise(() => {}));
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'empty-pathway-student',
+    });
+    localStorage.setItem(
+      HOMEWORK_PATHWAY,
+      JSON.stringify({
+        lessons: [{ lesson_id: 'completed-lesson' }],
+        currentIndex: 1,
+      }),
+    );
+    mockApi.getStudentClassesAndSchools.mockResolvedValue({
+      classes: [{ id: 'empty-pathway-class', school_id: 'school-1' }],
+      schools: [{ id: 'school-1', name: 'School' }],
+    });
+    let resolveAssignments!: (assignments: unknown[]) => void;
+    mockApi.getPendingAssignments.mockReturnValue(
+      new Promise<unknown[]>((resolve) => {
+        resolveAssignments = resolve;
+      }),
+    );
+
+    render(
+      <MemoryRouter>
+        <AssignmentPage assignmentCount={assignmentCount} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(mockApi.getPendingAssignments).toHaveBeenCalled();
+    });
+    expect(screen.queryByTestId('skeleton-loading')).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveAssignments([]);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('HomeworkPathway Component')).toHaveAttribute(
+        'data-initially-no-homework',
+        'true',
+      );
+    });
+    expect(screen.getByText('HomeworkPathway Component')).toHaveAttribute(
+      'data-show-initial-skeleton',
+      'false',
     );
   });
 
@@ -350,24 +413,26 @@ describe('AssignmentPage', () => {
     ]);
     mockApi.getLesson.mockResolvedValue({ id: 'l1', name: 'Math' });
 
-    const first = render(
+    const page = render(
       <MemoryRouter>
-        <AssignmentPage assignmentCount={assignmentCount} />
+        <AssignmentPage assignmentCount={assignmentCount} isActive={true} />
       </MemoryRouter>,
     );
     await screen.findByText('LessonSlider Math');
-    first.unmount();
-
-    localStorage.setItem(CURRENT_CLASS, JSON.stringify(classDoc));
+    page.rerender(
+      <MemoryRouter>
+        <AssignmentPage assignmentCount={assignmentCount} isActive={false} />
+      </MemoryRouter>,
+    );
     let finishRefresh!: (assignments: Record<string, unknown>[]) => void;
     mockApi.getPendingAssignments.mockReturnValue(
       new Promise<Record<string, unknown>[]>((resolve) => {
         finishRefresh = resolve;
       }),
     );
-    const second = render(
+    page.rerender(
       <MemoryRouter>
-        <AssignmentPage assignmentCount={assignmentCount} />
+        <AssignmentPage assignmentCount={assignmentCount} isActive={true} />
       </MemoryRouter>,
     );
     expect(screen.getByText('LessonSlider Math')).toBeInTheDocument();
@@ -379,7 +444,7 @@ describe('AssignmentPage', () => {
     await waitFor(() => {
       expect(screen.queryByText('LessonSlider Math')).not.toBeInTheDocument();
     });
-    second.unmount();
+    page.unmount();
   });
 
   test('excludes stale homework assignments from assignmentCount', async () => {

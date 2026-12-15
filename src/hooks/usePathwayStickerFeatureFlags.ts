@@ -47,6 +47,7 @@ export const usePathwayStickerFeatureFlags = () => {
     : liveRewardBoxVariant;
 
   useEffect(() => {
+    if (isOffline) return;
     setCachedGrowthBookFeatureValue(
       STICKER_BOOK_PREVIEW_ENABLED,
       liveIsStickerBookPreviewOn,
@@ -64,6 +65,7 @@ export const usePathwayStickerFeatureFlags = () => {
       liveRewardBoxVariant,
     );
   }, [
+    isOffline,
     liveIsStickerBookPreviewOn,
     liveIsStickerBookCelebrationPopupOn,
     liveIsStickerBookCompletionPopupOn,

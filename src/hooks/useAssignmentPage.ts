@@ -73,6 +73,8 @@ export const useAssignmentPage = ({
   const cachedLinkStatus = getCachedLinkStatus(studentId);
   const [loading, setLoading] = useState(!snapshot);
   const [hasLoadedAssignments, setHasLoadedAssignments] = useState(!!snapshot);
+  const [hasResolvedAssignments, setHasResolvedAssignments] =
+    useState(!!snapshot);
   const [showActivationLessonBanner, setShowActivationLessonBanner] =
     useState<boolean>(snapshot?.showActivationLessonBanner ?? false);
   const [isLinked, setIsLinked] = useState(
@@ -149,7 +151,7 @@ export const useAssignmentPage = ({
         new Set(
           assignments
             .map((assignment) => assignment.chapter_id)
-            .filter((id): id is string => !!id), // Filter out any null or undefined ids
+            .filter((id): id is string => !!id),
         ),
       );
 
@@ -163,7 +165,6 @@ export const useAssignmentPage = ({
         {} as { [id: string]: TableTypes<'chapter'> },
       );
 
-      // Build the final lessonChapterMap by iterating through assignments
       const chapterMap: { [lessonId: string]: TableTypes<'chapter'> } = {};
       assignments.forEach((assignment) => {
         if (assignment.lesson_id && assignment.chapter_id) {
@@ -175,7 +176,6 @@ export const useAssignmentPage = ({
       });
       setLessonChapterMap(chapterMap);
 
-      // Update assignmentLessonCourseMap
       const lessonCourseMap: { [lessonId: string]: { course_id: string } } = {};
       assignments.forEach((assignment) => {
         if (assignment.lesson_id && assignment.course_id) {
@@ -291,6 +291,7 @@ export const useAssignmentPage = ({
           (lesson): lesson is TableTypes<'lesson'> => lesson !== undefined,
         );
       setLessons(filteredLessons);
+      setHasResolvedAssignments(true);
       homeworkSnapshots.set(`${studentId}:${classId}`, {
         assignments: validAssignments,
         lessons: filteredLessons,
@@ -337,7 +338,7 @@ export const useAssignmentPage = ({
   }, [init]);
 
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) {
+    if (!Capacitor.isNativePlatform() || !isActive) {
       return;
     }
 
@@ -361,7 +362,7 @@ export const useAssignmentPage = ({
         listener?.remove?.(),
       );
     };
-  }, [api, init]);
+  }, [api, init, isActive]);
 
   const refreshAssignmentPageAfterJoin = useCallback(async () => {
     const student = Util.getCurrentStudent();
@@ -508,7 +509,6 @@ export const useAssignmentPage = ({
         return;
       }
 
-      // Build attributes (defensive)
       // Read once so we preserve previously-set targeting attributes.
       const existingAttributes = growthbook.getAttributes?.() ?? {};
       const attrs = {
@@ -524,7 +524,6 @@ export const useAssignmentPage = ({
         ...attrs,
       });
 
-      // Synchronously evaluate feature
       const val = (growthbook.getFeatureValue?.(
         'homework-learning-pathway',
         false,
@@ -544,7 +543,6 @@ export const useAssignmentPage = ({
     // Run on mount and whenever gbUpdated changes
   }, [growthbook, gbUpdated, studentId]);
 
-  // ⬆ inside AssignmentPage component, before JSX:
   const bodyClass = !isLinked
     ? 'lesson-body'
     : !isHomeworkPathwayOnLocal
@@ -584,6 +582,7 @@ export const useAssignmentPage = ({
     lessons,
     loading,
     hasLoadedAssignments,
+    hasResolvedAssignments,
     onPlayMoreHomework,
     online,
     presentToast,

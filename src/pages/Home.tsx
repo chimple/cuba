@@ -1,4 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import Loading from '../components/Loading';
+import { usePathwayReturnLoading } from '../hooks/usePathwayReturnLoading';
+import { getPathwayReturnScene } from '../components/pathwayReturnScene';
 import { useLocation } from 'react-router';
 import { useHome } from '../hooks/useHome';
 import BadgeCelebrationModal from '../components/badges/BadgeCelebrationModal';
@@ -20,7 +23,9 @@ const Home = () => {
     isHomework?: boolean;
     learning_path?: boolean;
     pathwayUnlockPending?: boolean;
+    pathwayReturnVisitId?: string;
   }>();
+  const returnVisit = location.state?.pathwayReturnVisitId ?? location.state;
   const returningFromPathwayGame =
     location.state?.fromLido === true ||
     (location.state?.fromLiveQuiz === true &&
@@ -30,7 +35,24 @@ const Home = () => {
     returningFromPathwayGame && location.state?.isHomework !== true;
   const returningFromHomeworkLesson =
     returningFromPathwayGame && location.state?.isHomework === true;
-  const showUnlockPending = location.state?.pathwayUnlockPending === true;
+  const [consumedReturnVisit, setConsumedReturnVisit] = useState<unknown>(null);
+  const showUnlockPending =
+    location.state?.pathwayUnlockPending === true &&
+    consumedReturnVisit !== returnVisit;
+  const returnContentRef = useRef<HTMLDivElement>(null);
+  const returnSceneKey = showUnlockPending
+    ? (getPathwayReturnScene(
+        returningFromHomeworkLesson ? 'homework' : 'learning',
+        Util.getCurrentStudent()?.id,
+      )?.getAttribute('data-pathway-scene-key') ?? null)
+    : null;
+  const waitingForReturnScene = usePathwayReturnLoading(
+    returnContentRef,
+    showUnlockPending,
+    returningFromHomeworkLesson,
+    returnSceneKey,
+    returnVisit,
+  );
   const [badgeMilestone, setBadgeMilestone] = useState<number | null>(null);
   const [badgeProgress, setBadgeProgress] =
     useState<BadgeAnalyticsProgress | null>(null);
@@ -67,6 +89,13 @@ const Home = () => {
     !!currentStudentId &&
     (isAssignmentVisible ||
       shownAssignmentStudentId.current === currentStudentId);
+  const leftReturnedPathway = returningFromHomeworkLesson
+    ? !isAssignmentVisible
+    : currentHeader !== HOMEHEADERLIST.HOME;
+  useEffect(() => {
+    if (showUnlockPending && leftReturnedPathway)
+      setConsumedReturnVisit(returnVisit);
+  }, [showUnlockPending, leftReturnedPathway, returnVisit]);
   // Keep the return screen visible while activation eligibility refreshes.
   const canShowHomeContent =
     isActivationResolved || isReturnFromLidoOrSwitchProfile;
@@ -75,6 +104,7 @@ const Home = () => {
     currentHeader === HOMEHEADERLIST.HOME &&
     !!canShowAvatar &&
     !showActivationLessonBanner;
+  // Preserve the loaded Home pathway across tab switches.
   if (isPathwayVisible) shownPathwayStudentId.current = currentStudentId;
   const keepPathwayMounted =
     canShowHomeContent &&
@@ -89,6 +119,8 @@ const Home = () => {
     canShowHomeContent;
 
   useEffect(() => {
+    if (waitingForReturnScene) return;
+
     const currentStudentId = Util.getCurrentStudent()?.id;
     const pendingBadge = sessionStorage.getItem(PENDING_BADGE_MILESTONE_KEY);
     if (!currentStudentId || !pendingBadge) return;
@@ -106,11 +138,13 @@ const Home = () => {
         Number.isInteger(parsed.milestone)
       ) {
         const showBadgeWhenStickerCloses = () => {
-          const stickerPopup = document.querySelector(
-            '.StickerBookPreviewModal-overlay, .StickerBookCompletionModal-overlay',
-          );
+          const stickerPopupIsVisible = Array.from(
+            document.querySelectorAll(
+              '.StickerBookPreviewModal-overlay, .StickerBookCompletionModal-overlay',
+            ),
+          ).some((popup) => popup.getClientRects().length > 0);
 
-          if (stickerPopup) {
+          if (stickerPopupIsVisible) {
             waitTimer = window.setTimeout(showBadgeWhenStickerCloses, 100);
             return;
           }
@@ -136,10 +170,11 @@ const Home = () => {
     return () => {
       if (waitTimer !== undefined) window.clearTimeout(waitTimer);
     };
-  }, []);
+  }, [waitingForReturnScene]);
 
   return (
     <IonPage id="home-page">
+      <Loading isLoading={waitingForReturnScene} />
       <IonHeader id="home-header">
         <HomeHeader
           key={refreshKey}
@@ -151,8 +186,8 @@ const Home = () => {
           isReturnFromLidoOrSwitchProfile={isReturnFromLidoOrSwitchProfile}
         />
       </IonHeader>
-      <div className="slider-content">
-        {!isLoading || keepAssignmentMounted || showHomeImmediately ? (
+      <div className="slider-content" ref={returnContentRef}>
+        {!isLoading || isAssignmentVisible || showHomeImmediately ? (
           <div className="space-between">
             {currentHeader === HOMEHEADERLIST.HOME &&
               !!canShowAvatar &&

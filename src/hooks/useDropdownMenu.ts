@@ -1,6 +1,7 @@
 import { FC, useEffect, useRef, useState } from 'react';
 import {
   COURSE_CHANGED,
+  PATHWAY_COURSE_CHANGE_STARTED,
   EVENTS,
   LIVE_QUIZ,
   TableTypes,
@@ -79,7 +80,7 @@ interface DropdownMenuProps {
   disabled?: boolean;
   hideArrow?: boolean;
   onCourseChange?: () => void; // used by LearningPathway
-  onSubjectChange?: (subjectId: string) => void; // used by HomeworkPathway & LP
+  onSubjectChange?: (subjectId: string) => void | Promise<void>; // used by HomeworkPathway & LP
   selectedSubject?: string | null; // external controlled value (Homework)
   syncWithLearningPath?: boolean;
   homeworkClassId?: string | null;
@@ -126,6 +127,7 @@ export const useDropdownMenu = ({
       initialCourseDetails[0] ??
       null,
   );
+  const selectedSubjectRef = useRef(selectedSubject);
   const previousHomeworkSnapshotKey = useRef(homeworkSnapshotKey);
   const currentHomeworkSnapshotKey = useRef(homeworkSnapshotKey);
   currentHomeworkSnapshotKey.current = homeworkSnapshotKey;
@@ -171,6 +173,9 @@ export const useDropdownMenu = ({
 
   useEffect(() => {
     // For HomeworkPathway: keep internal "selected" in sync with selectedSubject
+    if (!syncWithLearningPath) {
+      selectedSubjectRef.current = selectedSubject;
+    }
     if (!syncWithLearningPath && selectedSubject && courseDetails.length) {
       const matched = courseDetails.find(
         (detail) => String(detail.course.id) === String(selectedSubject),
@@ -270,9 +275,10 @@ export const useDropdownMenu = ({
 
         // initial selection in homework mode
         setSelected((prev) => {
-          if (selectedSubject) {
+          const requestedSubject = selectedSubjectRef.current;
+          if (requestedSubject) {
             const matched = detailedCourses.find(
-              (detail) => String(detail.course.id) === String(selectedSubject),
+              (detail) => String(detail.course.id) === String(requestedSubject),
             );
             if (matched) return matched;
           }
@@ -386,6 +392,9 @@ export const useDropdownMenu = ({
     if (disabled) return;
     try {
       setSelected(subject);
+      if (!syncWithLearningPath) {
+        selectedSubjectRef.current = subject.course.id;
+      }
       setExpanded(false);
 
       // ?? HOMEWORK MODE: DO NOT touch learning_path, only notify subject change
@@ -417,7 +426,11 @@ export const useDropdownMenu = ({
 
       learningPath.courses.currentCourseIndex = index;
       learningPath.updated_at = new Date().toISOString();
-
+      window.dispatchEvent(
+        new CustomEvent(PATHWAY_COURSE_CHANGE_STARTED, {
+          detail: { courseId: String(courseList[index]?.course_id ?? '') },
+        }),
+      );
       Util.setCurrentStudent(
         { ...currentStudent, learning_path: JSON.stringify(learningPath) },
         undefined,
@@ -453,6 +466,8 @@ export const useDropdownMenu = ({
       if (onCourseChange) onCourseChange();
     } catch (error) {
       logger.error('Error in handleSelect:', error);
+      if (syncWithLearningPath)
+        window.dispatchEvent(new CustomEvent(COURSE_CHANGED));
     }
   };
 

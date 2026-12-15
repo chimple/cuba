@@ -12,6 +12,10 @@ import {
 import { AudioUtil } from '../utility/AudioUtil';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { Util } from '../utility/util';
+import {
+  clearPathwayStickerSessionForSource,
+  parsePathwayStickerSession,
+} from '../utility/pathwayStickerSession';
 
 const STICKER_COLLECT_MASCOT_AUDIO_BASE_PATH = '/assets/audios';
 const STICKER_COLLECT_MASCOT_AUDIO_FILE_SUFFIX =
@@ -60,7 +64,7 @@ export const usePathwayRewardAudio = (ctx: any) => {
     if (!raw || !currentStudentId) return false;
 
     try {
-      const parsed = JSON.parse(raw);
+      const parsed = parsePathwayStickerSession(raw, 'learning_pathway');
       return Boolean(
         parsed?.studentId === currentStudentId && parsed?.awardedStickerId,
       );
@@ -70,7 +74,10 @@ export const usePathwayRewardAudio = (ctx: any) => {
   }, []);
 
   const clearPendingPathwayStickerReward = React.useCallback(() => {
-    sessionStorage.removeItem(PENDING_PATHWAY_STICKER_REWARD_KEY);
+    clearPathwayStickerSessionForSource(
+      PENDING_PATHWAY_STICKER_REWARD_KEY,
+      'learning_pathway',
+    );
   }, []);
 
   const resetRewardAudioSequence = React.useCallback(() => {
@@ -94,7 +101,7 @@ export const usePathwayRewardAudio = (ctx: any) => {
       if (!raw) return false;
 
       try {
-        const parsed = JSON.parse(raw);
+        const parsed = parsePathwayStickerSession(raw, 'learning_pathway');
         return Boolean(
           parsed?.studentId === currentStudentId && parsed?.awardedStickerId,
         );

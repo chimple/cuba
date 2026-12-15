@@ -16,6 +16,7 @@ import {
   hasPendingHomeworkStickerFlow,
   setPendingFinalHomeworkStickerFlow,
 } from '../../utility/homeworkStickerFlow';
+import { resolveEmptyHomeworkPath } from './homeworkPathwayLoadingState';
 
 const HOMEWORK_REWARD_COMPLETED_INDEX_KEY = 'homework_reward_completed_index';
 const PENDING_HOMEWORK_REWARD_TRANSITION_KEY =
@@ -27,6 +28,7 @@ export const loadHomeworkPathway = async (
   subjectId?: string,
 ): Promise<void> => {
   const {
+    isCurrentRequest = () => true,
     activeSubjectRef,
     api,
     buildAndSaveInitialHomeworkPath,
@@ -44,6 +46,7 @@ export const loadHomeworkPathway = async (
     setSelectedSubject,
     syncBoxDetailsFromPath,
   } = ctx;
+  if (!isCurrentRequest()) return;
   setLoading(true);
   const syncPendingFinalHomeworkFlow = (
     shouldKeepPendingFinalHomeworkFlow: boolean,
@@ -139,7 +142,7 @@ export const loadHomeworkPathway = async (
   try {
     const currClass = Util.getCurrentClass();
     if (!currClass?.id) {
-      clearPendingFinalHomeworkStickerFlow();
+      if (isCurrentRequest()) clearPendingFinalHomeworkStickerFlow();
       setLoading(false);
       return;
     }
@@ -147,9 +150,6 @@ export const loadHomeworkPathway = async (
     let allPendingAssignments: HomeworkPathwayAssignment[] = [];
     let pendingAssignmentsFetched = false;
     try {
-      // Bound the initial request: on flaky connections a pending API promise
-      // otherwise leaves Homework behind its skeleton forever. The existing
-      // local path below remains the fallback and can render immediately.
       const all = await Promise.race([
         api.getPendingAssignments(currClass.id, student.id),
         new Promise<never>((_, reject) => {
@@ -159,6 +159,7 @@ export const loadHomeworkPathway = async (
           );
         }),
       ]);
+      if (!isCurrentRequest()) return;
       const pendingHomeworkAssignments = all.filter(
         (a: any) => a.type !== LIVE_QUIZ,
       );
@@ -168,6 +169,7 @@ export const loadHomeworkPathway = async (
         ),
         api.getLessonsBylessonIds.bind(api),
       );
+      if (!isCurrentRequest()) return;
       allPendingAssignments = pendingHomeworkAssignments.reduce(
         (
           assignments: HomeworkPathwayAssignment[],
@@ -200,6 +202,7 @@ export const loadHomeworkPathway = async (
     } catch (error) {
       logger.error('Failed to load pending assignments:', error);
     }
+    if (!isCurrentRequest()) return;
 
     const pendingAssignmentsForCurrentView = effectiveSubjectId
       ? allPendingAssignments.filter(
@@ -209,18 +212,11 @@ export const loadHomeworkPathway = async (
       : allPendingAssignments;
 
     const currentPendingAssignmentIds = pendingAssignmentsForCurrentView
-      .filter(
-        (assignment) =>
-          !!assignment.subject_id &&
-          !!(assignment.lesson_id ?? assignment.lesson?.id) &&
-          !!(assignment.chapter_id ?? assignment.lesson?.chapter_id) &&
-          !!(assignment.course_id ?? assignment.lesson?.course_id),
-      )
-      .map((assignment) => assignment.id)
+      .map((assignment) => assignment.id ?? assignment.assignment_id)
       .filter((id): id is string => !!id)
       .map(String);
 
-    if (pendingAssignmentsFetched) {
+    if (isCurrentRequest() && pendingAssignmentsFetched) {
       syncPendingFinalHomeworkFlow(
         allPendingAssignments.length === 0 && hasPendingHomeworkStickerFlow(),
       );
@@ -282,7 +278,9 @@ export const loadHomeworkPathway = async (
         ...existingPath,
         pendingAssignmentIds: currentPendingAssignmentIds,
       };
+      if (!isCurrentRequest()) return;
       await saveHomeworkPath(student, migratedPath);
+      if (!isCurrentRequest()) return;
       pathData = migratedPath;
     } else if (canReuseExistingPath) {
       // The assignment set is unchanged. Keep the rendered path and its assets.
@@ -299,9 +297,11 @@ export const loadHomeworkPathway = async (
         currentPendingAssignmentIds,
         normalizeAssignment,
       );
+      if (!isCurrentRequest()) return;
 
       if (hasHomeworkPathChanged(existingPath, mergedPath)) {
         await saveHomeworkPath(student, mergedPath);
+        if (!isCurrentRequest()) return;
       }
       pathData = mergedPath;
     } else {
@@ -324,12 +324,15 @@ export const loadHomeworkPathway = async (
               currClass.id,
               subjectId,
             );
+            if (!isCurrentRequest()) return;
 
             if (placeholderPath) {
               await saveHomeworkPath(student, placeholderPath);
+              if (!isCurrentRequest()) return;
               pathData = placeholderPath;
             }
           } else {
+            if (!isCurrentRequest()) return;
             setSelectedSubject(null);
             activeSubjectRef.current = null;
             localStorage.removeItem(HOMEWORK_PATHWAY);
@@ -348,15 +351,18 @@ export const loadHomeworkPathway = async (
                 currClass.id,
                 subjectId,
               );
+              if (!isCurrentRequest()) return;
 
               if (placeholderPath) {
                 await saveHomeworkPath(student, placeholderPath);
+                if (!isCurrentRequest()) return;
                 pathData = placeholderPath;
               } else if (existingPath?.lessons?.length) {
                 const preservedCompletedPath: HomeworkPath = {
                   ...existingPath,
                 };
                 await saveHomeworkPath(student, preservedCompletedPath);
+                if (!isCurrentRequest()) return;
                 pathData = preservedCompletedPath;
               } else {
                 const emptyPath: HomeworkPath = {
@@ -366,6 +372,7 @@ export const loadHomeworkPathway = async (
                   pendingAssignmentIds: currentPendingAssignmentIds,
                 };
                 await saveHomeworkPath(student, emptyPath);
+                if (!isCurrentRequest()) return;
                 pathData = emptyPath;
               }
             } else {
@@ -376,6 +383,7 @@ export const loadHomeworkPathway = async (
                 pendingAssignmentIds: currentPendingAssignmentIds,
               };
               await saveHomeworkPath(student, emptyPath);
+              if (!isCurrentRequest()) return;
               pathData = emptyPath;
             }
           } else {
@@ -391,6 +399,7 @@ export const loadHomeworkPathway = async (
                 (assignment.lesson_id
                   ? await api.getLesson(assignment.lesson_id)
                   : null);
+              if (!isCurrentRequest()) return;
               if (!lesson || !lesson.subject_id) continue;
 
               const enriched = {
@@ -437,6 +446,7 @@ export const loadHomeworkPathway = async (
                     student.id,
                     subjectsWithMaxPending,
                   );
+                if (!isCurrentRequest()) return;
                 completedCountBySubject = Array.isArray(completedCounts)
                   ? completedCounts.reduce(
                       (acc, { subject_id, completed_count }) => {
@@ -458,6 +468,7 @@ export const loadHomeworkPathway = async (
                   return await normalizeAssignment(assignment);
                 }),
               );
+              if (!isCurrentRequest()) return;
               const playableLessons =
                 filterPlayableHomeworkItems(lessonsWithDetails);
 
@@ -469,6 +480,7 @@ export const loadHomeworkPathway = async (
               };
 
               await saveHomeworkPath(student, newHomeworkPath);
+              if (!isCurrentRequest()) return;
               // ▶️ Log HOMEWORK_PATHWAY_CHANGED for the newly created path
               try {
                 const changedEvent = {
@@ -508,41 +520,40 @@ export const loadHomeworkPathway = async (
             allPendingAssignments,
             effectiveSubjectId,
           );
+          if (!isCurrentRequest()) return;
         }
       }
     }
 
     // ---- From here on, we just use pathData (from cache OR built) ----
     if (!pathData) {
-      clearPendingFinalHomeworkStickerFlow();
+      if (isCurrentRequest()) clearPendingFinalHomeworkStickerFlow();
       setLoading(false);
       return;
     }
 
     if (
-      (!pathData.lessons || pathData.lessons.length === 0) &&
-      pendingAssignmentsForCurrentView.length > 0 &&
-      !hasPendingRewardTransition &&
-      !hasPendingHomeworkStickerFlow()
+      await resolveEmptyHomeworkPath({
+        activeSubjectRef,
+        currentPendingAssignmentIds,
+        effectiveSubjectId,
+        hasPendingHomeworkStickerFlow,
+        hasPendingRewardTransition: Boolean(hasPendingRewardTransition),
+        isCurrentRequest,
+        loadAllSubjects: () => loadHomeworkPathway(ctx, student),
+        pathData,
+        setBoxDetails,
+        setCurrentIndex,
+        setIsHomeworkComplete,
+        setLoading,
+        setSelectedSubject,
+      })
     ) {
-      if (effectiveSubjectId) {
-        setSelectedSubject(null);
-        activeSubjectRef.current = null;
-        localStorage.removeItem(HOMEWORK_PATHWAY);
-        await loadHomeworkPathway(ctx, student);
-        return;
-      }
-
-      localStorage.removeItem(HOMEWORK_PATHWAY);
-      setCurrentIndex(0);
-      setBoxDetails(null);
-      setIsHomeworkComplete(true);
-      setLoading(false);
       return;
     }
 
-    // 4️⃣ Set dropdown default subject when no filter
     if (pathData.lessons && pathData.lessons.length > 0) {
+      if (!isCurrentRequest()) return;
       const firstCourseId = String(pathData.lessons[0].course_id);
       activeSubjectRef.current = firstCourseId;
       if (!subjectId || selectedSubject == null) {
@@ -553,6 +564,12 @@ export const loadHomeworkPathway = async (
     // 5️⃣ Effective current index
     const effectiveCurrentIndex = pathData.currentIndex || 0;
     setCurrentIndex(effectiveCurrentIndex);
+    if (effectiveCurrentIndex < pathData.lessons.length) {
+      // HomeworkPathway stays mounted during assignment refreshes. Clear a
+      // completion modal left over from the previous empty queue once a new
+      // playable lesson has been loaded.
+      setIsHomeworkComplete(false);
+    }
 
     if (isDropdownAlwaysEnabled) {
       setIsDropdownDisabled(false);
@@ -568,14 +585,13 @@ export const loadHomeworkPathway = async (
       !hasPendingRewardTransition &&
       !hasPendingHomeworkStickerFlow()
     ) {
-      localStorage.removeItem(HOMEWORK_PATHWAY);
+      if (isCurrentRequest()) localStorage.removeItem(HOMEWORK_PATHWAY);
     }
 
-    // Rebuild the SVG only when the visible path actually changed.
+    // Emit the path before loading box metadata in parallel.
     onPathReady(pathData);
 
-    // 7️⃣ Update chapter & lesson box info while the pathway renders.
-    await syncBoxDetailsFromPath(pathData, subjectId);
+    void syncBoxDetailsFromPath(pathData, subjectId);
   } catch (error) {
     logger.error('Error in fetchHomeworkPathway:', error);
   } finally {

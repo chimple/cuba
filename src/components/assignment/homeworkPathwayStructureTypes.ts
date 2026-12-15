@@ -6,7 +6,7 @@ export interface HomeworkPathwayStructureProps {
   showUnlockPending?: boolean;
   selectedSubject?: string | null;
   onHomeworkComplete?: () => void;
-  onFinalHomeworkStickerComplete?: () => void;
+  onHomeworkStickerFlowComplete?: () => void;
 }
 
 export type HomeworkPathwayLesson = Partial<TableTypes<'lesson'>> & {

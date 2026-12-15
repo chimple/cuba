@@ -5,6 +5,10 @@ import {
   PENDING_PATHWAY_STICKER_REWARD_KEY,
 } from '../common/constants';
 import { Util } from './util';
+import {
+  clearPathwayStickerSessionForSource,
+  parsePathwayStickerSession,
+} from './pathwayStickerSession';
 
 type PendingFinalHomeworkStickerFlow = {
   studentId: string;
@@ -19,15 +23,11 @@ const matchesCurrentStudent = (studentId?: string | null): boolean => {
 };
 
 const hasStudentScopedSessionValue = (storageKey: string): boolean => {
-  const raw = sessionStorage.getItem(storageKey);
-  if (!raw) return false;
-
-  try {
-    const parsed = JSON.parse(raw);
-    return matchesCurrentStudent(parsed?.studentId);
-  } catch {
-    return false;
-  }
+  const parsed = parsePathwayStickerSession<Record<string, unknown>>(
+    sessionStorage.getItem(storageKey),
+    'homework_pathway',
+  );
+  return matchesCurrentStudent(parsed?.studentId as string | undefined);
 };
 
 export const getPendingFinalHomeworkStickerFlow =
@@ -67,13 +67,25 @@ export const hasPendingHomeworkStickerFlow = (): boolean =>
   hasPendingHomeworkStickerSession() || hasPendingFinalHomeworkStickerFlow();
 
 export const clearPendingHomeworkStickerSession = (): void => {
-  sessionStorage.removeItem(AUTO_OPEN_STICKER_PREVIEW_KEY);
-  sessionStorage.removeItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY);
-  sessionStorage.removeItem(PENDING_PATHWAY_STICKER_REWARD_KEY);
+  clearPathwayStickerSessionForSource(
+    AUTO_OPEN_STICKER_PREVIEW_KEY,
+    'homework_pathway',
+  );
+  clearPathwayStickerSessionForSource(
+    AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
+    'homework_pathway',
+  );
+  clearPathwayStickerSessionForSource(
+    PENDING_PATHWAY_STICKER_REWARD_KEY,
+    'homework_pathway',
+  );
 };
 
 export const clearPendingHomeworkStickerPreviewState = (): void => {
-  sessionStorage.removeItem(AUTO_OPEN_STICKER_PREVIEW_KEY);
+  clearPathwayStickerSessionForSource(
+    AUTO_OPEN_STICKER_PREVIEW_KEY,
+    'homework_pathway',
+  );
 };
 
 export const clearPendingHomeworkStickerFlow = (): void => {

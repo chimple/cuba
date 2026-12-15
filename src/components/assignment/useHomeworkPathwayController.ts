@@ -17,13 +17,13 @@ import logger from '../../utility/logger';
 import {
   clearPendingHomeworkStickerFlow,
   clearPendingHomeworkStickerPreviewState,
-  clearPendingFinalHomeworkStickerFlow,
   hasPendingHomeworkStickerFlow,
   hasPendingHomeworkStickerSession,
   setPendingFinalHomeworkStickerFlow,
 } from '../../utility/homeworkStickerFlow';
 import {
   areStringArraysEqual,
+  buildAndSaveInitialHomeworkPath,
   filterPlayableHomeworkItems,
   fetchLessonsById,
   hasHomeworkPathChanged,
@@ -40,12 +40,14 @@ const PENDING_HOMEWORK_REWARD_TRANSITION_KEY =
   'pending_homework_reward_transition';
 
 interface HomeworkPathwayProps {
-  onPlayMoreHomework?: () => void; // ✅ NEW
+  initiallyNoHomework?: boolean;
+  onPlayMoreHomework?: () => void;
   refreshToken?: number;
   classId?: string | null;
 }
 
 export const useHomeworkPathwayController = ({
+  initiallyNoHomework = false,
   onPlayMoreHomework,
   refreshToken,
   classId,
@@ -78,8 +80,16 @@ export const useHomeworkPathwayController = ({
     STICKER_BOOK_COMPLETION_POPUP,
   );
   const [selectedSubject, setSelectedSubject] = useState<string | null>(null);
-  const [isHomeworkComplete, setIsHomeworkComplete] = useState(false);
+  const [isHomeworkComplete, setIsHomeworkComplete] =
+    useState(initiallyNoHomework);
+
+  useEffect(() => {
+    if (initiallyNoHomework) setIsHomeworkComplete(true);
+  }, [initiallyNoHomework]);
   const activeSubjectRef = useRef<string | null>(null);
+  const subjectChangeRequestRef = useRef(0);
+  const pathwayRequestRef = useRef(0);
+  const boxDetailsRequestRef = useRef(0);
   const [refreshKey, setRefreshKey] = useState(0);
   const lastPathSignatureRef = useRef<string | null>(null);
   const activeClassId =
@@ -100,17 +110,15 @@ export const useHomeworkPathwayController = ({
       return;
     }
     if (!activeClassId) {
-      // There is no homework pathway to load until the student joins a class.
-      // Complete the loading state so the pathway skeleton cannot remain forever.
       setLoadedStudentId(currentStudent.id);
       setLoading(false);
       return;
     }
     updateStarCount(currentStudent);
-    void fetchHomeworkPathway(
+    fetchHomeworkPathway(
       currentStudent,
-      selectedSubject || activeSubjectRef.current || undefined,
-    ).finally(() => setLoadedStudentId(currentStudent.id));
+      activeSubjectRef.current || selectedSubject || undefined,
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     currentStudent?.id,
@@ -164,23 +172,41 @@ export const useHomeworkPathwayController = ({
     }
   };
 
-  const onSubjectChange = async (subjectId: string) => {
-    if (subjectId === selectedSubject) {
-      return;
+  const onSubjectChange = (subjectId: string): Promise<void> => {
+    if (subjectId === selectedSubject && !isChangingSubject) {
+      return Promise.resolve();
     }
+    const requestId = ++subjectChangeRequestRef.current;
     const currentStudent = Util.getCurrentStudent();
     setIsChangingSubject(true);
+    setIsHomeworkComplete(false);
+    boxDetailsRequestRef.current += 1;
     localStorage.removeItem(HOMEWORK_PATHWAY);
     setIsDropdownDisabled(false);
     activeSubjectRef.current = subjectId;
-    try {
-      if (currentStudent) {
-        await fetchHomeworkPathway(currentStudent, subjectId);
+    setSelectedSubject(subjectId);
+
+    return (async () => {
+      let pathwayRequestId: number | null = null;
+      try {
+        if (currentStudent) {
+          const pathwayRequest = fetchHomeworkPathway(
+            currentStudent,
+            subjectId,
+          );
+          pathwayRequestId = pathwayRequestRef.current;
+          await pathwayRequest;
+        }
+      } finally {
+        if (
+          requestId === subjectChangeRequestRef.current &&
+          (pathwayRequestId === null ||
+            pathwayRequestId === pathwayRequestRef.current)
+        ) {
+          setIsChangingSubject(false);
+        }
       }
-      setSelectedSubject(subjectId);
-    } finally {
-      setIsChangingSubject(false);
-    }
+    })();
   };
 
   const buildTemporaryStickerHomeworkPath = async (
@@ -245,21 +271,31 @@ export const useHomeworkPathwayController = ({
     const lessonName = currentObj.lesson?.name || 'Lesson';
     let chapterName = 'Chapter';
     let courseCode: string | undefined;
+    const requestId = ++boxDetailsRequestRef.current;
+
+    // Show the selected lesson immediately; chapter/course metadata can arrive
+    // after the pathway has become interactive.
+    setBoxDetails({ cName: chapterName, lName: lessonName, courseCode });
 
     try {
-      if (currentObj.chapter_id) {
-        const chapter = await api.getChapterById(currentObj.chapter_id);
-        chapterName = chapter?.name || chapterName;
-      }
       const resolvedSubjectId = subjectId ?? currentObj.course_id ?? null;
-      if (resolvedSubjectId) {
-        const course = await api.getCourse(resolvedSubjectId);
-        courseCode = course?.code ?? undefined;
-      }
+      const [chapter, course] = await Promise.all([
+        currentObj.chapter_id
+          ? api.getChapterById(currentObj.chapter_id)
+          : Promise.resolve(null),
+        resolvedSubjectId
+          ? api.getCourse(resolvedSubjectId)
+          : Promise.resolve(null),
+      ]);
+      if (requestId !== boxDetailsRequestRef.current) return;
+      chapterName = chapter?.name || chapterName;
+      courseCode = course?.code ?? undefined;
     } catch (error) {
+      if (requestId !== boxDetailsRequestRef.current) return;
       logger.error('Failed fetching chapter details', error);
     }
 
+    if (requestId !== boxDetailsRequestRef.current) return;
     setBoxDetails({
       cName: chapterName,
       lName: lessonName,
@@ -270,23 +306,55 @@ export const useHomeworkPathwayController = ({
   const fetchHomeworkPathway = (
     student: TableTypes<'user'>,
     subjectId?: string,
-  ): Promise<void> =>
-    loadHomeworkPathway(
+  ): Promise<void> => {
+    const requestId = ++pathwayRequestRef.current;
+    const isCurrentRequest = () => requestId === pathwayRequestRef.current;
+
+    return loadHomeworkPathway(
       {
+        isCurrentRequest,
         activeSubjectRef,
         api,
-        buildAndSaveInitialHomeworkPath,
+        buildAndSaveInitialHomeworkPath: (
+          pathStudent: TableTypes<'user'>,
+          assignments: HomeworkPathwayAssignment[],
+          pathSubjectId?: string,
+        ) =>
+          isCurrentRequest()
+            ? buildAndSaveInitialHomeworkPath(
+                api,
+                pathStudent,
+                assignments,
+                pathSubjectId,
+                normalizeAssignment,
+                saveHomeworkPath,
+                setSelectedSubject,
+                isCurrentRequest,
+              )
+            : Promise.resolve(null),
         buildTemporaryStickerHomeworkPath,
         isDropdownAlwaysEnabled,
         normalizeAssignment,
-        saveHomeworkPath,
         selectedSubject,
-        setBoxDetails,
-        setCurrentIndex,
-        setIsDropdownDisabled,
-        setIsHomeworkComplete,
-        setLoading,
+        setBoxDetails: (value: typeof boxDetails) => {
+          if (isCurrentRequest()) setBoxDetails(value);
+        },
+        setCurrentIndex: (value: number) => {
+          if (isCurrentRequest()) setCurrentIndex(value);
+        },
+        setIsDropdownDisabled: (value: boolean) => {
+          if (isCurrentRequest()) setIsDropdownDisabled(value);
+        },
+        setIsHomeworkComplete: (value: boolean) => {
+          if (isCurrentRequest()) setIsHomeworkComplete(value);
+        },
+        setLoading: (value: boolean) => {
+          if (!isCurrentRequest()) return;
+          setLoading(value);
+          if (!value) setIsChangingSubject(false);
+        },
         onPathReady: (path: HomeworkPath) => {
+          if (!isCurrentRequest()) return;
           setLoadedStudentId(student.id);
           const signature = JSON.stringify({
             currentIndex: path.currentIndex,
@@ -305,131 +373,20 @@ export const useHomeworkPathwayController = ({
           }
           lastPathSignatureRef.current = signature;
         },
-        setSelectedSubject,
-        syncBoxDetailsFromPath,
+        setSelectedSubject: (value: string | null) => {
+          if (isCurrentRequest()) setSelectedSubject(value);
+        },
+        syncBoxDetailsFromPath: (path: HomeworkPath, pathSubjectId?: string) =>
+          isCurrentRequest()
+            ? syncBoxDetailsFromPath(path, pathSubjectId)
+            : Promise.resolve(),
+        saveHomeworkPath: (...args: Parameters<typeof saveHomeworkPath>) =>
+          isCurrentRequest() ? saveHomeworkPath(...args) : Promise.resolve(),
       },
       student,
       subjectId,
     );
-  /**
-   * SUBJECT-SPECIFIC path builder, used when dropdown subject is chosen.
-   */
-  const buildAndSaveInitialHomeworkPath = async (
-    student: TableTypes<'user'>,
-    pendingAssignments: HomeworkPathwayAssignment[],
-    subjectId?: string,
-  ) => {
-    if (!pendingAssignments || pendingAssignments.length === 0) {
-      const emptyPath: HomeworkPath = {
-        path_id: uuidv4(),
-        lessons: [],
-        currentIndex: 0,
-        pendingAssignmentIds: [],
-      };
-      await saveHomeworkPath(student, emptyPath);
-      return emptyPath;
-    }
-
-    const pendingBySubject: Record<string, HomeworkPathwayAssignment[]> = {};
-
-    for (const assignment of pendingAssignments) {
-      if (!assignment.lesson_id) continue;
-      const lesson =
-        assignment.lesson ??
-        (assignment.lesson_id
-          ? await api.getLesson(assignment.lesson_id)
-          : null);
-      if (lesson && lesson.subject_id) {
-        pendingBySubject[lesson.subject_id] = (
-          pendingBySubject[lesson.subject_id] || []
-        ).concat(assignment);
-      }
-    }
-
-    let maxPending = 0;
-    let subjectsWithMaxPending: string[] = [];
-    Object.keys(pendingBySubject).forEach((subject) => {
-      const length = pendingBySubject[subject].length;
-      if (length > maxPending) {
-        maxPending = length;
-        subjectsWithMaxPending = [subject];
-      } else if (length === maxPending) {
-        subjectsWithMaxPending.push(subject);
-      }
-    });
-
-    const bestSubject = subjectsWithMaxPending[0];
-    const assignmentsForSubject = pendingBySubject[bestSubject] || [];
-
-    assignmentsForSubject.sort((a, b) => {
-      const isAManual = a.source === 'manual';
-      const isBManual = b.source === 'manual';
-
-      if (isAManual && !isBManual) return -1;
-      if (!isAManual && isBManual) return 1;
-      return 0;
-    });
-
-    // Select top 5 after sorting
-    const selectedAssignments = assignmentsForSubject.slice(0, 5);
-
-    const lessonsWithDetails = await Promise.all(
-      selectedAssignments.map(async (assignment) => {
-        // use normalizeAssignment which ensures lesson is present
-        return await normalizeAssignment(assignment);
-      }),
-    );
-    const playableLessons = filterPlayableHomeworkItems(lessonsWithDetails);
-
-    const newHomeworkPath: HomeworkPath = {
-      path_id: uuidv4(),
-      lessons: playableLessons,
-      currentIndex: 0,
-      pendingAssignmentIds: pendingAssignments
-        .filter(
-          (assignment) =>
-            !!assignment.subject_id &&
-            !!(assignment.lesson_id ?? assignment.lesson?.id) &&
-            !!(assignment.chapter_id ?? assignment.lesson?.chapter_id) &&
-            !!(assignment.course_id ?? assignment.lesson?.course_id),
-        )
-        .map((assignment) => assignment.id)
-        .filter((id): id is string => !!id)
-        .map(String),
-    };
-
-    await saveHomeworkPath(student, newHomeworkPath);
-    // ▶️ Log HOMEWORK_PATHWAY_CHANGED for the newly created path
-    if (subjectId) setSelectedSubject(subjectId);
-    try {
-      const changedEvent = {
-        user_id: student.id,
-        new_path_id: newHomeworkPath.path_id,
-        subject_id: subjectId ?? null,
-        new_course_id: newHomeworkPath.lessons?.[0]?.course_id ?? null,
-        new_lesson_id: newHomeworkPath.lessons?.[0]?.lesson_id ?? null,
-        assignment_id: newHomeworkPath.lessons?.[0]?.assignment_id ?? null,
-        total_lessons_in_path: newHomeworkPath.lessons?.length ?? 0,
-        lesson_ids: newHomeworkPath.lessons.map(
-          (lesson) => lesson.lesson_id ?? null,
-        ),
-        assignment_ids: newHomeworkPath.lessons.map(
-          (lesson) => lesson.assignment_id ?? null,
-        ),
-        changed_at: new Date().toISOString(),
-        reason: subjectId ? 'subject_changed' : 'default_pathway',
-      };
-      Util.logEvent(EVENTS.HOMEWORK_PATHWAY_COURSE_CHANGED, changedEvent);
-    } catch (err) {
-      logger.error(
-        '[HomeworkPathway] Failed to log HOMEWORK_PATHWAY_CHANGED event',
-        err,
-      );
-    }
-
-    return newHomeworkPath;
   };
-
   const saveHomeworkPath = async (
     student: TableTypes<'user'>,
     path: HomeworkPath,
@@ -473,11 +430,30 @@ export const useHomeworkPathwayController = ({
     }
   };
 
-  const handleFinalHomeworkStickerComplete = () => {
-    clearPendingFinalHomeworkStickerFlow();
+  const handleHomeworkStickerFlowComplete = async () => {
+    clearPendingHomeworkStickerFlow();
     localStorage.removeItem(HOMEWORK_PATHWAY);
-    setIsHomeworkComplete(true);
-    setRefreshKey((prev) => prev + 1);
+    setIsHomeworkComplete(false);
+    const student = Util.getCurrentStudent();
+    if (!student) return;
+    const requestId = ++subjectChangeRequestRef.current;
+    setIsChangingSubject(true);
+    let pathwayRequestId: number | null = null;
+    try {
+      // Recompute across all subjects after the completed course path has been
+      // released, so remaining Homework can advance immediately.
+      const pathwayRequest = fetchHomeworkPathway(student);
+      pathwayRequestId = pathwayRequestRef.current;
+      await pathwayRequest;
+    } finally {
+      if (
+        requestId === subjectChangeRequestRef.current &&
+        (pathwayRequestId === null ||
+          pathwayRequestId === pathwayRequestRef.current)
+      ) {
+        setIsChangingSubject(false);
+      }
+    }
   };
 
   const handleHomeworkComplete = async () => {
@@ -567,7 +543,7 @@ export const useHomeworkPathwayController = ({
     loadedStudentId,
     isChangingSubject,
     handleDropdownWrapperClick,
-    handleFinalHomeworkStickerComplete,
+    handleHomeworkStickerFlowComplete,
     handleHomeworkComplete,
     isDropdownDisabled,
     isHomeworkComplete,
