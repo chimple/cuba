@@ -103,7 +103,7 @@ describe('JoinClass – basic rendering', () => {
     );
 
     expect(
-      await screen.findByText('Join a Class by entering the details below'),
+      await screen.findByText('Join your school by entering your details below'),
     ).toBeInTheDocument();
   });
 
@@ -114,7 +114,7 @@ describe('JoinClass – basic rendering', () => {
       </MemoryRouter>,
     );
 
-    const confirmBtn = screen.getByText('Confirm').closest('button');
+    const confirmBtn = screen.getByText('Join').closest('button');
     expect(confirmBtn).toBeDisabled();
   });
 
@@ -157,7 +157,7 @@ describe('JoinClass – invite code lookup', () => {
     );
 
     await userEvent.type(
-      screen.getByPlaceholderText('Enter the code to join a class'),
+      screen.getByPlaceholderText('Enter class code given by teacher'),
       '123456',
     );
 
@@ -182,13 +182,13 @@ describe('JoinClass – invite code lookup', () => {
     );
 
     await userEvent.type(
-      screen.getByPlaceholderText('Enter the code to join a class'),
+      screen.getByPlaceholderText('Enter class code given by teacher'),
       '999999',
     );
 
     await waitFor(() => {
       expect(
-        screen.getByText('Invalid code. Please check and Try again.'),
+        screen.getByText('Invalid Code. Please check & try again!'),
       ).toBeInTheDocument();
     });
   });
@@ -201,7 +201,7 @@ describe('JoinClass – invite code lookup', () => {
     );
 
     await userEvent.type(
-      screen.getByPlaceholderText('Enter the code to join a class'),
+      screen.getByPlaceholderText('Enter class code given by teacher'),
       '123',
     );
 
@@ -215,7 +215,7 @@ describe('JoinClass – invite code lookup', () => {
       </MemoryRouter>,
     );
 
-    const input = screen.getByPlaceholderText('Enter the code to join a class');
+    const input = screen.getByPlaceholderText('Enter class code given by teacher');
 
     await userEvent.type(input, '12ab34');
 
@@ -298,11 +298,11 @@ describe('JoinClass – join flow', () => {
     );
 
     await userEvent.type(
-      screen.getByPlaceholderText('Enter the code to join a class'),
+      screen.getByPlaceholderText('Enter class code given by teacher'),
       '123456',
     );
 
-    const confirmBtn = screen.getByRole('button', { name: /confirm/i });
+    const confirmBtn = screen.getByRole('button', { name: /join/i });
 
     await waitFor(() => expect(confirmBtn).not.toBeDisabled());
     await userEvent.click(confirmBtn);
@@ -346,11 +346,11 @@ describe('JoinClass – join flow', () => {
     );
 
     await userEvent.type(
-      screen.getByPlaceholderText('Enter the code to join a class'),
+      screen.getByPlaceholderText('Enter class code given by teacher'),
       '123456',
     );
 
-    await userEvent.click(screen.getByText('Confirm'));
+    await userEvent.click(screen.getByText('Join'));
 
     await waitFor(() => {
       expect(mockApi.updateStudent).toHaveBeenCalled();
@@ -379,11 +379,11 @@ describe('JoinClass – join flow', () => {
     );
 
     await userEvent.type(
-      screen.getByPlaceholderText('Enter the code to join a class'),
+      screen.getByPlaceholderText('Enter class code given by teacher'),
       '123456',
     );
 
-    const confirmBtn = screen.getByRole('button', { name: /confirm/i });
+    const confirmBtn = screen.getByRole('button', { name: /join/i });
     await waitFor(() => expect(confirmBtn).not.toBeDisabled());
     await userEvent.click(confirmBtn);
 
@@ -420,11 +420,11 @@ describe('JoinClass – join flow', () => {
     );
 
     await userEvent.type(
-      screen.getByPlaceholderText('Enter the code to join a class'),
+      screen.getByPlaceholderText('Enter class code given by teacher'),
       '123456',
     );
 
-    const confirmBtn = await screen.findByRole('button', { name: /confirm/i });
+    const confirmBtn = await screen.findByRole('button', { name: /join/i });
     expect(confirmBtn).not.toBeDisabled();
 
     await userEvent.click(confirmBtn);
@@ -494,7 +494,7 @@ describe('JoinClass – edge cases', () => {
     );
 
     expect(
-      await screen.findByText('Join a Class by entering the details below'),
+      await screen.findByText('Join your school by entering your details below'),
     ).toBeInTheDocument();
   });
 
@@ -505,7 +505,7 @@ describe('JoinClass – edge cases', () => {
       </MemoryRouter>,
     );
 
-    const confirmBtn = screen.getByText('Confirm').closest('button');
+    const confirmBtn = screen.getByText('Join').closest('button');
     expect(confirmBtn).toBeDisabled();
   });
 });

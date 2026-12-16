@@ -28,6 +28,20 @@ import { InAppReview } from '@capacitor-community/in-app-review';
 import logger from './logger';
 import { replaceWithNavigationTarget } from '../helper/navigation/NavigationHandler';
 import { UtilNotifications } from './util.notifications';
+import { DAILY_REWARDS_LOCAL_NOTIFICATION_TYPE } from '../services/notifications/dailyRewardsNotificationsConfig';
+import {
+  SCHOOL_ENROLLMENT_HOMEWORK_CAMPAIGN_ID,
+  SCHOOL_ENROLLMENT_NOTIFICATION_LANDING_STATUS,
+  SCHOOL_ENROLLMENT_NOTIFICATION_LANDING_TIMEOUT_MS,
+  SCHOOL_ENROLLMENT_NOTIFICATION_PENDING_INTERACTION_EVENT,
+  SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATION_TYPE,
+} from '../services/notifications/schoolEnrollmentHomeworkNotificationsConfig';
+import type { SchoolEnrollmentNotificationInteraction } from '../services/notifications/schoolEnrollmentHomeworkNotificationsConfig';
+import {
+  getPendingSchoolEnrollmentInteractions,
+  removePendingSchoolEnrollmentInteraction,
+  savePendingSchoolEnrollmentInteraction,
+} from '../services/notifications/schoolEnrollmentHomeworkAnalytics';
 
 declare global {
   interface Window {
@@ -44,6 +58,22 @@ export interface HotUpdateState {
   error: string;
   isAuto: boolean;
 }
+
+type NotificationNavigationData = {
+  notificationType?: string;
+  notification_id?: string;
+  parent_user_id?: string;
+  target_student_id?: string;
+  template_id?: string;
+  campaign_id?: string;
+  language?: string;
+  scheduled_at?: string;
+  deep_link?: string;
+  rewardProfileId?: string;
+  classId?: string;
+  assignmentId?: string;
+};
+
 export class UtilAppLifecycle extends UtilNotifications {
   static [key: string]: any;
 
@@ -127,10 +157,24 @@ export class UtilAppLifecycle extends UtilNotifications {
     }
   }
 
-  public static async navigateTabByNotificationData(data: any) {
+  public static async navigateTabByNotificationData(
+    data?: NotificationNavigationData,
+  ) {
+    if (!data) return;
     const currentStudent = this.getCurrentStudent();
     const api = ServiceConfig.getI().apiHandler;
-    if (data?.notificationType === 'daily_reward_local') {
+    const isSchoolEnrollmentNotification =
+      data?.notificationType === SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATION_TYPE;
+    if (
+      data?.notificationType === DAILY_REWARDS_LOCAL_NOTIFICATION_TYPE ||
+      isSchoolEnrollmentNotification
+    ) {
+      if (isSchoolEnrollmentNotification) {
+        this.beginSchoolEnrollmentNotificationInteraction(
+          data,
+          currentStudent?.id,
+        );
+      }
       const targetStudentId = data.target_student_id;
       if (targetStudentId && currentStudent?.id !== targetStudentId) {
         const students = await api.getParentStudentProfiles();
@@ -154,12 +198,21 @@ export class UtilAppLifecycle extends UtilNotifications {
         school_id: targetSchoolId,
         language: localStorage.getItem(LANGUAGE) || 'en',
         template_id: data.template_id ?? '',
-        campaign_id: data.campaign_id ?? '',
+        campaign_id:
+          data.campaign_id ??
+          (isSchoolEnrollmentNotification
+            ? SCHOOL_ENROLLMENT_HOMEWORK_CAMPAIGN_ID
+            : ''),
         deep_link: data.deep_link ?? '',
         target_student_id: targetStudentId ?? '',
       });
-      if (data.deep_link) {
-        replaceWithNavigationTarget(data.deep_link);
+      const deepLink =
+        data.deep_link ??
+        (isSchoolEnrollmentNotification
+          ? `${PAGES.HOME}?tab=${HOMEHEADERLIST.ASSIGNMENT}`
+          : '');
+      if (deepLink) {
+        replaceWithNavigationTarget(deepLink);
       }
       return;
     }
@@ -261,6 +314,86 @@ export class UtilAppLifecycle extends UtilNotifications {
         return;
       }
     }
+  }
+
+  private static beginSchoolEnrollmentNotificationInteraction(
+    data: NotificationNavigationData,
+    currentStudentId?: string,
+  ): void {
+    const clickedAt = new Date();
+    const notificationId =
+      data.notification_id ??
+      `${SCHOOL_ENROLLMENT_HOMEWORK_CAMPAIGN_ID}:${data.target_student_id ?? currentStudentId ?? 'unknown'}:${clickedAt.getTime()}`;
+    const existingInteraction = getPendingSchoolEnrollmentInteractions().find(
+      (entry) => entry.interaction.notification_id === notificationId,
+    );
+    if (existingInteraction) {
+      const elapsed =
+        clickedAt.getTime() -
+        new Date(existingInteraction.interaction.clicked_at).getTime();
+      if (
+        Number.isFinite(elapsed) &&
+        elapsed < SCHOOL_ENROLLMENT_NOTIFICATION_LANDING_TIMEOUT_MS
+      ) {
+        return;
+      }
+      removePendingSchoolEnrollmentInteraction(existingInteraction.storageKey);
+      void this.logSchoolEnrollmentNotificationInteraction(
+        existingInteraction.interaction,
+        false,
+      );
+    }
+    const interaction: SchoolEnrollmentNotificationInteraction = {
+      click_id: `${notificationId}:${clickedAt.getTime()}:${Math.random().toString(36).slice(2, 8)}`,
+      notification_id: notificationId,
+      parent_user_id: data.parent_user_id ?? '',
+      target_student_id: data.target_student_id ?? currentStudentId ?? '',
+      template_id: data.template_id ?? '',
+      campaign_id: data.campaign_id ?? SCHOOL_ENROLLMENT_HOMEWORK_CAMPAIGN_ID,
+      language: data.language ?? localStorage.getItem(LANGUAGE) ?? 'en',
+      scheduled_at: data.scheduled_at ?? '',
+      clicked_at: clickedAt.toISOString(),
+    };
+    const storageKey = savePendingSchoolEnrollmentInteraction(interaction);
+    if (!storageKey) return;
+    window.dispatchEvent(
+      new Event(SCHOOL_ENROLLMENT_NOTIFICATION_PENDING_INTERACTION_EVENT),
+    );
+    window.setTimeout(() => {
+      const pending = getPendingSchoolEnrollmentInteractions().find(
+        (entry) => entry.storageKey === storageKey,
+      );
+      if (!pending) return;
+      removePendingSchoolEnrollmentInteraction(storageKey);
+      void this.logSchoolEnrollmentNotificationInteraction(
+        pending.interaction,
+        false,
+      );
+    }, SCHOOL_ENROLLMENT_NOTIFICATION_LANDING_TIMEOUT_MS);
+  }
+
+  private static async logSchoolEnrollmentNotificationInteraction(
+    interaction: SchoolEnrollmentNotificationInteraction,
+    homeworkPageLanded: boolean,
+  ): Promise<void> {
+    await this.logEvent(EVENTS.SCHOOL_ENROLLMENT_NOTIFICATION_INTERACTION, {
+      click_id: interaction.click_id,
+      notification_id: interaction.notification_id,
+      parent_user_id: interaction.parent_user_id,
+      target_student_id: interaction.target_student_id,
+      template_id: interaction.template_id,
+      campaign_id: interaction.campaign_id,
+      language: interaction.language,
+      scheduled_at: interaction.scheduled_at,
+      clicked_at: interaction.clicked_at,
+      landed_at: homeworkPageLanded ? new Date().toISOString() : '',
+      notification_clicked: true,
+      homework_page_landed: homeworkPageLanded,
+      landing_status: homeworkPageLanded
+        ? SCHOOL_ENROLLMENT_NOTIFICATION_LANDING_STATUS.LANDED
+        : SCHOOL_ENROLLMENT_NOTIFICATION_LANDING_STATUS.NOT_LANDED,
+      platform: Capacitor.getPlatform(),
+    });
   }
 
   public static canCheckUpdate(updateFor: string) {
