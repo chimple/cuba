@@ -137,7 +137,9 @@ const JoinClass = (props: JoinClassProps) => {
           onClick={onJoin}
           disabled={loading || joiningClass || !isFormValid}
         >
-          <span className="join-class-confirm-text">{t('Join')}</span>
+          <span className="join-class-confirm-text">
+            {props.prompt ? t('JOIN') : t('Join')}
+          </span>
         </button>
       </div>
     </div>

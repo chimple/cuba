@@ -28,9 +28,10 @@ const readLoggedCreationKeys = (): string[] => {
 
 export const getSchoolEnrollmentCreationEventKey = (
   notificationId: string,
+  scheduledAt: string,
 ): string | undefined => {
-  if (!notificationId) return undefined;
-  const eventKey = notificationId;
+  if (!notificationId || !scheduledAt) return undefined;
+  const eventKey = `${notificationId}:${scheduledAt}`;
   return readLoggedCreationKeys().includes(eventKey) ? undefined : eventKey;
 };
 

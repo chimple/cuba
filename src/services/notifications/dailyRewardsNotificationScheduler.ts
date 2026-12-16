@@ -920,6 +920,7 @@ export class DailyRewardsNotificationScheduler {
   ): Promise<void> {
     const eventKey = getSchoolEnrollmentCreationEventKey(
       context.notificationId,
+      context.scheduledAt.toISOString(),
     );
     if (!eventKey) return;
     const logged = await Util.logEvent(
