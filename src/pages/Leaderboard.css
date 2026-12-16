@@ -54,6 +54,12 @@
   flex-direction: column;
 }
 
+#leaderboard-left-UI {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
 #leaderboard-left-UI-content {
   text-align: left;
   white-space: nowrap;
@@ -61,6 +67,8 @@
   text-overflow: ellipsis;
   font-weight: bolder;
   font-size: 1.5vw;
+  margin: 0;
+  line-height: 1.1;
 }
 
 #leaderboard-right-UI {
@@ -75,11 +83,9 @@
 
 #leaderboard-left-note-message {
   max-width: 27vw;
-
-  margin: 0vw 1vw;
+  margin: auto 1vw 5vh;
   font-size: 10px;
-  position: absolute;
-  top: 92vh;
+  line-height: 1.2;
 }
 
 #leaderboard-right-UI::-webkit-scrollbar {
@@ -94,6 +100,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  margin: 0;
+  line-height: 1.1;
 }
 
 #leaderboard-avatar {
@@ -120,6 +128,8 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
+  margin: 0;
+  line-height: 1.1;
 }
 
 #leaderboard-switch-user-button {
