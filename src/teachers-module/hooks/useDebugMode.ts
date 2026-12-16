@@ -3,11 +3,16 @@ import {
   CAN_HOT_UPDATE,
   DOWNLOADED_LESSON_ID,
   DOWNLOADED_LESSONS_SIZE,
+  TABLES,
 } from '../../common/constants';
 import { ServiceConfig } from '../../services/ServiceConfig';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { HotUpdateState, Util } from '../../utility/util';
+import {
+  UtilLatestLessons,
+  type LatestLessonsProgress,
+} from '../../utility/util.latestLessons';
 import { toPng } from 'html-to-image';
 import { LiveUpdate } from '@capawesome/capacitor-live-update';
 import { useGrowthBook } from '@growthbook/growthbook-react';
@@ -18,6 +23,10 @@ import { dataURLtoFile } from '../components/debugModeHelpers';
 export const useDebugMode = () => {
   const [syncLogs, setSyncLogs] = useState<string | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isUpdatingLessons, setIsUpdatingLessons] = useState(false);
+  const [lessonUpdateProgress, setLessonUpdateProgress] =
+    useState<LatestLessonsProgress | null>(null);
+  const latestLessonCandidates = useRef<Map<string, any>>(new Map());
   const api = ServiceConfig.getI().apiHandler;
   const PortPlugin = registerPlugin<any>('Port');
   const [data, setData] = useState<any[]>([]);
@@ -189,7 +198,7 @@ export const useDebugMode = () => {
     setSyncLogs('');
 
     try {
-      await api.syncDB();
+      await api.syncDB(Object.values(TABLES), [TABLES.Lesson]);
       await fetchData();
       await init();
     } catch (err: any) {
@@ -217,6 +226,117 @@ export const useDebugMode = () => {
     } catch (error) {
       logger.error('Error deleting all lessons:', error);
       return false;
+    }
+  };
+
+  const handleDownloadLatestLessons = async () => {
+    if (isUpdatingLessons || !Capacitor.isNativePlatform()) return;
+    setIsUpdatingLessons(true);
+    setSyncLogs(null);
+    try {
+      await api.syncDB(Object.values(TABLES), [TABLES.Lesson]);
+      const currentStudent = Util.getCurrentStudent();
+      if (!currentStudent) {
+        throw new Error('No active student profile is selected.');
+      }
+      const lessonsByBundleId = new Map<string, any>();
+      const assignedCourses = await api.getCoursesForParentsStudent(
+        currentStudent.id,
+      );
+      const packagedCourseIds = await UtilLatestLessons.getPackagedCourseIds();
+      const courses = packagedCourseIds
+        ? assignedCourses.filter((course) =>
+            packagedCourseIds.includes(course.id),
+          )
+        : assignedCourses;
+      for (const course of courses) {
+        const lessons = await api.getAllLessonsForCourse(course.id);
+        for (const lesson of lessons) {
+          const bundleId = Util.getLessonBundleId(lesson);
+          if (!bundleId) continue;
+          const previous = lessonsByBundleId.get(bundleId);
+          if (
+            !previous ||
+            Number(lesson.version ?? 1) > Number(previous.version ?? 1)
+          ) {
+            lessonsByBundleId.set(bundleId, lesson);
+          }
+        }
+      }
+
+      // Normal APKs should report/update only lessons that have already been
+      // downloaded to external storage. Open APKs keep the existing behavior:
+      // their packaged course scope is the set of lessons to evaluate.
+      const isOpenApk = packagedCourseIds !== null;
+      let lessonsToEvaluate = Array.from(lessonsByBundleId.values());
+      if (!isOpenApk) {
+        const downloadedLessons = await Promise.all(
+          lessonsToEvaluate.map(async (lesson) => {
+            const currentBundleId = Util.getLessonBundleId(lesson);
+            const previousBundleId = lesson.previous_lido_lesson_id;
+            const downloaded =
+              (await Util.hasExternalLessonBundle(currentBundleId)) ||
+              (await Util.hasExternalLessonBundle(previousBundleId));
+            return downloaded ? lesson : null;
+          }),
+        );
+        lessonsToEvaluate = downloadedLessons.filter((lesson): lesson is any =>
+          Boolean(lesson),
+        );
+      }
+
+      const filteredLessonsByBundleId = new Map<string, any>();
+      for (const lesson of lessonsToEvaluate) {
+        const bundleId = Util.getLessonBundleId(lesson);
+        if (bundleId) filteredLessonsByBundleId.set(bundleId, lesson);
+      }
+      latestLessonCandidates.current = filteredLessonsByBundleId;
+
+      const report = await UtilLatestLessons.downloadLatestLessons(
+        lessonsToEvaluate,
+        (progress) => setLessonUpdateProgress(progress),
+      );
+      await init();
+      setSyncLogs(
+        [
+          `${isOpenApk ? 'Lessons evaluated' : 'Downloaded lessons evaluated'}: ${report.checked}`,
+          `Updates available: ${report.updatesAvailable}`,
+          `Downloaded: ${report.downloaded}`,
+          `Skipped: ${report.skipped}`,
+          `Failed: ${report.failed.length}`,
+          report.failed.length
+            ? `Failed bundles: ${report.failed.map((item) => `${item.lessonId} (${item.error})`).join(', ')}`
+            : report.updatesAvailable === 0
+              ? 'All lessons are up to date.'
+              : 'Lesson updates completed successfully.',
+        ].join('\n'),
+      );
+    } catch (error) {
+      setSyncLogs(
+        `Lesson update failed: ${error instanceof Error ? error.message : 'Unable to update lessons.'}`,
+      );
+    } finally {
+      setIsUpdatingLessons(false);
+    }
+  };
+
+  const handleRetryFailedLessons = async () => {
+    if (isUpdatingLessons || !lessonUpdateProgress?.failed.length) return;
+    const retryLessons = lessonUpdateProgress.failed
+      .map(({ lessonId }) => latestLessonCandidates.current.get(lessonId))
+      .filter(Boolean);
+    if (!retryLessons.length) return;
+    setIsUpdatingLessons(true);
+    try {
+      const report = await UtilLatestLessons.downloadLatestLessons(
+        retryLessons,
+        (progress) => setLessonUpdateProgress(progress),
+      );
+      setSyncLogs(
+        `Retry complete. Downloaded: ${report.downloaded}; Failed: ${report.failed.length}`,
+      );
+    } finally {
+      setIsUpdatingLessons(false);
     }
   };
 
@@ -366,12 +486,16 @@ export const useDebugMode = () => {
     data,
     handleCaptureScreenshot,
     handleClearLessons,
+    handleDownloadLatestLessons,
+    handleRetryFailedLessons,
     handleManualHotUpdate,
     handleSyncNow,
     hotUpdateMeta,
     hotUpdateState,
     isHotUpdating,
     isSyncing,
+    isUpdatingLessons,
+    lessonUpdateProgress,
     ref,
     syncLogs,
     t,
