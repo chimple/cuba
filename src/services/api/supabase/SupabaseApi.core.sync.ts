@@ -3,7 +3,6 @@ import logger from '../../../utility/logger';
 import { SupabaseApiCoreFoundation } from './SupabaseApi.core.foundation';
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { ServiceConfig } from '../../ServiceConfig';
-import { measureLoginStep } from '../../../utility/loginPerformance';
 import { PostgrestSingleResponse } from '@supabase/supabase-js';
 import { EVENTS, MUTATE_TYPES, TABLES } from '../../../common/constants';
 import {
@@ -390,31 +389,12 @@ export class SupabaseApiCoreSync extends SupabaseApiCoreFoundation {
         updatedAtPayload[tableName] =
           tablesLastModifiedTime.get(tableName) ?? DEFAULT_LAST_MODIFIED;
       }
-      const res = await measureLoginStep('Supabase sql_sync_all request', () =>
-        this.supabase!.rpc('sql_sync_all', {
-          p_updated_at: updatedAtPayload,
-          p_tables: syncTableNames,
-          p_is_first_time: isInitialFetch, // TABLES[] should be string[] under the hood
-        }),
-      );
-      console.info('[LoginPerf] Supabase sync response received', {
-        hasError: Boolean(res?.error),
-        tableCount:
-          res?.data && typeof res.data === 'object' && !Array.isArray(res.data)
-            ? Object.keys(res.data).length
-            : 0,
+      const res = await this.supabase?.rpc('sql_sync_all', {
+        p_updated_at: updatedAtPayload,
+        p_tables: syncTableNames,
+        p_is_first_time: isInitialFetch, // TABLES[] should be string[] under the hood
       });
-      if (res?.data && typeof res.data === 'object' && !Array.isArray(res.data)) {
-        const rowCounts = Object.fromEntries(
-          Object.entries(res.data as Record<string, unknown>).map(
-            ([tableName, rows]) => [
-              tableName,
-              Array.isArray(rows) ? rows.length : 0,
-            ],
-          ),
-        );
-        console.info('[LoginPerf] Supabase sync rows by table', rowCounts);
-      }
+      logger.warn('pulled results', res);
       if (res == null || res.error || !res.data) {
         let parent_user;
         try {
