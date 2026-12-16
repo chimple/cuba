@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { useFeatureValue, useGrowthBook } from '@growthbook/growthbook-react';
+import {
+  useFeature,
+  useFeatureValue,
+  useGrowthBook,
+} from '@growthbook/growthbook-react';
 import {
   BUNDLE_ZIP_URLS,
   LIDO_BUNDLE_ZIP_URLS,
@@ -20,6 +24,12 @@ import {
 } from '../services/RemoteConfig';
 import { logger } from '../utility/logger';
 import { DailyRewardsNotificationScheduler } from '../services/notifications/dailyRewardsNotificationScheduler';
+import {
+  SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATIONS_CONFIG,
+  SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATIONS_DEFAULT,
+} from '../services/notifications/schoolEnrollmentHomeworkNotificationsConfig';
+import type { SchoolEnrollmentHomeworkNotificationsConfigInput } from '../services/notifications/schoolEnrollmentHomeworkNotificationsConfig';
+import { normalizeSchoolEnrollmentHomeworkConfig } from '../services/notifications/schoolEnrollmentHomeworkSchedule';
 
 type GrowthBookJsonConfig = Record<string, unknown>;
 type GrowthBookStorageLimitConfig = {
@@ -51,6 +61,10 @@ export const useGrowthBookFeatureCache = () => {
     useFeatureValue<DailyRewardsNotificationsConfig>(
       DAILY_REWARDS_NOTIFICATIONS_CONFIG,
       DAILY_REWARDS_NOTIFICATIONS_DEFAULT,
+    );
+  const schoolEnrollmentHomeworkFeature =
+    useFeature<SchoolEnrollmentHomeworkNotificationsConfigInput>(
+      SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATIONS_CONFIG,
     );
   const maxAssetStorageMb = useFeatureValue<GrowthBookStorageLimitConfig>(
     REMOTE_CONFIG_KEYS.MAX_ASSET_STORAGE_MB_NEW,
@@ -104,6 +118,39 @@ export const useGrowthBookFeatureCache = () => {
       return () => window.clearTimeout(timer);
     }
   }, [dailyRewardsNotificationsConfig, growthbook]);
+
+  useEffect(() => {
+    // Wait for GrowthBook's initial load before deciding the feature is absent.
+    const growthBookReady = !growthbook || growthbook.ready;
+    const featureIsMissing =
+      !growthbook ||
+      schoolEnrollmentHomeworkFeature.source === 'unknownFeature';
+    const config = !growthBookReady
+      ? {
+          ...SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATIONS_DEFAULT,
+          global_enable: false,
+        }
+      : featureIsMissing
+        ? SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATIONS_DEFAULT
+        : normalizeSchoolEnrollmentHomeworkConfig(
+            schoolEnrollmentHomeworkFeature.value,
+            false,
+          );
+    setCachedGrowthBookFeatureValue(
+      SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATIONS_CONFIG,
+      config,
+    );
+    const timer = window.setTimeout(() => {
+      if (Capacitor.isNativePlatform()) {
+        void DailyRewardsNotificationScheduler.schedule();
+      }
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [
+    growthbook,
+    schoolEnrollmentHomeworkFeature.source,
+    schoolEnrollmentHomeworkFeature.value,
+  ]);
 
   useEffect(() => {
     if (

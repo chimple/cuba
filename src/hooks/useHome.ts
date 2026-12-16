@@ -48,6 +48,17 @@ import {
 import { replaceWithNavigationTarget } from '../helper/navigation/NavigationHandler';
 import { getAppSearchParams } from '../utility/routerLocation';
 import { PopupConfig } from '../components/GenericPopUp/GenericPopUpType';
+import { Capacitor } from '@capacitor/core';
+import { EVENTS } from '../common/constants';
+import {
+  SCHOOL_ENROLLMENT_NOTIFICATION_LANDING_STATUS,
+  SCHOOL_ENROLLMENT_NOTIFICATION_LANDING_TIMEOUT_MS,
+  SCHOOL_ENROLLMENT_NOTIFICATION_PENDING_INTERACTION_EVENT,
+} from '../services/notifications/schoolEnrollmentHomeworkNotificationsConfig';
+import {
+  getPendingSchoolEnrollmentInteractions,
+  removePendingSchoolEnrollmentInteraction,
+} from '../services/notifications/schoolEnrollmentHomeworkAnalytics';
 const localData: any = {};
 export const useHome = () => {
   const initialStudentId = Util.getCurrentStudent()?.id ?? null;
@@ -157,6 +168,50 @@ export const useHome = () => {
       });
     }
   }, [currentHeader, history, location.pathname, location.search]);
+  useEffect(() => {
+    const recordPendingInteractions = () => {
+      if (currentHeader !== HOMEHEADERLIST.ASSIGNMENT) return;
+      for (const {
+        storageKey,
+        interaction,
+      } of getPendingSchoolEnrollmentInteractions()) {
+        const elapsed = Date.now() - new Date(interaction.clicked_at).getTime();
+        const homeworkPageLanded =
+          Number.isFinite(elapsed) &&
+          elapsed <= SCHOOL_ENROLLMENT_NOTIFICATION_LANDING_TIMEOUT_MS;
+        removePendingSchoolEnrollmentInteraction(storageKey);
+        void Util.logEvent(EVENTS.SCHOOL_ENROLLMENT_NOTIFICATION_INTERACTION, {
+          click_id: interaction.click_id,
+          notification_id: interaction.notification_id,
+          parent_user_id: interaction.parent_user_id,
+          target_student_id: interaction.target_student_id,
+          template_id: interaction.template_id,
+          campaign_id: interaction.campaign_id,
+          language: interaction.language,
+          scheduled_at: interaction.scheduled_at,
+          clicked_at: interaction.clicked_at,
+          landed_at: homeworkPageLanded ? new Date().toISOString() : '',
+          notification_clicked: true,
+          homework_page_landed: homeworkPageLanded,
+          landing_status: homeworkPageLanded
+            ? SCHOOL_ENROLLMENT_NOTIFICATION_LANDING_STATUS.LANDED
+            : SCHOOL_ENROLLMENT_NOTIFICATION_LANDING_STATUS.NOT_LANDED,
+          platform: Capacitor.getPlatform(),
+        });
+      }
+    };
+    recordPendingInteractions();
+    window.addEventListener(
+      SCHOOL_ENROLLMENT_NOTIFICATION_PENDING_INTERACTION_EVENT,
+      recordPendingInteractions,
+    );
+    return () => {
+      window.removeEventListener(
+        SCHOOL_ENROLLMENT_NOTIFICATION_PENDING_INTERACTION_EVENT,
+        recordPendingInteractions,
+      );
+    };
+  }, [currentHeader, location.key, location.search]);
   const popupConfig = useFeatureValue<PopupConfig | null>(GENERIC_POP_UP, null);
   useEffect(() => {
     if (!popupConfig) return;

@@ -1,5 +1,6 @@
 export const DAILY_REWARDS_NOTIFICATIONS_CONFIG =
   'daily_rewards_notifications_config';
+export const DAILY_REWARDS_LOCAL_NOTIFICATION_TYPE = 'daily_reward_local';
 
 /** A numeric fact calculated locally from a student's completed activities. */
 export type DailyRewardsTriggerMetric =

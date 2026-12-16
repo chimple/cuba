@@ -31,7 +31,7 @@ const JoinClass = (props: Parameters<typeof useJoinClass>[0]) => {
         className={`assignment-join-class-container-scroll`}
         ref={containerRef}
       >
-        <h2>{t('Join a Class by entering the details below')}</h2>
+        <h2>{t('Join your school by entering your details below')}</h2>
         <div className="join-class-container">
           <InputWithIcons
             label={t('Full Name')}
@@ -55,9 +55,10 @@ const JoinClass = (props: Parameters<typeof useJoinClass>[0]) => {
 
           <InputWithIcons
             label={t('Class Code')}
-            placeholder={t('Enter the code to join a class') ?? ''}
+            placeholder={t('Enter class code given by teacher') ?? ''}
             value={inviteCode}
             setValue={(val) => {
+              if (typeof val !== 'string') return;
               // Only allow digits to be entered.
               if (/^\d*$/.test(val)) {
                 setInviteCode(val);
@@ -95,7 +96,7 @@ const JoinClass = (props: Parameters<typeof useJoinClass>[0]) => {
           onClick={onJoin}
           disabled={loading || joiningClass || !isFormValid}
         >
-          <span className="join-class-confirm-text">{t('Confirm')}</span>
+          <span className="join-class-confirm-text">{t('Join')}</span>
         </button>
       </div>
     </div>

@@ -2,6 +2,7 @@ import { t } from 'i18next';
 import { FC, useEffect, useRef, useState } from 'react';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { Util } from '../utility/util';
+import type { InputWithIconsValue } from '../components/common/InputWithIcons';
 import {
   applyStudentSchoolLanguage,
   getStudentLanguagePreference,
@@ -16,7 +17,7 @@ import Loading from '../components/Loading';
 import logger from '../utility/logger';
 import { JoinClassInviteLookupResult } from '../services/api/ServiceApi';
 import { CLASS_JOINED_EVENT, STUDENT_RESULT } from '../common/constants';
-const urlClassCode: any = {};
+const urlClassCode: { inviteCode?: string } = {};
 
 export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
   const [loading, setLoading] = useState(false);
@@ -32,7 +33,12 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
   const history = useHistory();
   const { online, presentToast } = useOnlineOfflineErrorMessageHandler();
   const [fullName, setFullName] = useState('');
-  const [currStudent] = useState<any>(Util.getCurrentStudent());
+  const [currStudent] = useState<ReturnType<typeof Util.getCurrentStudent>>(
+    Util.getCurrentStudent(),
+  );
+  const setFullNameFromInput = (value: InputWithIconsValue): void => {
+    setFullName(typeof value === 'string' ? value : '');
+  };
   const currentStudentName = currStudent?.name?.trim?.() ?? '';
   const hasExistingStudentName = currentStudentName.length > 0;
 
@@ -41,17 +47,13 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
   const logJoinDebug = (
     message: string,
     functionName: string,
-    context?: Record<string, unknown>,
+    context?: Record<string, string | number | boolean | undefined>,
   ) => {
     logger.warn(message, {
       file_name: 'JoinClass.tsx',
       function_name: functionName,
       ...(context ?? {}),
     });
-  };
-  const getErrorMessage = (error: unknown) => {
-    if (error instanceof Error) return error.message;
-    return String(error);
   };
   const getTranslatedText = (key: string) => {
     const translatedText = t(key);
@@ -106,17 +108,18 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
         setShowDialogBox(true);
       } catch (error) {
         if (error instanceof Object) {
+          const rawMessage =
+            error instanceof Error ? error.message : String(error);
           logJoinDebug('Join class lookup failed', 'getClassData', {
             inviteCode: urlClassCode.inviteCode || inviteCode,
             currentStudentId: currStudent?.id,
             syncInProgress: api.isSyncInProgress(),
-            rawMessage: getErrorMessage(error),
+            rawMessage,
           });
           logger.error('Error fetching class data:', error);
-          const rawMessage = getErrorMessage(error);
           let eMsg: string =
             rawMessage === 'Invalid inviteCode'
-              ? getTranslatedText('Invalid code. Please check and Try again.')
+              ? getTranslatedText('Invalid Code. Please check & try again!')
               : getTranslatedText('Something went wrong. Please try again.');
           setError(eMsg);
         }
@@ -321,12 +324,13 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
       // history.replace("/");
       // window.location.reload();
     } catch (error) {
+      const rawMessage = error instanceof Error ? error.message : String(error);
       logJoinDebug('Join class flow failed', 'onJoin', {
         inviteCode,
         currentStudentId: Util.getCurrentStudent()?.id,
         codeLookupReady: !!codeResult,
         syncInProgress: api.isSyncInProgress(),
-        rawMessage: getErrorMessage(error),
+        rawMessage,
       });
       logger.error('Join class failed:', error);
       if (error instanceof Object)
@@ -406,7 +410,7 @@ export const useJoinClass = ({ onClassJoin }: { onClassJoin: () => void }) => {
     joiningClass,
     loading,
     onJoin,
-    setFullName,
+    setFullName: setFullNameFromInput,
     setInviteCode,
     t,
   };
