@@ -10,6 +10,7 @@ import { GENERIC_POP_UP } from './common/constants';
 jest.mock('@growthbook/growthbook-react', () => ({
   GrowthBookProvider: ({ children }: any) => children,
   GrowthBook: jest.fn(),
+  useFeature: jest.fn(),
   useFeatureValue: jest.fn(),
   useFeatureIsOn: jest.fn(),
   useGrowthBook: jest.fn(),
@@ -29,6 +30,10 @@ describe('App Component', () => {
     (growthbookModule.useFeatureValue as jest.Mock).mockImplementation(
       (key, defaultValue) => defaultValue,
     );
+    (growthbookModule.useFeature as jest.Mock).mockReturnValue({
+      value: undefined,
+      source: 'unknownFeature',
+    });
     (growthbookModule.useFeatureIsOn as jest.Mock).mockReturnValue(false);
     onAppOpenSpy = jest
       .spyOn(PopupManager, 'onAppOpen')
