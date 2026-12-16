@@ -23,10 +23,6 @@ import {
 } from '../common/constants';
 import HomeHeader from '../components/HomeHeader';
 import { useHistory, useLocation } from 'react-router';
-// Default theme
-import '@splidejs/react-splide/css';
-// or only core styles
-import '@splidejs/react-splide/css/core';
 import { Util } from '../utility/util';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { Timestamp } from 'firebase/firestore';

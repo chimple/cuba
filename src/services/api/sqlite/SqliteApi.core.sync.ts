@@ -12,6 +12,7 @@ import type { SqlStatement } from '../../../workers/background.worker.types';
 import { runBackgroundWorkerStreamingSync } from '../../../workers/backgroundWorkerClient';
 import { ServiceConfig } from '../../ServiceConfig';
 import { hasLocalLessonAsset, preserveLessonAssetIds } from './lessonAssetSync';
+import { measureLoginStep } from '../../../utility/loginPerformance';
 export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
   [key: string]: any;
   public async uploadSchoolVisitMediaFile(params: {
@@ -84,10 +85,12 @@ export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
       const maxAttempts = 5;
       while (true) {
         try {
-          data = await this._serverApi.getTablesData(
-            orderedTableNames,
-            lastPullTables,
-            isInitialFetch,
+          data = await measureLoginStep('sync: download initial table data', () =>
+            this._serverApi.getTablesData(
+              orderedTableNames,
+              lastPullTables,
+              isInitialFetch,
+            ),
           );
           break;
         } catch (err) {
@@ -127,10 +130,12 @@ export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
         }
       }
     } else {
-      data = await this._serverApi.getTablesData(
-        orderedTableNames,
-        lastPullTables,
-        isInitialFetch,
+      data = await measureLoginStep('sync: download changed table data', () =>
+        this._serverApi.getTablesData(
+          orderedTableNames,
+          lastPullTables,
+          isInitialFetch,
+        ),
       );
     }
 
@@ -328,18 +333,20 @@ export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
         delete tablesForWorker[TABLES.TeacherLeaderboard];
       }
       try {
-        await runBackgroundWorkerStreamingSync(
-          {
-            tables: tablesForWorker,
-            tableColumns: tableColumnsByName,
-            defaultBatchSize: DEFAULT_DB_BATCH_SIZE,
-            userTableName: TABLES.User,
-            userTableBatchSize: SAFE_USER_BATCH_SIZE,
-            rowsPerChunk: STREAM_ROWS_CHUNK,
-          },
-          async (batch) => {
-            await writeSyncBatch(batch);
-          },
+        await measureLoginStep('sync: write downloaded rows to SQLite', () =>
+          runBackgroundWorkerStreamingSync(
+            {
+              tables: tablesForWorker,
+              tableColumns: tableColumnsByName,
+              defaultBatchSize: DEFAULT_DB_BATCH_SIZE,
+              userTableName: TABLES.User,
+              userTableBatchSize: SAFE_USER_BATCH_SIZE,
+              rowsPerChunk: STREAM_ROWS_CHUNK,
+            },
+            async (batch) => {
+              await writeSyncBatch(batch);
+            },
+          ),
         );
       } catch {
         await rollbackSyncWriteTransaction();
