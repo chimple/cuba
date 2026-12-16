@@ -1,11 +1,13 @@
 import React, { FC, ReactNode, useState, useRef, useEffect } from 'react';
 import './InputWithIcons.css';
 
+export type InputWithIconsValue = string | number | undefined;
+
 type InputProps = {
   label: string;
   placeholder: string;
   value: string | number | undefined;
-  setValue: (val: any) => void;
+  setValue: (value: InputWithIconsValue) => void;
   icon: string;
   type?: 'text' | 'number';
   maxLength?: number;

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { TableTypes } from '../common/constants';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { Util } from '../utility/util';
+import type { InputWithIconsValue } from '../components/common/InputWithIcons';
 import {
   applyStudentSchoolLanguage,
   getStudentLanguagePreference,
@@ -46,6 +47,9 @@ export const useJoinClass = ({
   const [currStudent] = useState<TableTypes<'user'> | undefined>(
     Util.getCurrentStudent(),
   );
+  const setFullNameFromInput = (value: InputWithIconsValue): void => {
+    setFullName(typeof value === 'string' ? value : '');
+  };
   const currentStudentName = currStudent?.name?.trim?.() ?? '';
   const hasExistingStudentName = currentStudentName.length > 0;
 
@@ -54,7 +58,7 @@ export const useJoinClass = ({
   const logJoinDebug = (
     message: string,
     functionName: string,
-    context?: Record<string, unknown>,
+    context?: Record<string, string | number | boolean | undefined>,
   ) => {
     logger.warn(message, {
       file_name: 'JoinClass.tsx',
@@ -62,22 +66,12 @@ export const useJoinClass = ({
       ...(context ?? {}),
     });
   };
-  const getErrorMessage = (error: unknown) => {
-    if (error instanceof Error) return error.message;
-    return String(error);
-  };
   const getTranslatedText = (key: string) => {
     const translatedText = t(key);
     return typeof translatedText === 'string' ? translatedText : key;
   };
   const getInvalidCodeText = () => {
-    const existing = getTranslatedText(
-      'Invalid code. Please check and Try again.',
-    );
-    return prompt &&
-      (!existing || existing === 'Invalid code. Please check and Try again.')
-      ? 'Invalid Code. Please check & try again!'
-      : existing;
+    return getTranslatedText('Invalid Code. Please check & try again!');
   };
   const logEnrollmentEvent = (
     event: EVENTS,
@@ -140,14 +134,15 @@ export const useJoinClass = ({
         }
       } catch (error) {
         if (error instanceof Object) {
+          const rawMessage =
+            error instanceof Error ? error.message : String(error);
           logJoinDebug('Join class lookup failed', 'getClassData', {
             inviteCode: codeToVerify,
             currentStudentId: currStudent?.id,
             syncInProgress: api.isSyncInProgress(),
-            rawMessage: getErrorMessage(error),
+            rawMessage,
           });
           logger.error('Error fetching class data:', error);
-          const rawMessage = getErrorMessage(error);
           let eMsg: string =
             rawMessage === 'Invalid inviteCode'
               ? getInvalidCodeText()
@@ -373,12 +368,13 @@ export const useJoinClass = ({
       const event = new CustomEvent(CLASS_JOINED_EVENT, { detail: 'Joined' });
       window.dispatchEvent(event);
     } catch (error) {
+      const rawMessage = error instanceof Error ? error.message : String(error);
       logJoinDebug('Join class flow failed', 'onJoin', {
         inviteCode,
         currentStudentId: Util.getCurrentStudent()?.id,
         codeLookupReady: !!codeResult,
         syncInProgress: api.isSyncInProgress(),
-        rawMessage: getErrorMessage(error),
+        rawMessage,
       });
       logger.error('Join class failed:', error);
       logEnrollmentEvent(EVENTS.CLASS_ENROLLMENT_SUBMIT_FAILED, {
@@ -460,7 +456,7 @@ export const useJoinClass = ({
     joiningClass,
     loading,
     onJoin,
-    setFullName,
+    setFullName: setFullNameFromInput,
     setInviteCode,
     t,
   };

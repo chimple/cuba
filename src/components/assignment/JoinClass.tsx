@@ -54,11 +54,7 @@ const JoinClass = (props: JoinClassProps) => {
         ref={containerRef}
       >
         {props.prompt && <h1>{t('Add your school!')}</h1>}
-        <h2>
-          {props.prompt
-            ? t('Join your school by entering your details below')
-            : t('Join a Class by entering the details below')}
-        </h2>
+        <h2>{t('Join your school by entering your details below')}</h2>
         <div className="join-class-container">
           <InputWithIcons
             label={t('Full Name')}
@@ -86,13 +82,10 @@ const JoinClass = (props: JoinClassProps) => {
 
           <InputWithIcons
             label={t('Class Code')}
-            placeholder={
-              props.prompt
-                ? t('Enter class code given by teacher')
-                : (t('Enter the code to join a class') ?? '')
-            }
+            placeholder={t('Enter class code given by teacher') ?? ''}
             value={inviteCode}
             setValue={(val) => {
+              if (typeof val !== 'string') return;
               // Only allow digits to be entered.
               if (/^\d*$/.test(val)) {
                 setInviteCode(val);
@@ -145,7 +138,7 @@ const JoinClass = (props: JoinClassProps) => {
           disabled={loading || joiningClass || !isFormValid}
         >
           <span className="join-class-confirm-text">
-            {props.prompt ? t('JOIN') : t('Confirm')}
+            {props.prompt ? t('JOIN') : t('Join')}
           </span>
         </button>
       </div>

@@ -23,11 +23,20 @@ import java.util.Set;
 final class RichLocalNotificationEligibility {
     private static final String DATABASE_NAME = "db_issue10SQLite.db";
     private static final String DELIVERY_HISTORY = "rich_local_notification_delivery";
+    private static final String DAILY_REWARD_NOTIFICATION_TYPE = "daily_reward_local";
+    private static final String SCHOOL_ENROLLMENT_NOTIFICATION_TYPE =
+            "school_enrollment_homework_local";
 
     private RichLocalNotificationEligibility() { }
 
     static boolean shouldShow(Context context, JSONObject payload, long scheduledAt) {
-        if (!"daily_reward_local".equals(payload.optString("notificationType"))) return true;
+        if (SCHOOL_ENROLLMENT_NOTIFICATION_TYPE.equals(
+                payload.optString("notificationType"))) {
+            String studentId = payload.optString("target_student_id");
+            return !studentId.isEmpty() && !hasSchoolAssociation(context, studentId);
+        }
+        if (!DAILY_REWARD_NOTIFICATION_TYPE.equals(
+                payload.optString("notificationType"))) return true;
         JSONObject guard = payload.optJSONObject("guard");
         String studentId = payload.optString("target_student_id");
         if (guard == null || studentId.isEmpty()) return false;
@@ -35,6 +44,25 @@ final class RichLocalNotificationEligibility {
         if (activity == null) return false;
         LocalDate date = Instant.ofEpochMilli(scheduledAt).atZone(ZoneId.systemDefault()).toLocalDate();
         return matchesRule(payload.optString("campaign_id"), guard, date, activity);
+    }
+
+    private static boolean hasSchoolAssociation(Context context, String studentId) {
+        File file = context.getDatabasePath(DATABASE_NAME);
+        if (!file.isFile()) return true;
+        try (SQLiteDatabase database = SQLiteDatabase.openDatabase(
+                file.getAbsolutePath(), null, SQLiteDatabase.OPEN_READONLY);
+             Cursor cursor = database.rawQuery(
+                     "SELECT 1 FROM class_user cu " +
+                             "INNER JOIN class c ON c.id = cu.class_id " +
+                             "WHERE cu.user_id = ? AND cu.role = 'student' " +
+                             "AND COALESCE(cu.is_deleted, 0) = 0 " +
+                             "AND COALESCE(c.is_deleted, 0) = 0 LIMIT 1",
+                     new String[]{studentId})) {
+            return cursor.moveToFirst();
+        } catch (Exception ignored) {
+            // Without a reliable local school status, suppress the reminder.
+            return true;
+        }
     }
 
     static JSONObject selectVariant(Context context, JSONObject payload) {

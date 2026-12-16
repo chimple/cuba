@@ -218,6 +218,9 @@ describe('daily rewards rescheduling', () => {
       apiHandler: {
         getParentStudentProfiles: jest.fn().mockResolvedValue([student]),
       },
+      authHandler: {
+        getCurrentUser: jest.fn().mockResolvedValue({ id: 'offline-parent' }),
+      },
     } as never);
     jest.spyOn(schedulerInternals, 'configForStudent').mockResolvedValue({
       ...DAILY_REWARDS_NOTIFICATIONS_DEFAULT,

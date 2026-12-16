@@ -20,11 +20,21 @@ import {
   DailyRewardsNotificationScheduler,
 } from '../services/notifications/dailyRewardsNotificationScheduler';
 import { logger } from '../utility/logger';
+import { DAILY_REWARDS_LOCAL_NOTIFICATION_TYPE } from '../services/notifications/dailyRewardsNotificationsConfig';
+import { SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATION_TYPE } from '../services/notifications/schoolEnrollmentHomeworkNotificationsConfig';
 
 interface ExtraData {
   notificationType?: string;
+  notification_id?: string;
+  parent_user_id?: string;
   rewardProfileId?: string;
   classId?: string;
+  target_student_id?: string;
+  deep_link?: string;
+  template_id?: string;
+  campaign_id?: string;
+  language?: string;
+  scheduled_at?: string;
 }
 
 type PluginListenerHandle = { remove: () => void };
@@ -152,8 +162,17 @@ export const useNativeAppListeners = () => {
       void LocalNotifications.addListener(
         'localNotificationActionPerformed',
         (event) => {
-          const data = event.notification.extra as ExtraData;
-          if (data?.notificationType === 'daily_reward_local') {
+          const extraData = event.notification.extra as ExtraData | undefined;
+          const data = {
+            ...(extraData ?? {}),
+            notification_id:
+              extraData?.notification_id ?? String(event.notification.id),
+          };
+          if (
+            data?.notificationType === DAILY_REWARDS_LOCAL_NOTIFICATION_TYPE ||
+            data?.notificationType ===
+              SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATION_TYPE
+          ) {
             processNotificationData(data);
           }
         },

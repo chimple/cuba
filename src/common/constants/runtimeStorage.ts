@@ -295,6 +295,8 @@ export enum EVENTS {
   CLICK_ANALYTICS = 'click_analytics',
   EXPERIMENT_VIEWED = 'experiment_viewed',
   LOCAL_NOTIFICATION_OPENED = 'local_notification_opened',
+  SCHOOL_ENROLLMENT_NOTIFICATION_CREATION = 'school_enrollment_notification_creation',
+  SCHOOL_ENROLLMENT_NOTIFICATION_INTERACTION = 'school_enrollment_notification_tap',
   PATHWAY_CREATED = 'pathway_created',
   PATHWAY_COMPLETED = 'pathway_completed',
   PATHWAY_LESSON_END = 'pathway_lesson_end',
