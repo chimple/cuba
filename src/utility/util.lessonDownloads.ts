@@ -17,6 +17,7 @@ import { REMOTE_CONFIG_KEYS } from '../services/RemoteConfig';
 import { StorageManager } from './storageManager';
 import { LessonBundleTaskQueue } from './lessonBundleTaskQueue';
 import logger from './logger';
+import { getAndroidBundlePath } from './androidBundlePath';
 
 type OfflineContentPlugin = {
   extractLesson(options: { bundleId: string }): Promise<{ extracted: boolean }>;
@@ -286,7 +287,7 @@ export class UtilLessonDownloads {
           return nativeIds;
         }
       }
-      const base = await this.getAndroidBundlePath();
+      const base = await getAndroidBundlePath();
       const response = await fetch(`${base}offline-content-manifest.json`, {
         cache: 'no-store',
       });
@@ -385,7 +386,7 @@ export class UtilLessonDownloads {
     const existsLessonEntry = async (basePath: string) =>
       (await exists(`${basePath}index.xml`)) ||
       (await exists(`${basePath}config.json`));
-    const androidBase = await this.getAndroidBundlePath();
+    const androidBase = await getAndroidBundlePath();
     if (
       androidBase &&
       (await existsLessonEntry(`${androidBase}${lessonId}/`))

@@ -170,26 +170,6 @@ export class UtilFileStorage extends UtilSchoolContext {
     localStorage.removeItem(NAVIGATION_STATE);
   }
 
-  public static async getAndroidBundlePath(): Promise<string> {
-    if (Capacitor.isNativePlatform()) {
-      try {
-        const path = await Filesystem.getUri({
-          directory: Directory.External,
-          path: '',
-        });
-
-        if (path && path.uri) {
-          const uri = Capacitor.convertFileSrc(path.uri);
-          return `${uri.replace(/\/+$/, '')}/`;
-        }
-      } catch (error) {
-        logger.error('path error', error);
-      }
-      throw new Error('Failed to retrieve Android bundle path.');
-    }
-    throw new Error('Not running on a native platform.');
-  }
-
   public static setGameUrl(path: string) {
     localStorage.setItem(GAME_URL, path);
   }

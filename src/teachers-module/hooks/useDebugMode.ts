@@ -3,6 +3,7 @@ import {
   CAN_HOT_UPDATE,
   DOWNLOADED_LESSON_ID,
   DOWNLOADED_LESSONS_SIZE,
+  TABLES,
 } from '../../common/constants';
 import { ServiceConfig } from '../../services/ServiceConfig';
 import { Capacitor, registerPlugin } from '@capacitor/core';
@@ -197,7 +198,7 @@ export const useDebugMode = () => {
     setSyncLogs('');
 
     try {
-      await api.syncDB();
+      await api.syncDB(Object.values(TABLES), [TABLES.Lesson]);
       await fetchData();
       await init();
     } catch (err: any) {
@@ -233,7 +234,7 @@ export const useDebugMode = () => {
     setIsUpdatingLessons(true);
     setSyncLogs(null);
     try {
-      await api.syncDB();
+      await api.syncDB(Object.values(TABLES), [TABLES.Lesson]);
       const currentStudent = Util.getCurrentStudent();
       if (!currentStudent) {
         throw new Error('No active student profile is selected.');

@@ -21,6 +21,8 @@ import {
 import { StorageManager } from '../utility/storageManager';
 import { runBackgroundWorkerTask } from '../workers/backgroundWorkerClient';
 import logger from './logger';
+import { getAndroidBundlePath } from './androidBundlePath';
+import { setGameUrl } from './gameUrl';
 import { UtilLessonDownloads } from './util.lessonDownloads';
 type LessonBundleDownloadOptions = {
   lessonId: string;
@@ -214,7 +216,7 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
 
             try {
               let lessonDownloadSuccess = true;
-              const androidPath = await this.getAndroidBundlePath();
+              const androidPath = await getAndroidBundlePath();
               // 🔥 GET DB VERSION ONCE
               let dbVersion = Number(lesson.version ?? 1);
 
@@ -241,7 +243,7 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
 
                 if (localVersion >= dbVersion) {
                   // ✅ UP-TO-DATE → SKIP
-                  this.setGameUrl(androidPath);
+                  setGameUrl(androidPath);
                   if (downloadSource === 'requested') {
                     this.markUserRequestedDownload(lessonId);
                   }
@@ -267,7 +269,7 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
                 });
                 packagedVersion = await this.getPackagedLessonVersion(lessonId);
                 if (response.ok && packagedVersion >= dbVersion) {
-                  this.setGameUrl(LOCAL_BUNDLES_PATH);
+                  setGameUrl(LOCAL_BUNDLES_PATH);
                   return true;
                 }
               } catch {
@@ -346,7 +348,7 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
                 DOWNLOADED_LESSONS_SIZE,
                 JSON.stringify(lessonData),
               );
-              this.setGameUrl(androidPath);
+              setGameUrl(androidPath);
               this.storeLessonIdToLocalStorage(lessonId, DOWNLOADED_LESSON_ID);
 
               window.dispatchEvent(
@@ -496,7 +498,7 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
         rootDir: '',
         directory: Directory.External,
       });
-      const androidPath = await this.getAndroidBundlePath();
+      const androidPath = await getAndroidBundlePath();
 
       // ✅ Use the dynamic destinationPath parameter
       const configPath = `${destinationPath}/config.json`;
@@ -517,7 +519,7 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
 
           if (config.uniqueId === uniqueId) {
             logger.info(`✅ ${assetType} assets are already up to date.`);
-            this.setGameUrl(androidPath);
+            setGameUrl(androidPath);
             return true;
           }
         }
@@ -578,7 +580,7 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
           config.riveMax.toString(),
         );
       }
-      this.setGameUrl(androidPath);
+      setGameUrl(androidPath);
       return true;
     } catch (err) {
       logger.error(
