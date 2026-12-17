@@ -14,7 +14,6 @@ import {
   HOMEWORK_REMOTE_ASSETS_ENABLED,
   HOMEWORK_PATHWAY,
   HOMEWORK_REWARD_COMPLETED_INDEX_KEY,
-  IDLE_REWARD_ID,
   PATHWAY_REWARD_CELEBRATION_STARTED_EVENT,
   ACTIVATION_REWARD_FLOW_KEY,
   RewardBoxState,
@@ -41,14 +40,18 @@ import { useHomeworkPathwayRewardModalActions } from './useHomeworkPathwayReward
 import { useHomeworkDailyRewardModalVisibility } from './useHomeworkDailyRewardModalVisibility';
 import { getHomeworkStickerSessionSignature } from './homeworkPathwayHelpers';
 import {
+  delay,
+  initializeHomeworkRewardState as initializeRewardState,
+} from './initializeHomeworkRewardState';
+import {
   DailyRewardAudioClipName,
   HomeworkPathLessonItem,
   HomeworkPathwayLesson,
   HomeworkPathwayStructureProps,
 } from './homeworkPathwayStructureTypes';
-const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
 export const useHomeworkPathwayStructureController = ({
+  pathRefreshKey,
   selectedSubject,
   onHomeworkComplete,
   onHomeworkStickerFlowComplete,
@@ -58,9 +61,18 @@ export const useHomeworkPathwayStructureController = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const [isModalOpen, setModalOpen] = useState(false);
   const [modalText, setModalText] = useState('');
-  const [riveContainer, setRiveContainer] = useState<HTMLDivElement | null>(
-    null,
-  );
+  const [riveContainer, setRiveContainerState] =
+    useState<HTMLDivElement | null>(null);
+  const riveContainerRef = useRef<HTMLDivElement | null>(null);
+  const setRiveContainer = useCallback((nextContainer: HTMLDivElement) => {
+    const existingContainer = riveContainerRef.current;
+    if (!existingContainer) {
+      riveContainerRef.current = nextContainer;
+      setRiveContainerState(nextContainer);
+    } else if (existingContainer !== nextContainer) {
+      nextContainer.parentNode?.replaceChild(existingContainer, nextContainer);
+    }
+  }, []);
   const [rewardRiveContainer, setRewardRiveContainer] =
     useState<HTMLDivElement | null>(null);
   const [showRewardConfetti, setShowRewardConfetti] = useState(false);
@@ -105,6 +117,8 @@ export const useHomeworkPathwayStructureController = ({
   const lessonCacheRef = useRef<Map<string, HomeworkPathwayLesson>>(new Map());
   const lastRenderedPathSignatureRef = useRef<string | null>(null);
   const loadSvgRequestIdRef = useRef(0);
+  const previousPathRefreshKeyRef = useRef(pathRefreshKey ?? 0);
+  const cancelRewardAnimationRef = useRef<() => void>(() => {});
 
   // New state for homework pathway lessons array
   const [homeworkLessons, setHomeworkLessons] = useState<
@@ -124,9 +138,7 @@ export const useHomeworkPathwayStructureController = ({
 
   const shouldAnimate = modalText === rewardText;
 
-  useEffect(() => {
-    currentMascotStateValueRef.current = chimpleRiveStateValue;
-  }, [chimpleRiveStateValue]);
+  currentMascotStateValueRef.current = chimpleRiveStateValue;
 
   useEffect(() => {
     const handleRewardCelebrationStarted = () => {
@@ -155,9 +167,7 @@ export const useHomeworkPathwayStructureController = ({
     };
   }, []);
 
-  useEffect(() => {
-    hasTodayRewardRef.current = hasTodayReward;
-  }, [hasTodayReward]);
+  hasTodayRewardRef.current = hasTodayReward;
 
   const invokeMascotCelebration = async (stateValue: number) => {
     setChimpleRiveStateMachineName(CHIMPLE_MASCOT_STATE_MACHINE_CELEBRATE);
@@ -262,6 +272,8 @@ export const useHomeworkPathwayStructureController = ({
     });
 
   const reloadHomeworkPathway = useCallback(() => {
+    loadSvgRequestIdRef.current += 1;
+    cancelRewardAnimationRef.current();
     if (containerRef.current) {
       containerRef.current.innerHTML = '';
     }
@@ -382,32 +394,16 @@ export const useHomeworkPathwayStructureController = ({
     [api],
   );
 
-  const initializeHomeworkRewardState = useCallback(async () => {
-    try {
-      const todaysReward = await Promise.all([
-        checkAndUpdateReward(),
-        Util.fetchTodaysReward(),
-      ]).then(([, result]) => result);
-
-      const currentReward = Util.retrieveUserReward();
-      const today = new Date().toISOString().split('T')[0];
-
-      const receivedTodayReward =
-        currentReward?.timestamp &&
-        new Date(currentReward.timestamp).toISOString().split('T')[0] ===
-          today &&
-        todaysReward?.id === currentReward?.reward_id;
-
-      setHasTodayReward(!receivedTodayReward);
-
-      if (currentReward.reward_id !== IDLE_REWARD_ID) {
-        await updateMascotToNormalState(currentReward.reward_id);
-      }
-    } catch (err) {
-      logger.error('Error in initializeHomeworkRewardState:', err);
-    }
-  }, [checkAndUpdateReward, setHasTodayReward, updateMascotToNormalState]);
-  const { loadSVG } = useHomeworkPathwaySvgLoader({
+  const initializeHomeworkRewardState = useCallback(
+    () =>
+      initializeRewardState(
+        checkAndUpdateReward,
+        setHasTodayReward,
+        updateMascotToNormalState,
+      ),
+    [checkAndUpdateReward, setHasTodayReward, updateMascotToNormalState],
+  );
+  const { cancelRewardAnimation, loadSVG } = useHomeworkPathwaySvgLoader({
     api,
     checkAndUpdateReward,
     containerRef,
@@ -450,10 +446,23 @@ export const useHomeworkPathwayStructureController = ({
     tryFetchSVG,
     updateMascotToNormalState,
   });
+  cancelRewardAnimationRef.current = cancelRewardAnimation;
 
   useEffect(() => {
-    fetchHomeworkLessons();
-  }, [fetchHomeworkLessons, isRewardPathLoaded]);
+    const nextRefreshKey = pathRefreshKey ?? 0;
+    const pathChanged = previousPathRefreshKeyRef.current !== nextRefreshKey;
+    previousPathRefreshKeyRef.current = nextRefreshKey;
+    if (pathChanged) {
+      reloadHomeworkPathway();
+    } else {
+      fetchHomeworkLessons();
+    }
+  }, [
+    fetchHomeworkLessons,
+    isRewardPathLoaded,
+    pathRefreshKey,
+    reloadHomeworkPathway,
+  ]);
 
   useEffect(() => {
     if (history.location.pathname === PAGES.LIDO_PLAYER) return;

@@ -5,6 +5,12 @@ import {
 } from '../common/constants';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { ASSIGNMENT_COMPLETED_IDS } from '../common/courseConstants';
+import {
+  cacheHomeworkCoursePath,
+  markHomeworkAssignmentsCacheStale,
+  removeCachedHomeworkCoursePathForPath,
+} from '../components/assignment/homeworkPathwayCacheStore';
+import type { HomeworkPath } from '../components/assignment/homeworkPathwayHelpers';
 import logger from './logger';
 import { UtilRewards } from './util.rewards';
 
@@ -72,6 +78,28 @@ export class UtilLearningPaths extends UtilRewards {
 
       const student = this.getCurrentStudent();
       const studentId = student?.id ?? null;
+      const classId = this.getCurrentClass?.()?.id ?? null;
+      if (studentId && classId) {
+        markHomeworkAssignmentsCacheStale(studentId, classId);
+      }
+      const cacheCoursePath = () => {
+        if (studentId && classId) {
+          cacheHomeworkCoursePath(
+            studentId,
+            classId,
+            homeworkPath as HomeworkPath,
+          );
+        }
+      };
+      const clearCachedCoursePath = () => {
+        if (studentId && classId) {
+          removeCachedHomeworkCoursePathForPath(
+            studentId,
+            classId,
+            homeworkPath as HomeworkPath,
+          );
+        }
+      };
       const nextIndex = (completedIndex ?? homeworkPath.currentIndex ?? 0) + 1;
       if (studentId && nextIndex >= (homeworkPath.lessons?.length ?? 0)) {
         await ServiceConfig.getI().apiHandler.flushFailedPathwayResults(
@@ -214,13 +242,16 @@ export class UtilLearningPaths extends UtilRewards {
               HOMEWORK_PATHWAY,
               JSON.stringify(homeworkPath),
             );
+            cacheCoursePath();
           } else {
             localStorage.removeItem(HOMEWORK_PATHWAY);
+            clearCachedCoursePath();
           }
         } else {
           // Not complete → advance index and persist
           homeworkPath.currentIndex = newCurrentIndex;
           localStorage.setItem(HOMEWORK_PATHWAY, JSON.stringify(homeworkPath));
+          cacheCoursePath();
         }
 
         return; // finished handling completedIndex case
@@ -305,12 +336,15 @@ export class UtilLearningPaths extends UtilRewards {
         if (hasPendingStickerReward) {
           homeworkPath.currentIndex = newCurrentIndexFallback;
           localStorage.setItem(HOMEWORK_PATHWAY, JSON.stringify(homeworkPath));
+          cacheCoursePath();
         } else {
           localStorage.removeItem(HOMEWORK_PATHWAY);
+          clearCachedCoursePath();
         }
       } else {
         homeworkPath.currentIndex = newCurrentIndexFallback;
         localStorage.setItem(HOMEWORK_PATHWAY, JSON.stringify(homeworkPath));
+        cacheCoursePath();
       }
     } catch (error) {
       logger.error('Failed to update homework path:', error);

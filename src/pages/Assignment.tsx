@@ -29,6 +29,7 @@ const AssignmentPage = (
     TfiDownload,
     assignmentLessonCourseMap,
     assignmentRefreshToken,
+    dropdownRefreshToken,
     assignments,
     bodyClass,
     checkAllHomeworkDownloaded,
@@ -234,6 +235,7 @@ const AssignmentPage = (
                     classId={currentClass?.id ?? null}
                     onPlayMoreHomework={onPlayMoreHomework}
                     refreshToken={assignmentRefreshToken}
+                    dropdownRefreshToken={dropdownRefreshToken}
                   />
                 )}
                 {/* retained older commented logic in case you want to revert */}

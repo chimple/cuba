@@ -19,6 +19,7 @@ interface HomeworkPathwayProps {
   showInitialSkeleton?: boolean;
   onPlayMoreHomework?: () => void;
   refreshToken?: number;
+  dropdownRefreshToken?: number;
   classId?: string | null;
   isLessonReturn?: boolean;
   showUnlockPending?: boolean;
@@ -56,11 +57,7 @@ const HomeworkPathway: React.FC<HomeworkPathwayProps> = (props) => {
     'homework',
     Util.getCurrentStudent()?.id,
   );
-  const currentClassId = props.classId ?? Util.getCurrentClass()?.id ?? '';
-  const hasReturnScene =
-    Boolean(cachedScene) &&
-    (props.isLessonReturn ||
-      cachedScene?.getAttribute('data-homework-class-id') === currentClassId);
+  const hasReturnScene = Boolean(cachedScene) && props.isLessonReturn;
 
   if (!hasActiveClass) return null;
   if (!Util.getCurrentStudent()) return null;
@@ -92,7 +89,9 @@ const HomeworkPathway: React.FC<HomeworkPathwayProps> = (props) => {
         >
           <DropdownMenu
             homeworkClassId={props.classId}
-            refreshToken={props.refreshToken}
+            refreshToken={
+              (props.refreshToken ?? 0) + (props.dropdownRefreshToken ?? 0)
+            }
             selectedSubject={selectedSubject}
             onSubjectChange={onSubjectChange}
             onCourseChange={() => {
@@ -109,9 +108,11 @@ const HomeworkPathway: React.FC<HomeworkPathwayProps> = (props) => {
             syncWithLearningPath={false}
           />
         </div>
-        {(hasLoadedCurrentStudent || hasReturnScene) && !isChangingSubject ? (
+        {hasLoadedCurrentStudent || hasReturnScene ? (
           <HomeworkPathwayStructure
-            key={refreshKey}
+            pathRefreshKey={refreshKey}
+            isCourseChanging={isChangingSubject}
+            isBackgroundChecking={loading}
             showPathwaySkeleton={showPathwaySkeleton}
             isLessonReturn={
               props.isLessonReturn ||
@@ -122,7 +123,9 @@ const HomeworkPathway: React.FC<HomeworkPathwayProps> = (props) => {
             onHomeworkComplete={handleHomeworkComplete}
             onHomeworkStickerFlowComplete={handleHomeworkStickerFlowComplete}
           />
-        ) : props.showInitialSkeleton !== false ? (
+        ) : null}
+        {!(hasLoadedCurrentStudent || hasReturnScene) &&
+        props.showInitialSkeleton !== false ? (
           <SkeltonLoading
             isLoading={true}
             header={HOMEWORK_PATHWAY_SKELETON_HEADER}

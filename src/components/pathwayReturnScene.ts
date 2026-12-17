@@ -1,18 +1,61 @@
 // Keep only a visual copy. The live pathway rebuilds its own handlers and data.
 const scenes = new Map<string, SVGSVGElement>();
 
+const sceneKey = (
+  kind: 'learning' | 'homework',
+  studentId: string,
+  courseId?: string | null,
+) => `${kind}:${studentId}${courseId ? `:${courseId}` : ''}`;
+
+const cloneScene = (svg: SVGSVGElement): SVGSVGElement => {
+  const copy = svg.cloneNode(true) as SVGSVGElement;
+  const canvases = svg.querySelectorAll('canvas');
+  const copiedCanvases = copy.querySelectorAll('canvas');
+  canvases.forEach((canvas, index) => {
+    const copiedCanvas = copiedCanvases[index];
+    if (!copiedCanvas) return;
+    try {
+      const frame = canvas.toDataURL('image/png');
+      if (frame === 'data:,') return;
+      const image = document.createElement('img');
+      image.src = frame;
+      image.style.cssText = canvas.style.cssText;
+      image.style.width = image.style.width || '100%';
+      image.style.height = image.style.height || '100%';
+      copiedCanvas.replaceWith(image);
+    } catch {
+      // Keep the cloned scene if this canvas cannot be captured.
+    }
+  });
+  return copy;
+};
+
 export const savePathwayReturnScene = (
   kind: 'learning' | 'homework',
   studentId: string,
   svg: SVGSVGElement,
 ) => {
-  scenes.set(`${kind}:${studentId}`, svg.cloneNode(true) as SVGSVGElement);
+  const snapshot = cloneScene(svg);
+  scenes.set(sceneKey(kind, studentId), snapshot);
+  const courseId = svg.getAttribute('data-homework-course-id');
+  if (kind === 'homework' && courseId) {
+    scenes.set(sceneKey(kind, studentId, courseId), snapshot);
+  }
 };
 
 export const getPathwayReturnScene = (
   kind: 'learning' | 'homework',
   studentId?: string,
-) => (studentId ? scenes.get(`${kind}:${studentId}`) : undefined);
+  courseId?: string | null,
+) => (studentId ? scenes.get(sceneKey(kind, studentId, courseId)) : undefined);
+
+export const clearPathwayReturnScene = (
+  kind: 'learning' | 'homework',
+  studentId: string,
+  courseId: string,
+) => {
+  scenes.delete(sceneKey(kind, studentId, courseId));
+};
 
 export const showOptimisticPathwayCompletion = (
   svg: SVGSVGElement,

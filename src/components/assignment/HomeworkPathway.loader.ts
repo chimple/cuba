@@ -6,6 +6,7 @@ import {
   areStringArraysEqual,
   filterPlayableHomeworkItems,
   fetchLessonsById,
+  getHomeworkAssignmentId,
   hasHomeworkPathChanged,
   HomeworkPath,
   HomeworkPathwayAssignment,
@@ -14,13 +15,18 @@ import {
 import {
   clearPendingFinalHomeworkStickerFlow,
   hasPendingHomeworkStickerFlow,
-  setPendingFinalHomeworkStickerFlow,
 } from '../../utility/homeworkStickerFlow';
 import { resolveEmptyHomeworkPath } from './homeworkPathwayLoadingState';
+import {
+  cacheHomeworkAssignments,
+  getHomeworkCourseAssignments,
+  refreshCachedHomeworkCoursePaths,
+} from './homeworkPathwayLocalCache';
 
-const HOMEWORK_REWARD_COMPLETED_INDEX_KEY = 'homework_reward_completed_index';
-const PENDING_HOMEWORK_REWARD_TRANSITION_KEY =
-  'pending_homework_reward_transition';
+import {
+  hasPendingHomeworkRewardTransition,
+  syncPendingFinalHomeworkFlow,
+} from './homeworkPathwayTransitionState';
 
 export const loadHomeworkPathway = async (
   ctx: any,
@@ -48,46 +54,7 @@ export const loadHomeworkPathway = async (
   } = ctx;
   if (!isCurrentRequest()) return;
   setLoading(true);
-  const syncPendingFinalHomeworkFlow = (
-    shouldKeepPendingFinalHomeworkFlow: boolean,
-  ) => {
-    if (shouldKeepPendingFinalHomeworkFlow) {
-      setPendingFinalHomeworkStickerFlow(student.id);
-      return;
-    }
-
-    clearPendingFinalHomeworkStickerFlow();
-  };
-  const rewardCompletedIndexRaw = sessionStorage.getItem(
-    HOMEWORK_REWARD_COMPLETED_INDEX_KEY,
-  );
-  const rewardCompletedIndex =
-    rewardCompletedIndexRaw !== null && /^-?\d+$/.test(rewardCompletedIndexRaw);
-  const rawPendingRewardTransition = sessionStorage.getItem(
-    PENDING_HOMEWORK_REWARD_TRANSITION_KEY,
-  );
-  const pendingRewardTransition = (() => {
-    if (!rawPendingRewardTransition) return null;
-    try {
-      const parsed = JSON.parse(rawPendingRewardTransition) as {
-        completedIndex?: number;
-        pathSnapshot?: string;
-      };
-      if (
-        typeof parsed.completedIndex !== 'number' ||
-        !Number.isFinite(parsed.completedIndex)
-      )
-        return null;
-      if (typeof parsed.pathSnapshot !== 'string') return null;
-      return parsed;
-    } catch {
-      return null;
-    }
-  })();
-  const hasPendingRewardTransition =
-    rewardCompletedIndex &&
-    pendingRewardTransition !== null &&
-    Number(rewardCompletedIndexRaw) === pendingRewardTransition.completedIndex;
+  const hasPendingRewardTransition = hasPendingHomeworkRewardTransition();
 
   // 0️⃣ Read existing path from localStorage (if any)
   const existingPathStr = localStorage.getItem(HOMEWORK_PATHWAY);
@@ -150,15 +117,22 @@ export const loadHomeworkPathway = async (
     let allPendingAssignments: HomeworkPathwayAssignment[] = [];
     let pendingAssignmentsFetched = false;
     try {
-      const all = await Promise.race([
-        api.getPendingAssignments(currClass.id, student.id),
-        new Promise<never>((_, reject) => {
-          window.setTimeout(
-            () => reject(new Error('Homework request timed out')),
-            5000,
-          );
-        }),
-      ]);
+      let timeoutId: number | undefined;
+      const all = await (async () => {
+        try {
+          return await Promise.race([
+            api.getPendingAssignments(currClass.id, student.id),
+            new Promise<never>((_, reject) => {
+              timeoutId = window.setTimeout(
+                () => reject(new Error('Homework request timed out')),
+                5000,
+              );
+            }),
+          ]);
+        } finally {
+          if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+        }
+      })();
       if (!isCurrentRequest()) return;
       const pendingHomeworkAssignments = all.filter(
         (a: any) => a.type !== LIVE_QUIZ,
@@ -199,16 +173,17 @@ export const loadHomeworkPathway = async (
         [] as HomeworkPathwayAssignment[],
       );
       pendingAssignmentsFetched = true;
+      cacheHomeworkAssignments(student.id, currClass.id, allPendingAssignments);
     } catch (error) {
       logger.error('Failed to load pending assignments:', error);
     }
     if (!isCurrentRequest()) return;
 
     const pendingAssignmentsForCurrentView = effectiveSubjectId
-      ? allPendingAssignments.filter(
-          (assignment) =>
-            String(assignment.course_id) === String(effectiveSubjectId),
-        )
+      ? (getHomeworkCourseAssignments(
+          allPendingAssignments,
+          effectiveSubjectId,
+        ) ?? [])
       : allPendingAssignments;
 
     const currentPendingAssignmentIds = pendingAssignmentsForCurrentView
@@ -218,6 +193,7 @@ export const loadHomeworkPathway = async (
 
     if (isCurrentRequest() && pendingAssignmentsFetched) {
       syncPendingFinalHomeworkFlow(
+        student.id,
         allPendingAssignments.length === 0 && hasPendingHomeworkStickerFlow(),
       );
     }
@@ -239,7 +215,6 @@ export const loadHomeworkPathway = async (
     const isExistingPathInProgress =
       Boolean(existingPath) &&
       !existingPath?.isPlaceholderSnapshot &&
-      existingPathCurrentIndex > 0 &&
       existingPathCurrentIndex < (existingPath?.lessons.length ?? 0);
     const canAppendAssignmentsToExistingPath =
       Boolean(existingPath) &&
@@ -256,10 +231,22 @@ export const loadHomeworkPathway = async (
         String(currentAssignment.lesson_id) !== String(item.lesson_id),
       );
     });
+    const visibleAssignmentIds = new Set(
+      existingPath?.lessons
+        .map(getHomeworkAssignmentId)
+        .filter((id): id is string => id !== null) ?? [],
+    );
+    const hasUnshownPendingAssignment =
+      Boolean(existingPath && existingPath.lessons.length < 5) &&
+      pendingAssignmentsForCurrentView.some((assignment) => {
+        const id = getHomeworkAssignmentId(assignment);
+        return id !== null && !visibleAssignmentIds.has(id);
+      });
     const canReuseExistingPath =
       existingPath &&
       (hasPendingRewardTransition ||
         (!hasChangedVisibleLesson &&
+          !hasUnshownPendingAssignment &&
           pendingAssignmentsFetched &&
           (!hasCachedPendingAssignmentIds ||
             areStringArraysEqual(
@@ -590,6 +577,17 @@ export const loadHomeworkPathway = async (
 
     // Emit the path before loading box metadata in parallel.
     onPathReady(pathData);
+
+    if (pendingAssignmentsFetched && currClass.id) {
+      void refreshCachedHomeworkCoursePaths(
+        student.id,
+        currClass.id,
+        allPendingAssignments,
+        normalizeAssignment,
+      ).catch((error) => {
+        logger.warn('Failed to refresh cached Homework paths:', error);
+      });
+    }
 
     void syncBoxDetailsFromPath(pathData, subjectId);
   } catch (error) {

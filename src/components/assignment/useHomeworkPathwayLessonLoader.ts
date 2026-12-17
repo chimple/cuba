@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react';
+import { v4 as uuidv4 } from 'uuid';
 
 import {
   HOMEWORK_PATHWAY,
@@ -10,6 +11,17 @@ import {
 import { Util } from '../../utility/util';
 import logger from '../../utility/logger';
 import { hasPendingHomeworkStickerFlow } from '../../utility/homeworkStickerFlow';
+import {
+  cacheHomeworkAssignments,
+  getHomeworkAssignmentCourseId,
+  getHomeworkCourseAssignments,
+  persistHomeworkPath,
+} from './homeworkPathwayLocalCache';
+import type {
+  HomeworkPath,
+  HomeworkPathwayAssignment,
+  HomeworkPathwayItem,
+} from './homeworkPathwayHelpers';
 import {
   HomeworkPathLessonItem,
   HomeworkPathwayLesson,
@@ -40,6 +52,7 @@ export const useHomeworkPathwayLessonLoader = ({
   setHomeworkLessons,
 }: UseHomeworkPathwayLessonLoaderParams) => {
   const onHomeworkCompleteRef = useRef(onHomeworkComplete);
+  const fetchRequestIdRef = useRef(0);
   onHomeworkCompleteRef.current = onHomeworkComplete;
   const getPendingRewardTransition = useCallback(() => {
     const rawTransition = sessionStorage.getItem(
@@ -58,6 +71,8 @@ export const useHomeworkPathwayLessonLoader = ({
   }, []);
 
   const fetchHomeworkLessons = useCallback(async () => {
+    const requestId = ++fetchRequestIdRef.current;
+    const isCurrentRequest = () => requestId === fetchRequestIdRef.current;
     try {
       const hasPendingStickerFlow = hasPendingHomeworkStickerFlow();
       const rewardCompletedIndexRaw = sessionStorage.getItem(
@@ -174,9 +189,11 @@ export const useHomeworkPathwayLessonLoader = ({
         currClass?.id,
         currentStudent.id,
       );
+      if (!isCurrentRequest()) return;
       const pendingAssignments = all.filter((a) => a.type !== LIVE_QUIZ);
 
       if (!pendingAssignments || pendingAssignments.length === 0) {
+        cacheHomeworkAssignments(currentStudent.id, currClass.id, []);
         setHomeworkLessons([]);
         if (!hasPendingStickerFlow) {
           onHomeworkCompleteRef.current?.();
@@ -194,6 +211,7 @@ export const useHomeworkPathwayLessonLoader = ({
       for (const assignment of pendingAssignments) {
         if (!assignment.lesson_id) continue;
         const lesson = await getCachedLesson(assignment.lesson_id);
+        if (!isCurrentRequest()) return;
         const subjectId = lesson?.subject_id;
         if (!subjectId) continue;
         const playableAssignment = { ...assignment, lesson };
@@ -203,6 +221,7 @@ export const useHomeworkPathwayLessonLoader = ({
       }
 
       if (playablePendingAssignments.length === 0) {
+        cacheHomeworkAssignments(currentStudent.id, currClass.id, []);
         localStorage.removeItem(HOMEWORK_PATHWAY);
         setHomeworkLessons([]);
         if (!hasPendingStickerFlow) {
@@ -231,6 +250,7 @@ export const useHomeworkPathwayLessonLoader = ({
               currentStudent.id,
               subjectsWithMaxPending,
             );
+          if (!isCurrentRequest()) return;
           completedCountBySubject = completedCounts.reduce(
             (acc, { subject_id, completed_count }) => {
               acc[subject_id] = completed_count;
@@ -242,6 +262,7 @@ export const useHomeworkPathwayLessonLoader = ({
           logger.warn('Could not fetch completed counts (offline)', e);
         }
       }
+      if (!isCurrentRequest()) return;
 
       const selected = Util.pickFiveHomeworkLessons(
         playablePendingAssignments,
@@ -269,6 +290,7 @@ export const useHomeworkPathwayLessonLoader = ({
           return { ...assignment, lesson };
         }),
       );
+      if (!isCurrentRequest()) return;
       const playableLessons = lessonsWithDetails.filter(
         (lesson): lesson is NonNullable<(typeof lessonsWithDetails)[number]> =>
           lesson !== null,
@@ -283,14 +305,47 @@ export const useHomeworkPathwayLessonLoader = ({
         return;
       }
 
-      const newHomeworkPath = {
-        lessons: playableLessons,
+      cacheHomeworkAssignments(
+        currentStudent.id,
+        currClass.id,
+        playablePendingAssignments,
+      );
+      const pathLessons: HomeworkPathwayItem[] = playableLessons.map(
+        (assignment) => ({
+          assignment_id: assignment.id,
+          lesson_id: assignment.lesson_id ?? assignment.lesson.id,
+          chapter_id:
+            assignment.chapter_id ?? assignment.lesson.chapter_id ?? null,
+          course_id: getHomeworkAssignmentCourseId(assignment),
+          lesson: assignment.lesson,
+          raw_assignment: assignment as HomeworkPathwayAssignment,
+        }),
+      );
+      const pathCourseId = pathLessons[0]?.course_id;
+      const newHomeworkPath: HomeworkPath = {
+        path_id: uuidv4(),
+        lessons: pathLessons,
         currentIndex: 0,
+        pendingAssignmentIds: (
+          getHomeworkCourseAssignments(
+            playablePendingAssignments,
+            String(pathCourseId ?? ''),
+          ) ?? []
+        )
+          .map((assignment) => assignment.id)
+          .filter((id): id is string => Boolean(id))
+          .map(String),
       };
 
-      localStorage.setItem(HOMEWORK_PATHWAY, JSON.stringify(newHomeworkPath));
+      persistHomeworkPath(
+        currentStudent.id,
+        currClass.id,
+        newHomeworkPath,
+        true,
+      );
       setHomeworkLessons(playableLessons);
     } catch (error) {
+      if (!isCurrentRequest()) return;
       logger.error('Failed to fetch homework lessons:', error);
       setHomeworkLessons([]);
     }

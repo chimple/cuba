@@ -357,7 +357,7 @@
 
 .skeleton-homework-pathway-fruit-node {
   filter: grayscale(1) brightness(0.58);
-  animation: skeleton-homework-fruit-wave 1.8s ease-in-out infinite;
+  animation: skeleton-homework-fruit-wave 500ms ease-in-out infinite;
 }
 
 @keyframes skeleton-homework-fruit-wave {

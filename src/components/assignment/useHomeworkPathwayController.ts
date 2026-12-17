@@ -1,19 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
-import { v4 as uuidv4 } from 'uuid';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ServiceConfig } from '../../services/ServiceConfig';
 import {
-  EVENTS,
   HOMEWORK_PATHWAY_DROPDOWN,
   HOMEWORK_PATHWAY,
   STICKER_BOOK_CELEBRATION_POPUP_ENABLED,
   STICKER_BOOK_COMPLETION_POPUP,
   TableTypes,
-  LIVE_QUIZ,
 } from '../../common/constants';
 import { Util } from '../../utility/util';
 import { useGbContext } from '../../growthbook/Growthbook';
 import { useFeatureIsOn } from '@growthbook/growthbook-react';
 import logger from '../../utility/logger';
+import {
+  buildTemporaryStickerHomeworkPath,
+  getPathSignature,
+  getStoredHomeworkSubject,
+  syncHomeworkBoxDetailsFromPath,
+  updateHomeworkStarCount,
+  saveHomeworkPathWithEvent,
+} from './homeworkPathwayControllerHelpers';
 import {
   clearPendingHomeworkStickerFlow,
   clearPendingHomeworkStickerPreviewState,
@@ -22,7 +27,6 @@ import {
   setPendingFinalHomeworkStickerFlow,
 } from '../../utility/homeworkStickerFlow';
 import {
-  areStringArraysEqual,
   buildAndSaveInitialHomeworkPath,
   filterPlayableHomeworkItems,
   fetchLessonsById,
@@ -34,6 +38,13 @@ import {
 } from './homeworkPathwayHelpers';
 import { loadHomeworkPathway } from './HomeworkPathway.loader';
 import { normalizeHomeworkPathwayAssignment } from './normalizeHomeworkPathwayAssignment';
+import {
+  HOMEWORK_COURSE_PATH_UPDATED,
+  getCachedHomeworkCourseState,
+  isHomeworkCoursePathCurrent,
+  markHomeworkAssignmentsCacheStale,
+  persistHomeworkPath,
+} from './homeworkPathwayLocalCache';
 
 const HOMEWORK_REWARD_COMPLETED_INDEX_KEY = 'homework_reward_completed_index';
 const PENDING_HOMEWORK_REWARD_TRANSITION_KEY =
@@ -44,6 +55,7 @@ interface HomeworkPathwayProps {
   onPlayMoreHomework?: () => void;
   refreshToken?: number;
   classId?: string | null;
+  isLessonReturn?: boolean;
 }
 
 export const useHomeworkPathwayController = ({
@@ -51,6 +63,7 @@ export const useHomeworkPathwayController = ({
   onPlayMoreHomework,
   refreshToken,
   classId,
+  isLessonReturn = false,
 }: HomeworkPathwayProps) => {
   const api = ServiceConfig.getI().apiHandler;
   const [loading, setLoading] = useState<boolean>(true);
@@ -79,14 +92,16 @@ export const useHomeworkPathwayController = ({
   const isStickerBookCompletionPopupOn = useFeatureIsOn(
     STICKER_BOOK_COMPLETION_POPUP,
   );
-  const [selectedSubject, setSelectedSubject] = useState<string | null>(null);
+  const [selectedSubject, setSelectedSubject] = useState<string | null>(() =>
+    isLessonReturn ? getStoredHomeworkSubject() : null,
+  );
   const [isHomeworkComplete, setIsHomeworkComplete] =
     useState(initiallyNoHomework);
 
   useEffect(() => {
     if (initiallyNoHomework) setIsHomeworkComplete(true);
   }, [initiallyNoHomework]);
-  const activeSubjectRef = useRef<string | null>(null);
+  const activeSubjectRef = useRef<string | null>(selectedSubject);
   const subjectChangeRequestRef = useRef(0);
   const pathwayRequestRef = useRef(0);
   const boxDetailsRequestRef = useRef(0);
@@ -94,6 +109,87 @@ export const useHomeworkPathwayController = ({
   const lastPathSignatureRef = useRef<string | null>(null);
   const activeClassId =
     classId === undefined ? Util.getCurrentClass()?.id : classId;
+
+  useEffect(() => {
+    if (!currentStudent?.id || !activeClassId) return;
+    const handleCachedPathUpdate = (event: Event) => {
+      const {
+        studentId,
+        classId: updatedClassId,
+        path,
+      } = (
+        event as CustomEvent<{
+          studentId: string;
+          classId: string;
+          path: HomeworkPath;
+        }>
+      ).detail;
+      if (
+        studentId !== currentStudent.id ||
+        updatedClassId !== activeClassId ||
+        hasPendingHomeworkStickerFlow() ||
+        hasPendingHomeworkStickerSession()
+      )
+        return;
+
+      const activePathStr = localStorage.getItem(HOMEWORK_PATHWAY);
+      if (activePathStr) {
+        try {
+          const activePath = JSON.parse(activePathStr) as HomeworkPath;
+          if (activePath.lessons?.length > activePath.currentIndex) return;
+        } catch {
+          // A damaged active path must not block a freshly built path.
+        }
+      }
+      const courseId = path.lessons[0]?.course_id;
+      if (!courseId) return;
+      if (
+        activeSubjectRef.current &&
+        activeSubjectRef.current !== String(courseId)
+      ) {
+        return;
+      }
+      const signature = getPathSignature(path);
+      if (lastPathSignatureRef.current === signature) return;
+      pathwayRequestRef.current += 1;
+      localStorage.setItem(HOMEWORK_PATHWAY, JSON.stringify(path));
+      activeSubjectRef.current = String(courseId);
+      setSelectedSubject(String(courseId));
+      setLoadedStudentId(studentId);
+      setCurrentIndex(path.currentIndex);
+      setIsHomeworkComplete(false);
+      setIsChangingSubject(false);
+      setLoading(false);
+      lastPathSignatureRef.current = signature;
+      setRefreshKey((previous) => previous + 1);
+      void syncBoxDetailsFromPath(path, String(courseId));
+    };
+    window.addEventListener(
+      HOMEWORK_COURSE_PATH_UPDATED,
+      handleCachedPathUpdate,
+    );
+    return () =>
+      window.removeEventListener(
+        HOMEWORK_COURSE_PATH_UPDATED,
+        handleCachedPathUpdate,
+      );
+  }, [currentStudent?.id, activeClassId]);
+
+  // HomeworkPathway can remain mounted while the player is open. Restore the
+  // course recorded in the returned path before the browser paints the page,
+  // so the dropdown never briefly shows the previous course.
+  useLayoutEffect(() => {
+    if (!isLessonReturn) return;
+    const storedSubject = getStoredHomeworkSubject();
+    if (!storedSubject) return;
+    if (
+      storedSubject !== selectedSubject ||
+      storedSubject !== activeSubjectRef.current
+    ) {
+      activeSubjectRef.current = storedSubject;
+      setSelectedSubject(storedSubject);
+    }
+  }, [isLessonReturn, refreshToken, selectedSubject]);
 
   useEffect(() => {
     if (isStickerBookCelebrationPopupOn) return;
@@ -114,63 +210,20 @@ export const useHomeworkPathwayController = ({
       setLoading(false);
       return;
     }
-    updateStarCount(currentStudent);
+    void updateHomeworkStarCount(currentStudent, api, setFrom, setTo);
     fetchHomeworkPathway(
       currentStudent,
       activeSubjectRef.current || selectedSubject || undefined,
+      Boolean(refreshToken) && !isLessonReturn,
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     currentStudent?.id,
     activeClassId,
     isDropdownAlwaysEnabled,
+    isLessonReturn,
     refreshToken,
   ]);
-
-  const updateStarCount = async (currentStudent: TableTypes<'user'>) => {
-    if (!currentStudent?.id) return;
-
-    const studentId = currentStudent.id;
-    const dbStars = currentStudent.stars || 0;
-
-    // ⭐ Local-first: read from localStorage (STARS_COUNT/LATEST_STARS) via Util,
-    // fallback to DB value if nothing stored.
-    const localStars = Util.getLocalStarsForStudent(studentId, dbStars);
-
-    // Decide animation range
-    let fromVal = localStars;
-    let toVal = localStars;
-
-    if (localStars < dbStars) {
-      // DB has more stars (e.g. user played on another device) → animate up to DB
-      fromVal = localStars;
-      toVal = dbStars;
-
-      // Sync local storage to DB value so future reads start at correct value
-      Util.setLocalStarsForStudent(studentId, dbStars);
-    } else if (localStars > dbStars) {
-      // Local is ahead of the DB (offline play / UI already bumped)
-      // For UI we animate from DB → local (if you want that effect)
-      fromVal = dbStars;
-      toVal = localStars;
-    }
-
-    setFrom(fromVal);
-    setTo(toVal);
-
-    // Best-effort: if local is ahead, push to backend when online.
-    // This keeps DB in sync but UI never waits on it.
-    try {
-      if (
-        typeof navigator === 'undefined' ||
-        (navigator && navigator.onLine && localStars > dbStars)
-      ) {
-        await api.updateStudentStars(studentId, localStars);
-      }
-    } catch (err) {
-      logger.error('[Stars sync] Failed to sync stars with backend', err);
-    }
-  };
 
   const onSubjectChange = (subjectId: string): Promise<void> => {
     if (subjectId === selectedSubject && !isChangingSubject) {
@@ -190,6 +243,52 @@ export const useHomeworkPathwayController = ({
       let pathwayRequestId: number | null = null;
       try {
         if (currentStudent) {
+          const currentClassId = activeClassId ?? '';
+          const {
+            path: cachedPath,
+            assignments: localAssignments,
+            isCurrent: cachedPathIsCurrent,
+          } = currentClassId
+            ? getCachedHomeworkCourseState(
+                currentStudent.id,
+                currentClassId,
+                subjectId,
+              )
+            : { path: undefined, assignments: undefined, isCurrent: false };
+          const localPath =
+            (cachedPathIsCurrent ? cachedPath : undefined) ??
+            (localAssignments?.length
+              ? await buildAndSaveInitialHomeworkPath(
+                  api,
+                  currentStudent,
+                  localAssignments,
+                  subjectId,
+                  normalizeAssignment,
+                  saveHomeworkPath,
+                  setSelectedSubject,
+                  () => requestId === subjectChangeRequestRef.current,
+                )
+              : null);
+          if (requestId !== subjectChangeRequestRef.current) return;
+          if (localPath?.lessons.length) {
+            persistHomeworkPath(
+              currentStudent.id,
+              currentClassId,
+              localPath,
+              true,
+            );
+            lastPathSignatureRef.current = getPathSignature(localPath);
+            setLoadedStudentId(currentStudent.id);
+            const localPathIsCurrent = isHomeworkCoursePathCurrent(
+              localPath,
+              localAssignments,
+            );
+            if (localPathIsCurrent) {
+              setRefreshKey((previous) => previous + 1);
+              setIsChangingSubject(false);
+              void syncBoxDetailsFromPath(localPath, subjectId);
+            }
+          }
           const pathwayRequest = fetchHomeworkPathway(
             currentStudent,
             subjectId,
@@ -209,104 +308,51 @@ export const useHomeworkPathwayController = ({
     })();
   };
 
-  const buildTemporaryStickerHomeworkPath = async (
-    currClassId: string,
-    preferredCourseId?: string,
-  ): Promise<HomeworkPath | null> => {
-    try {
-      const classCourses = await api.getCoursesForClassStudent(currClassId);
-      const selectedCourse =
-        classCourses.find((course) => course.id === preferredCourseId) ||
-        classCourses[0];
-
-      if (!selectedCourse?.id) return null;
-
-      const placeholderLessons = Array.from({ length: 5 }, (_, index) => ({
-        assignment_id: `sticker-placeholder-${index + 1}`,
-        lesson_id: `sticker-placeholder-${index + 1}`,
-        chapter_id: '',
-        course_id: selectedCourse.id,
-        lesson: {
-          id: `sticker-placeholder-${index + 1}`,
-          name: selectedCourse.name || 'Homework',
-          image: 'assets/icons/NextNodeIcon.svg',
-          plugin_type: 'lido',
-        } as TableTypes<'lesson'>,
-      }));
-
-      return {
-        path_id: uuidv4(),
-        lessons: placeholderLessons,
-        currentIndex: placeholderLessons.length,
-        pendingAssignmentIds: [],
-        isPlaceholderSnapshot: true,
-      };
-    } catch (error) {
-      logger.error(
-        '[HomeworkPathway] Failed to build temporary sticker homework path',
-        error,
-      );
-      return null;
-    }
-  };
-
   const normalizeAssignment = (assignment: HomeworkPathwayAssignment) =>
     normalizeHomeworkPathwayAssignment(assignment, api);
 
-  const syncBoxDetailsFromPath = async (
-    path: HomeworkPath,
-    subjectId?: string,
-  ) => {
-    if (!path.lessons || path.lessons.length === 0) {
-      return;
-    }
-
-    const idx = path.isPlaceholderSnapshot
-      ? 0
-      : Math.min(Math.max(path.currentIndex ?? 0, 0), path.lessons.length - 1);
-    const currentObj = path.lessons[idx];
-
-    if (!currentObj) return;
-
-    const lessonName = currentObj.lesson?.name || 'Lesson';
-    let chapterName = 'Chapter';
-    let courseCode: string | undefined;
-    const requestId = ++boxDetailsRequestRef.current;
-
-    // Show the selected lesson immediately; chapter/course metadata can arrive
-    // after the pathway has become interactive.
-    setBoxDetails({ cName: chapterName, lName: lessonName, courseCode });
-
-    try {
-      const resolvedSubjectId = subjectId ?? currentObj.course_id ?? null;
-      const [chapter, course] = await Promise.all([
-        currentObj.chapter_id
-          ? api.getChapterById(currentObj.chapter_id)
-          : Promise.resolve(null),
-        resolvedSubjectId
-          ? api.getCourse(resolvedSubjectId)
-          : Promise.resolve(null),
-      ]);
-      if (requestId !== boxDetailsRequestRef.current) return;
-      chapterName = chapter?.name || chapterName;
-      courseCode = course?.code ?? undefined;
-    } catch (error) {
-      if (requestId !== boxDetailsRequestRef.current) return;
-      logger.error('Failed fetching chapter details', error);
-    }
-
-    if (requestId !== boxDetailsRequestRef.current) return;
-    setBoxDetails({
-      cName: chapterName,
-      lName: lessonName,
-      courseCode,
-    });
-  };
+  const syncBoxDetailsFromPath = (path: HomeworkPath, subjectId?: string) =>
+    syncHomeworkBoxDetailsFromPath(
+      api,
+      path,
+      subjectId,
+      boxDetailsRequestRef,
+      setBoxDetails,
+    );
 
   const fetchHomeworkPathway = (
     student: TableTypes<'user'>,
     subjectId?: string,
+    preferCachedPath = false,
   ): Promise<void> => {
+    if (preferCachedPath && subjectId && activeClassId) {
+      const { path: cachedPath, isCurrent: cachedPathIsCurrent } =
+        getCachedHomeworkCourseState(student.id, activeClassId, subjectId);
+
+      if (cachedPathIsCurrent && cachedPath) {
+        activeSubjectRef.current = subjectId;
+        setSelectedSubject(subjectId);
+        persistHomeworkPath(student.id, activeClassId, cachedPath, true);
+        setLoadedStudentId(student.id);
+        setCurrentIndex(cachedPath.currentIndex ?? 0);
+        setIsHomeworkComplete(false);
+        setIsChangingSubject(false);
+        if (isDropdownAlwaysEnabled) {
+          setIsDropdownDisabled(false);
+        } else {
+          setIsDropdownDisabled((cachedPath.currentIndex ?? 0) > 0);
+        }
+        const signature = getPathSignature(cachedPath);
+        if (lastPathSignatureRef.current !== signature) {
+          setRefreshKey((previous) => previous + 1);
+        }
+        lastPathSignatureRef.current = signature;
+        void syncBoxDetailsFromPath(cachedPath, subjectId);
+      } else {
+        setIsChangingSubject(true);
+      }
+    }
+
     const requestId = ++pathwayRequestRef.current;
     const isCurrentRequest = () => requestId === pathwayRequestRef.current;
 
@@ -332,7 +378,15 @@ export const useHomeworkPathwayController = ({
                 isCurrentRequest,
               )
             : Promise.resolve(null),
-        buildTemporaryStickerHomeworkPath,
+        buildTemporaryStickerHomeworkPath: (
+          currClassId: string,
+          preferredCourseId?: string,
+        ) =>
+          buildTemporaryStickerHomeworkPath(
+            api,
+            currClassId,
+            preferredCourseId,
+          ),
         isDropdownAlwaysEnabled,
         normalizeAssignment,
         selectedSubject,
@@ -356,15 +410,8 @@ export const useHomeworkPathwayController = ({
         onPathReady: (path: HomeworkPath) => {
           if (!isCurrentRequest()) return;
           setLoadedStudentId(student.id);
-          const signature = JSON.stringify({
-            currentIndex: path.currentIndex,
-            isPlaceholderSnapshot: path.isPlaceholderSnapshot,
-            lessons: path.lessons.map((item) => [
-              item.assignment_id,
-              item.lesson_id,
-              item.course_id,
-            ]),
-          });
+          persistHomeworkPath(student.id, activeClassId, path);
+          const signature = getPathSignature(path);
           if (
             lastPathSignatureRef.current !== null &&
             lastPathSignatureRef.current !== signature
@@ -387,41 +434,8 @@ export const useHomeworkPathwayController = ({
       subjectId,
     );
   };
-  const saveHomeworkPath = async (
-    student: TableTypes<'user'>,
-    path: HomeworkPath,
-  ) => {
-    localStorage.setItem(HOMEWORK_PATHWAY, JSON.stringify(path));
-
-    if (!path.lessons || path.lessons.length < 5) {
-      return;
-    }
-
-    const assignmentIds = (path.lessons || []).map(
-      (lesson) => lesson.assignment_id ?? null,
-    );
-
-    // Build compact list of up to 5 assignment ids with explicit keys (assignment_id_1 .. 5)
-    const assignmentSlots: Record<string, string | null> = {};
-    for (let i = 0; i < 5; i++) {
-      assignmentSlots[`assignment_id_${i + 1}`] = assignmentIds[i] ?? null;
-    }
-
-    const eventData = {
-      user_id: student.id,
-      path_id: path.path_id,
-      current_course_id: path.lessons?.[0]?.course_id ?? null,
-      current_lesson_id: path.lessons?.[0]?.lesson_id ?? null,
-      current_chapter_id: path.lessons?.[0]?.chapter_id ?? null,
-      total_lessons_in_path: path.lessons?.length ?? 0,
-      lesson_ids: path.lessons?.map((lesson) => lesson.lesson_id ?? null) ?? [],
-      assignment_ids: assignmentIds,
-      created_at: new Date().toISOString(),
-      ...assignmentSlots,
-    };
-
-    Util.logEvent(EVENTS.HOMEWORK_PATHWAY_CREATED, eventData);
-  };
+  const saveHomeworkPath = (student: TableTypes<'user'>, path: HomeworkPath) =>
+    saveHomeworkPathWithEvent(student, path, activeClassId);
 
   // ✅ New handler for clicking the disabled dropdown wrapper
   const handleDropdownWrapperClick = () => {
@@ -503,8 +517,13 @@ export const useHomeworkPathwayController = ({
               isStickerBookCompletionPopupOn) &&
             hasPendingHomeworkStickerSession();
 
+          path.currentIndex = newIndex;
+          if (activeClassId) {
+            persistHomeworkPath(student.id, activeClassId, path);
+            markHomeworkAssignmentsCacheStale(student.id, activeClassId);
+          }
+
           if (hasPendingStickerFlow) {
-            path.currentIndex = newIndex;
             await saveHomeworkPath(student, path);
             setCurrentIndex(newIndex);
             if (!isDropdownAlwaysEnabled) {

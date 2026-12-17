@@ -23,6 +23,7 @@ import { updateLocalAttributes } from '../growthbook/Growthbook';
 import PopupManager from '../components/GenericPopUp/GenericPopUpManager';
 import { GENERIC_POP_UP } from '../common/constants';
 import { useFeatureIsOn, useFeatureValue } from '@growthbook/growthbook-react';
+import { getCachedHomeworkAssignments } from '../components/assignment/homeworkPathwayCacheStore';
 
 const mockHistoryReplace = jest.fn();
 const mockHistoryPush = jest.fn();
@@ -504,6 +505,32 @@ describe('Home page (Home tab)', () => {
     expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
   });
 
+  test('refreshes the Homework badge after returning from a Home lesson', async () => {
+    mockLocationState = { fromLido: true, learning_path: true };
+    mockApi.getPendingAssignments.mockResolvedValue([
+      {
+        id: 'homework-1',
+        type: 'HOMEWORK',
+        lesson_id: 'lesson-1',
+        course_id: 'course-1',
+      },
+    ]);
+    mockApi.getLesson.mockResolvedValue({
+      id: 'lesson-1',
+      subject_id: 'course-1',
+    });
+
+    render(<Home />);
+
+    expect(screen.getByTestId('learning-pathway')).toBeInTheDocument();
+    expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByTestId('header-assignment-count')).toHaveTextContent(
+        '1',
+      ),
+    );
+  });
+
   // Covers: navigates to subjects tab from header icon
 
   test('navigates to subjects tab from header icon', async () => {
@@ -879,6 +906,61 @@ describe('Home page (Home tab)', () => {
         'stu-1',
       );
     });
+  });
+
+  test('does not let an older Home fetch overwrite newer cached homework', async () => {
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'home-cache-race-student',
+      language_id: 'lang-1',
+      stars: 2,
+    });
+    let finishOlderFetch!: (assignments: Record<string, unknown>[]) => void;
+    mockApi.getPendingAssignments
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishOlderFetch = resolve;
+          }),
+      )
+      .mockResolvedValueOnce([
+        {
+          id: 'new-assignment',
+          type: 'HOMEWORK',
+          lesson_id: 'new-lesson',
+          course_id: 'course-1',
+        },
+      ]);
+    mockApi.getLesson.mockImplementation(async (lessonId: string) => ({
+      id: lessonId,
+      subject_id: 'course-1',
+    }));
+
+    render(<Home />);
+    await waitFor(() =>
+      expect(mockApi.getPendingAssignments).toHaveBeenCalledTimes(1),
+    );
+    act(() => mockApi.assignmentListner.mock.calls[0][1]());
+    await waitFor(() =>
+      expect(
+        getCachedHomeworkAssignments('home-cache-race-student', 'class-1')?.[0]
+          ?.id,
+      ).toBe('new-assignment'),
+    );
+
+    await act(async () =>
+      finishOlderFetch([
+        {
+          id: 'old-assignment',
+          type: 'HOMEWORK',
+          lesson_id: 'old-lesson',
+          course_id: 'course-1',
+        },
+      ]),
+    );
+    expect(
+      getCachedHomeworkAssignments('home-cache-race-student', 'class-1')?.[0]
+        ?.id,
+    ).toBe('new-assignment');
   });
 
   test('excludes stale homework assignments from the header assignment count', async () => {

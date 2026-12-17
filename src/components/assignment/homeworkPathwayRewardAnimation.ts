@@ -8,6 +8,26 @@ import {
 import { Util } from '../../utility/util';
 import logger from '../../utility/logger';
 import { hasPendingHomeworkStickerFlow } from '../../utility/homeworkStickerFlow';
+import {
+  getCachedHomeworkCoursePath,
+  getHomeworkPathCourseId,
+  markHomeworkAssignmentsCacheStale,
+  removeCachedHomeworkCoursePathForPath,
+} from './homeworkPathwayCacheStore';
+import type { HomeworkPath } from './homeworkPathwayHelpers';
+
+const getPathLessonSignature = (
+  path?: { lessons?: HomeworkPath['lessons'] } | null,
+) =>
+  Array.isArray(path?.lessons)
+    ? JSON.stringify(
+        path.lessons.map((lesson) => [
+          lesson.assignment_id ?? lesson.id ?? '',
+          lesson.lesson_id ?? lesson.lesson?.id ?? '',
+          lesson.course_id ?? lesson.lesson?.course_id ?? '',
+        ]),
+      )
+    : null;
 
 export async function runHomeworkPathwayRewardAnimation(params: any) {
   const {
@@ -45,6 +65,25 @@ export async function runHomeworkPathwayRewardAnimation(params: any) {
     signal,
     onSettled,
   } = params;
+
+  const animatedPathSignature = getPathLessonSignature({
+    lessons: lessonsToRender,
+  });
+  let animatedPathId: string | null = null;
+  try {
+    const initialPath = JSON.parse(
+      localStorage.getItem(HOMEWORK_PATHWAY) ?? 'null',
+    ) as HomeworkPath | null;
+    if (
+      initialPath &&
+      animatedPathSignature !== null &&
+      getPathLessonSignature(initialPath) === animatedPathSignature
+    ) {
+      animatedPathId = initialPath.path_id ?? null;
+    }
+  } catch {
+    // A malformed path must not prevent the reward animation from running.
+  }
 
   let rewardForeignObject: SVGForeignObjectElement | null = null;
   let mascotTransitionCleanup: (() => void) | null = null;
@@ -323,7 +362,53 @@ export async function runHomeworkPathwayRewardAnimation(params: any) {
           sessionStorage.removeItem(PENDING_HOMEWORK_REWARD_TRANSITION_KEY);
           if (isFinalRewardTransition) {
             if (!hasPendingHomeworkStickerFlow()) {
-              localStorage.removeItem(HOMEWORK_PATHWAY);
+              const studentId = Util.getCurrentStudent()?.id;
+              const classId = Util.getCurrentClass()?.id;
+              const storedPathRaw = localStorage.getItem(HOMEWORK_PATHWAY);
+              let completedPath: HomeworkPath | null = null;
+              try {
+                completedPath = storedPathRaw
+                  ? (JSON.parse(storedPathRaw) as HomeworkPath)
+                  : null;
+              } catch {
+                // A damaged active path must not block its own cleanup.
+              }
+              const isStillTheAnimatedPath = Boolean(
+                completedPath &&
+                animatedPathSignature !== null &&
+                getPathLessonSignature(completedPath) ===
+                  animatedPathSignature &&
+                (animatedPathId
+                  ? completedPath.path_id === animatedPathId
+                  : !completedPath.path_id),
+              );
+              if (isStillTheAnimatedPath) {
+                if (studentId && classId) {
+                  const courseId = getHomeworkPathCourseId(completedPath);
+                  const cachedPath = courseId
+                    ? getCachedHomeworkCoursePath(studentId, classId, courseId)
+                    : undefined;
+                  const cachedPathIsStillCompleted = Boolean(
+                    cachedPath &&
+                    getPathLessonSignature(cachedPath) ===
+                      animatedPathSignature &&
+                    (animatedPathId
+                      ? cachedPath.path_id === animatedPathId
+                      : !cachedPath.path_id),
+                  );
+                  if (!cachedPath || cachedPathIsStillCompleted) {
+                    markHomeworkAssignmentsCacheStale(studentId, classId);
+                    if (cachedPathIsStillCompleted) {
+                      removeCachedHomeworkCoursePathForPath(
+                        studentId,
+                        classId,
+                        completedPath,
+                      );
+                    }
+                  }
+                }
+                localStorage.removeItem(HOMEWORK_PATHWAY);
+              }
             }
           } else {
             await animateChimpleMovement();

@@ -91,6 +91,26 @@ test('fills a Homework placeholder with the completed fruit icon', () => {
   expect(activeIcon).toHaveStyle({ opacity: '0' });
 });
 
+test('keeps the painted mascot in a Homework return snapshot', () => {
+  const svg = svgNode('svg');
+  const foreignObject = svgNode('foreignObject');
+  const wrapper = document.createElement('div');
+  const canvas = document.createElement('canvas');
+  jest.spyOn(canvas, 'toDataURL').mockReturnValue('data:image/png;base64,AA==');
+  wrapper.appendChild(canvas);
+  foreignObject.appendChild(wrapper);
+  svg.appendChild(foreignObject);
+
+  savePathwayReturnScene('homework', 'painted-mascot-student', svg);
+
+  const snapshot = getPathwayReturnScene('homework', 'painted-mascot-student');
+  expect(snapshot?.querySelector('canvas')).toBeNull();
+  expect(snapshot?.querySelector('img')).toHaveAttribute(
+    'src',
+    'data:image/png;base64,AA==',
+  );
+});
+
 test('shifts every visible played icon to the next lesson immediately', () => {
   const svg = svgNode('svg');
   const icons = ['first.svg', 'second.svg', 'third.svg'].map((href) => {
