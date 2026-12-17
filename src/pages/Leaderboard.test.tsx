@@ -1532,6 +1532,7 @@ describe('Leaderboard', () => {
   it('shows all core leaderboard ui content consistently on screen', async () => {
     const view = render(<Leaderboard />);
 
+    expect(await view.findByText('Weekly Topper')).toBeInTheDocument();
     expect(await view.findByText('Switch Profile')).toBeInTheDocument();
     expect(
       view.getByRole('button', { name: LEADERBOARDHEADERLIST.LEADERBOARD }),
@@ -1548,7 +1549,6 @@ describe('Leaderboard', () => {
     expect(view.getAllByText('Lessons Played').length).toBeGreaterThan(0);
     expect(view.getAllByText('Score').length).toBeGreaterThan(0);
     expect(view.getAllByText('Time Spent').length).toBeGreaterThan(0);
-    expect(view.getByText('Weekly Topper')).toBeInTheDocument();
   });
 
   // 9b) 200+ rows should render for weekly/monthly/all-time and stay scrollable.
