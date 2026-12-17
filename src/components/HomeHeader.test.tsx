@@ -13,7 +13,7 @@ import { Util } from '../utility/util';
 import { schoolUtil } from '../utility/schoolUtil';
 import { HOMEHEADERLIST, MODES } from '../common/constants';
 import logger from '../utility/logger';
-import { useFeatureIsOn } from '@growthbook/growthbook-react';
+import { useFeatureIsOn, useFeatureValue } from '@growthbook/growthbook-react';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (s: string) => s }),
@@ -40,6 +40,7 @@ jest.mock('../utility/util');
 jest.mock('../utility/schoolUtil');
 jest.mock('@growthbook/growthbook-react', () => ({
   useFeatureIsOn: jest.fn(),
+  useFeatureValue: jest.fn(),
 }));
 
 const mockApi = {
@@ -73,6 +74,9 @@ describe('HomeHeader', () => {
     (schoolUtil.getCurrMode as jest.Mock).mockResolvedValue(MODES.PARENT);
     mockApi.isStudentLinked.mockResolvedValue(true);
     (useFeatureIsOn as jest.Mock).mockReturnValue(true);
+    (useFeatureValue as jest.Mock).mockImplementation(
+      (_key: string, fallback: unknown) => fallback,
+    );
   });
 
   afterEach(() => {
@@ -110,6 +114,17 @@ describe('HomeHeader', () => {
       expect(
         screen.getByTestId(`header-icon-${HOMEHEADERLIST.PROFILE}`),
       ).toBeInTheDocument();
+    });
+  });
+
+  test('hides subjects icon when the GrowthBook flag is disabled', async () => {
+    (useFeatureValue as jest.Mock).mockReturnValue(false);
+    renderHeader();
+
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId(`header-icon-${HOMEHEADERLIST.SUBJECTS}`),
+      ).not.toBeInTheDocument();
     });
   });
 

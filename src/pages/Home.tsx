@@ -8,6 +8,8 @@ import BadgeCelebrationModal from '../components/badges/BadgeCelebrationModal';
 import { PENDING_BADGE_MILESTONE_KEY } from '../common/Badges/badgeProgress';
 import type { BadgeAnalyticsProgress } from '../common/Badges/badgeAnalytics';
 import { Util } from '../utility/util';
+import { useFeatureValue } from '@growthbook/growthbook-react';
+import { HOME_SUBJECT_BUTTON_ENABLED } from '../common/constants';
 import LearningPathway from '../components/LearningPathway';
 import './Home.css';
 
@@ -17,6 +19,10 @@ const LiveQuiz = lazy(() => import('./LiveQuiz'));
 const SearchLesson = lazy(() => import('./SearchLesson'));
 
 const Home = () => {
+  const showHomeSubjectButton = useFeatureValue<boolean>(
+    HOME_SUBJECT_BUTTON_ENABLED,
+    true,
+  );
   const location = useLocation<{
     fromLido?: boolean;
     fromLiveQuiz?: boolean;
@@ -209,7 +215,8 @@ const Home = () => {
             <Suspense
               fallback={<SkeltonLoading isLoading header={currentHeader} />}
             >
-              {currentHeader === HOMEHEADERLIST.SUBJECTS && <Subjects />}
+              {currentHeader === HOMEHEADERLIST.SUBJECTS &&
+                showHomeSubjectButton && <Subjects />}
 
               {keepAssignmentMounted && (
                 <div
