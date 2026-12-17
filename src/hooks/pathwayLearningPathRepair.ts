@@ -140,7 +140,6 @@ export const ensurePlayableLearningPath = async ({
   const nextCourseList = [...courseList];
   let currentCourseIndex = learningPath.courses.currentCourseIndex ?? 0;
   let updated = false;
-  const coursesToRemove = new Set<number>();
 
   for (const courseIndex of courseResolutionOrder) {
     const course = nextCourseList[courseIndex];
@@ -159,13 +158,12 @@ export const ensurePlayableLearningPath = async ({
     }
 
     const hasPathContent = hasCoursePathContent(nextCourseList[courseIndex]);
-    const shouldRemoveEmptyCourse =
-      !hasPathContent &&
-      (!course.framework_id || sanitizedCourse.removedUnassignedAssessments);
-
-    if (shouldRemoveEmptyCourse) {
-      coursesToRemove.add(courseIndex);
-      updated = true;
+    if (!hasPathContent) {
+      // Keep framework-less courses in the pathway. Their invalid assessment
+      // may have been removed, but the course should remain selectable while
+      // normal lesson recommendations are resolved.
+      if (courseIndex === currentCourseIndex && !course.framework_id) break;
+      if (!allowCourseSwitch && courseIndex === currentCourseIndex) break;
       continue;
     }
 
@@ -176,31 +174,6 @@ export const ensurePlayableLearningPath = async ({
       }
       break;
     }
-
-    if (!allowCourseSwitch && courseIndex === currentCourseIndex) {
-      break;
-    }
-  }
-
-  if (coursesToRemove.size > 0) {
-    const previousCurrentCourseIndex = currentCourseIndex;
-    const filteredCourseList = nextCourseList.filter(
-      (_course, index) => !coursesToRemove.has(index),
-    );
-
-    if (coursesToRemove.has(previousCurrentCourseIndex)) {
-      const nextPlayableIndex = filteredCourseList.findIndex((course) =>
-        hasCoursePathContent(course),
-      );
-      currentCourseIndex = nextPlayableIndex >= 0 ? nextPlayableIndex : 0;
-    } else {
-      currentCourseIndex = nextCourseList
-        .slice(0, previousCurrentCourseIndex)
-        .filter((_course, index) => !coursesToRemove.has(index)).length;
-    }
-
-    nextCourseList.length = 0;
-    nextCourseList.push(...filteredCourseList);
   }
 
   const currentCourse = nextCourseList[currentCourseIndex] ?? null;
