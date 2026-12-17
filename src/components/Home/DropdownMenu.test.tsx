@@ -337,7 +337,7 @@ describe('DropdownMenu', () => {
     dispatchSpy.mockRestore();
   });
 
-  test('shows the saved learning course before course metadata refreshes', () => {
+  test('shows the saved learning course after course metadata refreshes', async () => {
     (Util.getCurrentStudent as jest.Mock).mockReturnValue({
       id: 'learning-preview-student',
       learning_path: JSON.stringify({
@@ -347,10 +347,33 @@ describe('DropdownMenu', () => {
         },
       }),
     });
-    mockApi.getCourse.mockReturnValue(new Promise(() => {}));
+    let resolveCourse!: (course: {
+      id: string;
+      name: string;
+      framework_id: string;
+    }) => void;
+    mockApi.getCourse.mockReturnValue(
+      new Promise<{
+        id: string;
+        name: string;
+        framework_id: string;
+      }>((resolve) => {
+        resolveCourse = resolve;
+      }),
+    );
 
     render(<DropdownMenu />);
-    expect(screen.getAllByText('Maths')).toHaveLength(2);
+    expect(screen.queryByText('Maths')).not.toBeInTheDocument();
+
+    resolveCourse({
+      id: 'c1',
+      name: 'Maths',
+      framework_id: 'framework-1',
+    });
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Maths')).toHaveLength(2);
+    });
   });
 
   test('filters out live quiz assignments in homework mode', async () => {
