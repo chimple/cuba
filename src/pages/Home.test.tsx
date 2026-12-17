@@ -15,6 +15,7 @@ import {
   IS_REWARD_FEATURE_ON,
   LANGUAGE,
   LIVE_QUIZ,
+  HOME_SUBJECT_BUTTON_ENABLED,
   PAGES,
 } from '../common/constants';
 import i18n from '../i18n';
@@ -211,6 +212,25 @@ describe('Home page (Home tab)', () => {
     render(<Home />);
     await waitFor(() => {
       expect(screen.getByTestId('learning-pathway')).toBeInTheDocument();
+    });
+  });
+
+  test('returns to Home when the Subjects tab is selected but disabled', async () => {
+    localStorage.setItem(CURRENT_HEADER, 'SUBJECTS');
+    (useFeatureValue as jest.Mock).mockImplementation((key, defaultValue) =>
+      key === HOME_SUBJECT_BUTTON_ENABLED ? false : defaultValue,
+    );
+
+    render(<Home />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('header-current')).toHaveTextContent('HOME');
+      expect(screen.queryByTestId('subjects-tab')).not.toBeInTheDocument();
+      expect(localStorage.getItem(CURRENT_HEADER)).toBe('HOME');
+      expect(mockHistoryReplace).toHaveBeenCalledWith({
+        pathname: PAGES.HOME,
+        search: '?tab=HOME',
+      });
     });
   });
 

@@ -14,7 +14,7 @@ import RouteLoadErrorBoundary from './RouteLoadErrorBoundary';
 // with a lazy route, its legacy font rules can override MUI's injected styles.
 import '../components/DropDown.css';
 
-const DisplaySubjectsRoute = () => {
+export const DisplaySubjectsRoute = () => {
   const showHomeSubjectButton = useFeatureValue<boolean>(
     HOME_SUBJECT_BUTTON_ENABLED,
     true,
