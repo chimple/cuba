@@ -1,10 +1,9 @@
-import {
-  CoursePath,
-  LearningPath,
-  LessonNode,
-} from './useLearningPath';
+import { CoursePath, LearningPath, LessonNode } from './useLearningPath';
+import { LIDO_ASSESSMENT } from '../common/constants';
 
-type CachedLesson = Partial<import('../common/constants').TableTypes<'lesson'>> | null;
+type CachedLesson = Partial<
+  import('../common/constants').TableTypes<'lesson'>
+> | null;
 
 type EnsurePlayableLearningPathResult = {
   currentCourse: CoursePath | null;
@@ -45,15 +44,29 @@ export const sanitizeLearningPathCourse = async ({
   getCachedLesson: (lessonId: string) => Promise<CachedLesson>;
   resolveNextLesson: (course: CoursePath) => Promise<LessonNode | null>;
   allowReplacementLesson?: boolean;
-}): Promise<{ course: CoursePath; updated: boolean }> => {
+}): Promise<{
+  course: CoursePath;
+  updated: boolean;
+  removedUnassignedAssessments: boolean;
+}> => {
   const validPath: LessonNode[] = [];
+  let removedUnassignedAssessments = false;
   for (const pathItem of course.path) {
     if (!pathItem?.lesson_id) {
       continue;
     }
 
     const lesson = await getCachedLesson(pathItem.lesson_id);
-    if (lesson?.id) {
+    const isUnassignedAssessmentWithoutFramework =
+      !course.framework_id &&
+      !pathItem.assignment_id &&
+      lesson?.plugin_type === LIDO_ASSESSMENT;
+
+    if (isUnassignedAssessmentWithoutFramework) {
+      removedUnassignedAssessments = true;
+    }
+
+    if (lesson?.id && !isUnassignedAssessmentWithoutFramework) {
       validPath.push({ ...pathItem });
     }
   }
@@ -69,14 +82,26 @@ export const sanitizeLearningPathCourse = async ({
       path: validPath,
     });
 
-    if (nextLesson) {
+    const nextLessonDetails = nextLesson
+      ? await getCachedLesson(nextLesson.lesson_id)
+      : null;
+    const isUnassignedReplacementWithoutFramework =
+      !course.framework_id &&
+      !nextLesson?.assignment_id &&
+      nextLessonDetails?.plugin_type === LIDO_ASSESSMENT;
+
+    if (nextLesson && !isUnassignedReplacementWithoutFramework) {
       rebuiltPath = [...validPath, nextLesson];
       appendedReplacementLesson = true;
     }
   }
 
   if (!removedStaleLessons && !appendedReplacementLesson) {
-    return { course, updated: false };
+    return {
+      course,
+      updated: false,
+      removedUnassignedAssessments,
+    };
   }
 
   return {
@@ -85,6 +110,7 @@ export const sanitizeLearningPathCourse = async ({
       path: rebuiltPath,
     },
     updated: true,
+    removedUnassignedAssessments,
   };
 };
 
@@ -114,6 +140,7 @@ export const ensurePlayableLearningPath = async ({
   const nextCourseList = [...courseList];
   let currentCourseIndex = learningPath.courses.currentCourseIndex ?? 0;
   let updated = false;
+  const coursesToRemove = new Set<number>();
 
   for (const courseIndex of courseResolutionOrder) {
     const course = nextCourseList[courseIndex];
@@ -131,7 +158,18 @@ export const ensurePlayableLearningPath = async ({
       updated = true;
     }
 
-    if (hasCoursePathContent(nextCourseList[courseIndex])) {
+    const hasPathContent = hasCoursePathContent(nextCourseList[courseIndex]);
+    const shouldRemoveEmptyCourse =
+      !hasPathContent &&
+      (!course.framework_id || sanitizedCourse.removedUnassignedAssessments);
+
+    if (shouldRemoveEmptyCourse) {
+      coursesToRemove.add(courseIndex);
+      updated = true;
+      continue;
+    }
+
+    if (hasPathContent) {
       if (allowCourseSwitch && currentCourseIndex !== courseIndex) {
         currentCourseIndex = courseIndex;
         updated = true;
@@ -142,6 +180,27 @@ export const ensurePlayableLearningPath = async ({
     if (!allowCourseSwitch && courseIndex === currentCourseIndex) {
       break;
     }
+  }
+
+  if (coursesToRemove.size > 0) {
+    const previousCurrentCourseIndex = currentCourseIndex;
+    const filteredCourseList = nextCourseList.filter(
+      (_course, index) => !coursesToRemove.has(index),
+    );
+
+    if (coursesToRemove.has(previousCurrentCourseIndex)) {
+      const nextPlayableIndex = filteredCourseList.findIndex((course) =>
+        hasCoursePathContent(course),
+      );
+      currentCourseIndex = nextPlayableIndex >= 0 ? nextPlayableIndex : 0;
+    } else {
+      currentCourseIndex = nextCourseList
+        .slice(0, previousCurrentCourseIndex)
+        .filter((_course, index) => !coursesToRemove.has(index)).length;
+    }
+
+    nextCourseList.length = 0;
+    nextCourseList.push(...filteredCourseList);
   }
 
   const currentCourse = nextCourseList[currentCourseIndex] ?? null;

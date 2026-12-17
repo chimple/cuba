@@ -3,12 +3,13 @@ import {
   COURSE_CHANGED,
   EVENTS,
   LIVE_QUIZ,
+  LIDO_ASSESSMENT,
   TableTypes,
 } from '../common/constants';
 import SelectIconImage from '../components/displaySubjects/SelectIconImage';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { Util } from '../utility/util';
-import { LessonNode } from './useLearningPath';
+import { CoursePath, LessonNode } from './useLearningPath';
 import logger from '../utility/logger';
 import { downloadMissingCourseIcons } from '../utility/courseIconDeviceCache';
 import { getCachedImageSrc } from '../utility/imageCache';
@@ -113,7 +114,8 @@ export const useDropdownMenu = ({
     ? getLearningDropdownPreview(currentStudentAtRender)
     : null;
   const initialCourseDetails =
-    cachedCourseDetails ?? learningPreview?.courses ?? [];
+    cachedCourseDetails ??
+    (syncWithLearningPath ? [] : (learningPreview?.courses ?? []));
   const [expanded, setExpanded] = useState<boolean>(false);
   const [courseDetails, setCourseDetails] =
     useState<CourseDetails[]>(initialCourseDetails);
@@ -300,7 +302,9 @@ export const useDropdownMenu = ({
       }
       let learningPath = pathToParse ? JSON.parse(pathToParse) : null;
       if (!learningPath) return;
-      const { courseList } = learningPath.courses;
+      const { courseList } = learningPath.courses as {
+        courseList: CoursePath[];
+      };
       const currentIndex = learningPath.courses.currentCourseIndex ?? 0;
 
       const coursePromises: Promise<CourseDetails | null>[] = [];
@@ -342,12 +346,48 @@ export const useDropdownMenu = ({
         Boolean,
       ) as CourseDetails[];
 
-      setCourseDetails(detailedCourses);
+      const coursePathById = new Map(
+        courseList.map((entry) => [String(entry.course_id), entry]),
+      );
+      const lessonIds = courseList.flatMap((entry) =>
+        Array.isArray(entry.path)
+          ? entry.path
+              .map((node: LessonNode) => node?.lesson_id)
+              .filter((lessonId: string | undefined): lessonId is string =>
+                Boolean(lessonId),
+              )
+          : [],
+      );
+      const lessonsById = await fetchLessonsById(
+        lessonIds,
+        api.getLessonsBylessonIds.bind(api),
+      );
+      const validLearningPathCourses = detailedCourses.filter((detail) => {
+        if (detail.course.framework_id) return true;
+
+        const entry = coursePathById.get(String(detail.course.id)) as
+          | { path?: LessonNode[] }
+          | undefined;
+        const path = Array.isArray(entry?.path) ? entry.path : [];
+        const hasValidLesson = path.some((node: LessonNode) => {
+          const lesson = node?.lesson_id
+            ? lessonsById.get(node.lesson_id)
+            : null;
+          return Boolean(
+            lesson?.id &&
+            !(!node.assignment_id && lesson.plugin_type === LIDO_ASSESSMENT),
+          );
+        });
+
+        return hasValidLesson;
+      });
+
+      setCourseDetails(validLearningPathCourses);
       if (currentStudent?.id) {
         try {
           localStorage.setItem(
             learningDropdownSnapshotKey(currentStudent.id),
-            JSON.stringify(detailedCourses),
+            JSON.stringify(validLearningPathCourses),
           );
         } catch (error) {
           logger.warn('Unable to cache learning pathway courses', error);
@@ -371,10 +411,10 @@ export const useDropdownMenu = ({
 
       const selectedCourseId = courseList[currentIndex]?.course_id;
       setSelected(
-        detailedCourses.find(
+        validLearningPathCourses.find(
           (detail) => String(detail.course.id) === String(selectedCourseId),
         ) ??
-          detailedCourses[0] ??
+          validLearningPathCourses[0] ??
           null,
       );
     } catch (error) {
@@ -403,7 +443,10 @@ export const useDropdownMenu = ({
       const pathToParse = Util.getLatestLearningPathByUpdatedAt(currentStudent);
       let learningPath = pathToParse ? JSON.parse(pathToParse) : null;
       if (!learningPath) return;
-      const { courseList, currentCourseIndex } = learningPath.courses;
+      const { courseList, currentCourseIndex } = learningPath.courses as {
+        courseList: CoursePath[];
+        currentCourseIndex: number;
+      };
 
       const prevCourse = courseList[currentCourseIndex];
       const prevPathItem = prevCourse?.path?.find(
@@ -415,7 +458,11 @@ export const useDropdownMenu = ({
       const prevChapterId = prevPathItem?.chapter_id;
       const prevPathId = prevCourse?.path_id;
 
-      learningPath.courses.currentCourseIndex = index;
+      const selectedCourseIndex = courseList.findIndex(
+        (entry) => String(entry.course_id) === String(subject.course.id),
+      );
+      learningPath.courses.currentCourseIndex =
+        selectedCourseIndex >= 0 ? selectedCourseIndex : index;
       learningPath.updated_at = new Date().toISOString();
 
       Util.setCurrentStudent(
@@ -428,7 +475,8 @@ export const useDropdownMenu = ({
       );
       window.dispatchEvent(new CustomEvent(COURSE_CHANGED));
 
-      const currentCourse = courseList[index];
+      const currentCourse =
+        selectedCourseIndex >= 0 ? courseList[selectedCourseIndex] : undefined;
       const currentPathItem = currentCourse?.path?.find(
         (p: LessonNode) => p.isPlayed === false,
       );
