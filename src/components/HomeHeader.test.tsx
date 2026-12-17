@@ -40,6 +40,7 @@ jest.mock('../utility/util');
 jest.mock('../utility/schoolUtil');
 jest.mock('@growthbook/growthbook-react', () => ({
   useFeatureIsOn: jest.fn(),
+  useFeatureValue: jest.fn((_key: string, fallback: unknown) => fallback),
 }));
 
 const mockApi = {
