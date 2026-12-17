@@ -1,6 +1,9 @@
 import { TableTypes } from '../../common/constants';
 
 export interface HomeworkPathwayStructureProps {
+  pathRefreshKey?: number;
+  isCourseChanging?: boolean;
+  isBackgroundChecking?: boolean;
   showPathwaySkeleton?: boolean;
   isLessonReturn?: boolean;
   showUnlockPending?: boolean;

@@ -15,6 +15,11 @@ import { setUser } from '../redux/slices/auth/authSlice';
 import logger from './logger';
 import { UtilDataAndRewards } from './util.dataAndRewards';
 
+let todaysRewardRequest: {
+  api: object;
+  promise: Promise<TableTypes<'rive_reward'> | undefined>;
+} | null = null;
+
 declare global {
   interface Window {
     __LIDO_COMMON_AUDIO_PATH__?: string;
@@ -105,28 +110,46 @@ export class UtilRewards extends UtilDataAndRewards {
     }
   }
 
-  public static async fetchTodaysReward() {
-    try {
-      const allRewards = await ServiceConfig.getI().apiHandler.getAllRewards();
-      if (allRewards.length === 0) return;
-      const today = new Date();
-      const day = today.getDate();
-      let chimpleRiveMaxState = allRewards[0].max_state_value ?? 8;
-      if (localStorage.getItem(SHOULD_SHOW_REMOTE_ASSETS) === 'true') {
-        chimpleRiveMaxState =
-          parseInt(
-            localStorage.getItem(CHIMPLE_RIVE_STATE_MACHINE_MAX) as string,
-          ) ?? chimpleRiveMaxState;
-      }
+  public static async fetchTodaysReward(): Promise<
+    TableTypes<'rive_reward'> | undefined
+  > {
+    const api = ServiceConfig.getI().apiHandler;
+    if (todaysRewardRequest?.api === api) {
+      return todaysRewardRequest.promise;
+    }
 
-      const mappedState = ((day - 1) % chimpleRiveMaxState) + 1;
-      const todaysReward = allRewards.find(
-        (reward) =>
-          reward.state_number_input === mappedState && reward.type === 'normal',
-      );
-      return todaysReward;
-    } catch (error) {
-      logger.error('Error fetching Chimple Rive config:', error);
+    const promise = (async () => {
+      try {
+        const allRewards = await api.getAllRewards();
+        if (allRewards.length === 0) return;
+        const today = new Date();
+        const day = today.getDate();
+        let chimpleRiveMaxState = allRewards[0].max_state_value ?? 8;
+        if (localStorage.getItem(SHOULD_SHOW_REMOTE_ASSETS) === 'true') {
+          chimpleRiveMaxState =
+            parseInt(
+              localStorage.getItem(CHIMPLE_RIVE_STATE_MACHINE_MAX) as string,
+            ) ?? chimpleRiveMaxState;
+        }
+
+        const mappedState = ((day - 1) % chimpleRiveMaxState) + 1;
+        return allRewards.find(
+          (reward) =>
+            reward.state_number_input === mappedState &&
+            reward.type === 'normal',
+        );
+      } catch (error) {
+        logger.error('Error fetching Chimple Rive config:', error);
+      }
+    })();
+    todaysRewardRequest = { api, promise };
+
+    try {
+      return await promise;
+    } finally {
+      if (todaysRewardRequest?.promise === promise) {
+        todaysRewardRequest = null;
+      }
     }
   }
 

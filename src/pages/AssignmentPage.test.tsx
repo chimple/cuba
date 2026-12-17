@@ -111,13 +111,16 @@ jest.mock('../components/assignment/HomeworkPathway', () => ({
   default: ({
     initiallyNoHomework,
     showInitialSkeleton,
+    refreshToken,
   }: {
     initiallyNoHomework?: boolean;
     showInitialSkeleton?: boolean;
+    refreshToken?: number;
   }) => (
     <div
       data-initially-no-homework={String(Boolean(initiallyNoHomework))}
       data-show-initial-skeleton={String(Boolean(showInitialSkeleton))}
+      data-refresh-token={refreshToken}
     >
       HomeworkPathway Component
     </div>
@@ -502,6 +505,58 @@ describe('AssignmentPage', () => {
     expect(
       await screen.findByText('HomeworkPathway Component'),
     ).toBeInTheDocument();
+  });
+
+  test('builds the pathway when homework arrives after the empty banner', async () => {
+    (useFeatureIsOn as jest.Mock).mockReturnValue(true);
+    mockGetFeatureValue.mockReturnValue(true);
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'new-homework-student',
+    });
+    mockApi.getStudentClassesAndSchools.mockResolvedValue({
+      classes: [{ id: 'new-homework-class', school_id: 'school-1' }],
+      schools: [{ id: 'school-1', name: 'School' }],
+    });
+    let pendingAssignments: Array<Record<string, string>> = [];
+    mockApi.getPendingAssignments.mockImplementation(
+      async () => pendingAssignments,
+    );
+    mockApi.getLesson.mockResolvedValue({
+      id: 'lesson-1',
+      subject_id: 'math',
+    });
+
+    render(
+      <MemoryRouter>
+        <AssignmentPage assignmentCount={assignmentCount} />
+      </MemoryRouter>,
+    );
+
+    const pathway = await screen.findByText('HomeworkPathway Component');
+    await waitFor(() => {
+      expect(pathway).toHaveAttribute('data-initially-no-homework', 'true');
+    });
+    const previousToken = Number(pathway.getAttribute('data-refresh-token'));
+    pendingAssignments = [
+      {
+        id: 'new-assignment',
+        lesson_id: 'lesson-1',
+        course_id: 'math',
+        type: 'HOMEWORK',
+      },
+    ];
+
+    await act(async () => {
+      const onAssignment = mockApi.assignmentListner.mock.lastCall?.[1];
+      await onAssignment(pendingAssignments[0]);
+    });
+
+    await waitFor(() => {
+      expect(pathway).toHaveAttribute('data-initially-no-homework', 'false');
+      expect(
+        Number(pathway.getAttribute('data-refresh-token')),
+      ).toBeGreaterThan(previousToken);
+    });
   });
 
   test('shows the pathway immediately while assignments are still loading', async () => {

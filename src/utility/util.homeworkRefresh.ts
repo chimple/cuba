@@ -2,6 +2,8 @@ import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { unzip } from 'zip2';
 import { HOMEWORK_PATHWAY, LIDO_COMMON_AUDIO_DIR } from '../common/constants';
+import { cacheHomeworkCoursePath } from '../components/assignment/homeworkPathwayCacheStore';
+import type { HomeworkPath } from '../components/assignment/homeworkPathwayHelpers';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { runBackgroundWorkerTask } from '../workers/backgroundWorkerClient';
 import logger from './logger';
@@ -165,12 +167,22 @@ export class UtilHomeworkRefresh extends UtilPathwayRewards {
         ...filledFutureLessons.slice(0, remainingSlotsCount),
       ];
 
-      localStorage.setItem(
-        HOMEWORK_PATHWAY,
-        JSON.stringify({
-          ...path,
-          lessons: updatedLessons,
-        }),
+      const updatedPath = {
+        ...path,
+        lessons: updatedLessons,
+        pendingAssignmentIds: eligibleFromDB
+          .map(
+            (assignment: { id?: string; assignment_id?: string }) =>
+              assignment.id ?? assignment.assignment_id,
+          )
+          .filter((id: unknown) => id != null && id !== '')
+          .map(String),
+      };
+      localStorage.setItem(HOMEWORK_PATHWAY, JSON.stringify(updatedPath));
+      cacheHomeworkCoursePath(
+        student.id,
+        currClass.id,
+        updatedPath as HomeworkPath,
       );
     } catch (error) {
       logger.error('Failed to refresh homework path with latest:', error);

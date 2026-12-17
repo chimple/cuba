@@ -7,6 +7,43 @@ import logger from '../../utility/logger';
 import { getCachedImageSrc } from '../../utility/imageCache';
 import { HomeworkPathwayLesson } from './homeworkPathwayStructureTypes';
 
+const svgAssetTextCache = new Map<string, Promise<string>>();
+
+const getCachedSvgAssetText = (
+  key: string,
+  load: () => Promise<string>,
+): Promise<string> => {
+  const cached = svgAssetTextCache.get(key);
+  if (cached) return cached;
+
+  const request = load().catch((error: unknown) => {
+    if (svgAssetTextCache.get(key) === request) {
+      svgAssetTextCache.delete(key);
+    }
+    throw error;
+  });
+  svgAssetTextCache.set(key, request);
+  return request;
+};
+
+const getLocalSvgText = (path: string): Promise<string> =>
+  getCachedSvgAssetText(`local:${path}`, async () => {
+    const file = await Filesystem.readFile({
+      path,
+      directory: Directory.External,
+    });
+    return atob(file.data as string);
+  });
+
+const getRemoteSvgText = (url: string): Promise<string> =>
+  getCachedSvgAssetText(`remote:${url}`, async () => {
+    const res = await fetch(url);
+    if (!res.ok) {
+      throw new Error(`Failed to fetch SVG (${res.status}): ${url}`);
+    }
+    return res.text();
+  });
+
 interface UseHomeworkPathwayStructureAssetsParams {
   lessonCacheRef: RefObject<Map<string, HomeworkPathwayLesson>>;
   shouldShowHomeworkRemoteAssets: boolean;
@@ -22,11 +59,7 @@ export const useHomeworkPathwayStructureAssets = ({
     path: string,
     className?: string,
   ): Promise<SVGGElement> => {
-    const file = await Filesystem.readFile({
-      path,
-      directory: Directory.External,
-    });
-    const svgText = atob(file.data as string);
+    const svgText = await getLocalSvgText(path);
     const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     group.innerHTML = svgText;
     if (className) group.setAttribute('class', className);
@@ -37,11 +70,16 @@ export const useHomeworkPathwayStructureAssets = ({
     async (localPath: string, webPath: string): Promise<string> => {
       if (Capacitor.isNativePlatform() && shouldShowHomeworkRemoteAssets) {
         try {
-          const file = await Filesystem.readFile({
-            path: localPath,
-            directory: Directory.External,
-          });
-          return `data:image/svg+xml;base64,${file.data}`;
+          return await getCachedSvgAssetText(
+            `local-data:${localPath}`,
+            async () => {
+              const file = await Filesystem.readFile({
+                path: localPath,
+                directory: Directory.External,
+              });
+              return `data:image/svg+xml;base64,${file.data}`;
+            },
+          );
         } catch (err) {
           logger.error('Fallback to web asset for:', webPath, err);
           return webPath;
@@ -54,8 +92,7 @@ export const useHomeworkPathwayStructureAssets = ({
 
   const fetchSVGGroup = useCallback(
     async (url: string, className?: string): Promise<SVGGElement> => {
-      const res = await fetch(url);
-      const svgContent = await res.text();
+      const svgContent = await getRemoteSvgText(url);
       const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       group.innerHTML = svgContent;
       if (className) group.setAttribute('class', className);
@@ -109,19 +146,12 @@ export const useHomeworkPathwayStructureAssets = ({
     async (path: string, webPath: string): Promise<string> => {
       if (shouldShowHomeworkRemoteAssets && Capacitor.isNativePlatform()) {
         try {
-          const file = await Filesystem.readFile({
-            path,
-            directory: Directory.External,
-          });
-          return atob(file.data as string);
+          return await getLocalSvgText(path);
         } catch {
-          const res = await fetch(webPath);
-          return await res.text();
+          return getRemoteSvgText(webPath);
         }
-      } else {
-        const res = await fetch(webPath);
-        return await res.text();
       }
+      return getRemoteSvgText(webPath);
     },
     [shouldShowHomeworkRemoteAssets],
   );

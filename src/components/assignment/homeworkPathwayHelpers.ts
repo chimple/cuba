@@ -126,8 +126,8 @@ export const getHomeworkAssignmentId = (
 
 /**
  * Rebuilds the playable tail of the path from the latest pending assignments.
- * Completed nodes before `currentIndex` are preserved, and new assignments are
- * allowed to fill starting exactly at `currentIndex`.
+ * Completed nodes and the still-pending active lesson are preserved. New work
+ * fills the remaining slots after the active lesson.
  */
 export const mergeHomeworkPathWithPendingAssignments = async (
   existingPath: HomeworkPath,
@@ -143,16 +143,30 @@ export const mergeHomeworkPathWithPendingAssignments = async (
     existingPath.lessons.length,
   );
   const completedLessons = existingPath.lessons.slice(0, completedCount);
-  const remainingSlots = Math.max(5 - completedLessons.length, 0);
+  const activeLesson = existingPath.lessons[completedCount];
+  const activeAssignmentId = getHomeworkAssignmentId(activeLesson);
+  const activeAssignment = pendingAssignments.find(
+    (assignment) => getHomeworkAssignmentId(assignment) === activeAssignmentId,
+  );
+  const keepActiveLesson = Boolean(
+    activeLesson &&
+    activeAssignmentId &&
+    activeAssignment &&
+    String(activeAssignment.lesson_id) === String(activeLesson.lesson_id),
+  );
+  const preservedLessons = keepActiveLesson
+    ? [...completedLessons, activeLesson]
+    : completedLessons;
+  const remainingSlots = Math.max(5 - preservedLessons.length, 0);
 
-  // Prevent already completed assignments from being reinserted into the queue.
-  const completedAssignmentIds = new Set(
-    completedLessons
+  // Keep preserved assignments out of the remaining queue.
+  const preservedAssignmentIds = new Set(
+    preservedLessons
       .map((lesson) => getHomeworkAssignmentId(lesson))
       .filter((assignmentId): assignmentId is string => !!assignmentId),
   );
 
-  // Preserve the latest server order so newly assigned work can appear at the active slot.
+  // Keep the server order for assignments after the active lesson.
   const mergedPendingAssignments: HomeworkPathwayAssignment[] = [];
   const usedAssignmentIds = new Set<string>();
 
@@ -162,7 +176,7 @@ export const mergeHomeworkPathWithPendingAssignments = async (
     const assignmentId = getHomeworkAssignmentId(assignment);
     if (
       !assignmentId ||
-      completedAssignmentIds.has(assignmentId) ||
+      preservedAssignmentIds.has(assignmentId) ||
       usedAssignmentIds.has(assignmentId)
     ) {
       return;
@@ -183,10 +197,10 @@ export const mergeHomeworkPathWithPendingAssignments = async (
 
   return {
     ...existingPath,
-    lessons: [...completedLessons, ...normalizedPendingLessons],
+    lessons: [...preservedLessons, ...normalizedPendingLessons],
     currentIndex: Math.min(
       completedCount,
-      completedLessons.length + normalizedPendingLessons.length,
+      preservedLessons.length + normalizedPendingLessons.length,
     ),
     pendingAssignmentIds,
   };

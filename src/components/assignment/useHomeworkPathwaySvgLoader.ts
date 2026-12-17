@@ -31,6 +31,7 @@ import {
 import { StickerBookModalData } from '../learningPathway/StickerBookPreviewModal';
 import { renderHomeworkPathwayScene } from './homeworkPathwaySceneRenderer';
 import { HomeworkPathLessonItem } from './homeworkPathwayStructureTypes';
+import { getHomeworkPathwayMetadata } from './homeworkPathwayMetadata';
 
 export const useHomeworkPathwaySvgLoader = (params: any) => {
   const {
@@ -77,13 +78,12 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
     updateMascotToNormalState,
   } = params;
   const rewardAnimationControllerRef = useRef<AbortController | null>(null);
+  const cancelRewardAnimation = useCallback(() => {
+    rewardAnimationControllerRef.current?.abort();
+    rewardAnimationControllerRef.current = null;
+  }, []);
 
-  useEffect(
-    () => () => {
-      rewardAnimationControllerRef.current?.abort();
-    },
-    [],
-  );
+  useEffect(() => () => cancelRewardAnimation(), [cancelRewardAnimation]);
 
   const loadSVG = useCallback(async () => {
     if (
@@ -174,12 +174,13 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
           if (!firstHomeworkItem.course_id || !firstHomeworkItem.chapter_id) {
             throw new Error('Missing homework course/chapter identifiers');
           }
-          const [cData, chData] = await Promise.all([
-            api.getCourse(firstHomeworkItem.course_id),
-            api.getChapterById(firstHomeworkItem.chapter_id),
-          ]);
-          fetchedCourse = cData;
-          fetchedChapter = chData;
+          const metadata = await getHomeworkPathwayMetadata(
+            api,
+            firstHomeworkItem.course_id,
+            firstHomeworkItem.chapter_id,
+          );
+          fetchedCourse = metadata.course;
+          fetchedChapter = metadata.chapter;
         } catch (err) {
           logger.warn(
             'Offline: Could not fetch Course/Chapter metadata. Using fallbacks.',
@@ -367,6 +368,7 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
         stickerPreviewPromise,
         metadataPromise,
       ]);
+      if (loadSvgRequestIdRef.current !== requestId) return;
       const { fetchedCourse, fetchedChapter } = metadata;
       setCurrentCourse(fetchedCourse);
       setCurrentChapter(fetchedChapter);
@@ -446,6 +448,7 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
           ? getPathwayImageSrc(stickerPreviewPayload.nextStickerImage)
           : Promise.resolve(null),
       ]);
+      if (loadSvgRequestIdRef.current !== requestId) return;
 
       let chimple: SVGForeignObjectElement | null = null;
       chimple = document.createElementNS(
@@ -571,5 +574,5 @@ export const useHomeworkPathwaySvgLoader = (params: any) => {
     reloadHomeworkPathway,
   ]);
 
-  return { loadSVG };
+  return { cancelRewardAnimation, loadSVG };
 };

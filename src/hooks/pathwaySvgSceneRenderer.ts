@@ -23,6 +23,7 @@ export function renderPathwaySvgScene(params: any) {
     handleLessonClick,
     isAssessment,
     isOffline,
+    isCurrentRequest,
     isStickerBookPreviewOn,
     lessons,
     mysteryBox1,
@@ -31,6 +32,7 @@ export function renderPathwaySvgScene(params: any) {
     newRewardIdFromCheck,
     onStickerCompletionReady,
     onStickerPreviewReady,
+    onSceneRendered,
     pathEndIndex,
     pathItem,
     pathwaySVG,
@@ -55,7 +57,7 @@ export function renderPathwaySvgScene(params: any) {
   } = params;
 
   requestAnimationFrame(() => {
-    if (!containerRef.current) {
+    if (!isCurrentRequest() || !containerRef.current) {
       stopPathwayLoading();
       return;
     }
@@ -586,6 +588,7 @@ export function renderPathwaySvgScene(params: any) {
     const endTime = performance.now();
     logger.info(`SVG loaded in ${(endTime - endTimeStart).toFixed(2)}ms`);
     svg.setAttribute('data-pathway-ready', 'true');
+    onSceneRendered?.();
     stopPathwayLoading();
   });
 }

@@ -105,9 +105,8 @@ const PathwayStructure: React.FC<{
     pathwayReady,
     Boolean(returnScene),
     returnSceneRef,
-    showUnlockPending,
+    true,
   );
-  const [keepSkeletonMounted, setKeepSkeletonMounted] = React.useState(true);
   const isSceneVisible = pathwayReady || showReturnScene;
 
   React.useLayoutEffect(() => {
@@ -143,15 +142,6 @@ const PathwayStructure: React.FC<{
     checkSvg();
     return () => observer.disconnect();
   }, [containerRef, studentId]);
-
-  React.useEffect(() => {
-    if (!isSceneVisible) {
-      setKeepSkeletonMounted(true);
-      return;
-    }
-    const timer = window.setTimeout(() => setKeepSkeletonMounted(false), 220);
-    return () => window.clearTimeout(timer);
-  }, [isSceneVisible]);
 
   return (
     <>
@@ -199,7 +189,6 @@ const PathwayStructure: React.FC<{
           opacity: pathwayReady ? 1 : 0,
           pointerEvents:
             pathwayReady && !isCourseChangeInProgress ? 'auto' : 'none',
-          transition: returnScene ? 'none' : undefined,
         }}
       />
       {showReturnScene && (
@@ -210,14 +199,10 @@ const PathwayStructure: React.FC<{
           style={{ pointerEvents: 'none' }}
         />
       )}
-      <div
-        className={`learningpathway-skeleton-transition${isSceneVisible ? ' learningpathway-skeleton-transition--hide' : ''}`}
-      >
-        <SkeltonLoading
-          isLoading={!isSceneVisible || keepSkeletonMounted}
-          header={PATHWAY_STRUCTURE_SKELETON_HEADER}
-        />
-      </div>
+      <SkeltonLoading
+        isLoading={!isSceneVisible}
+        header={PATHWAY_STRUCTURE_SKELETON_HEADER}
+      />
 
       {riveContainer &&
         ReactDOM.createPortal(

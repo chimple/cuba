@@ -1,7 +1,42 @@
 import { parsePath } from 'history';
+import type { RefObject } from 'react';
 
 import { CONTINUE, LIVE_QUIZ, PAGES, SOURCE } from '../common/constants';
 import { Util } from '../utility/util';
+import { savePathwayReturnScene } from '../components/pathwayReturnScene';
+
+type NavigationArgs = Parameters<typeof navigateToPathwayLesson>[0];
+
+export function createPathwayLessonClickHandler(
+  history: NavigationArgs['history'],
+  containerRef: RefObject<HTMLDivElement | null>,
+) {
+  return (
+    lesson: NavigationArgs['lesson'],
+    course: NavigationArgs['course'],
+    skillId?: string,
+    isAssessment?: boolean,
+    assessmentId?: string,
+    source: SOURCE = SOURCE.LEARNING_PATHWAY_HOME_NO_PAL,
+  ) => {
+    const studentId = Util.getCurrentStudent()?.id;
+    const visibleScene = containerRef.current?.querySelector<SVGSVGElement>(
+      'svg[data-pathway-ready="true"]',
+    );
+    if (studentId && visibleScene) {
+      savePathwayReturnScene('learning', studentId, visibleScene);
+    }
+    navigateToPathwayLesson({
+      assessmentId,
+      course,
+      history,
+      isAssessment,
+      lesson,
+      skillId,
+      source,
+    });
+  };
+}
 
 export function navigateToPathwayLesson({
   assessmentId,

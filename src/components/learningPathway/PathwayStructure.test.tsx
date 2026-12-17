@@ -203,7 +203,7 @@ describe('PathwayStructure', () => {
     expect(screen.getByTestId('reward-box')).toBeInTheDocument();
   });
 
-  test('keeps the skeleton during the pathway fade until the SVG is ready', async () => {
+  test('removes the skeleton as soon as the SVG is ready', async () => {
     const view = render(<PathwayStructure showPathwaySkeleton />);
     const pathway = view.container.querySelector('.PathwayStructure-div');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -214,9 +214,6 @@ describe('PathwayStructure', () => {
     await waitFor(() => {
       expect(pathway).toHaveStyle({ opacity: '1' });
     });
-    expect(
-      view.container.querySelector('.skeleton-pathway-svg'),
-    ).toBeInTheDocument();
     await waitFor(() => {
       expect(
         view.container.querySelector('.skeleton-pathway-svg'),
@@ -249,13 +246,8 @@ describe('PathwayStructure', () => {
       returning.container.querySelector('.pathway-unlock-indicator'),
     ).not.toBeInTheDocument();
     expect(
-      returning.container.querySelector('.PathwayStructure-div'),
-    ).toHaveStyle({
-      transition: 'none',
-    });
-    expect(
-      returning.container.querySelector('.learningpathway-skeleton-transition'),
-    ).toHaveClass('learningpathway-skeleton-transition--hide');
+      returning.container.querySelector('.skeleton-pathway-wrapper'),
+    ).toBeNull();
 
     const refreshedSvg = document.createElementNS(
       'http://www.w3.org/2000/svg',
@@ -273,7 +265,6 @@ describe('PathwayStructure', () => {
         returning.container.querySelector('.PathwayStructure-div'),
       ).toHaveStyle({
         opacity: '1',
-        transition: 'none',
       });
       expect(
         returning.container.querySelector('[data-testid="previous-flowers"]'),
@@ -347,8 +338,8 @@ describe('PathwayStructure', () => {
       returning.container.querySelector('.pathway-node-completing'),
     ).toBeNull();
     expect(
-      returning.container.querySelector('.learningpathway-skeleton-transition'),
-    ).toHaveClass('learningpathway-skeleton-transition--hide');
+      returning.container.querySelector('.skeleton-pathway-wrapper'),
+    ).toBeNull();
   });
 
   test('uses the current slot when the next lesson is not in the old SVG yet', async () => {
