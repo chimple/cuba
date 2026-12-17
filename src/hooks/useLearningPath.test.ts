@@ -73,6 +73,32 @@ describe('useLearningPath features used by Home tab', () => {
     localStorage.clear();
   });
 
+  test('skips unassigned assessment for a course without a framework and uses a regular lesson', async () => {
+    mockApi.getSubjectLessonsBySubjectId.mockResolvedValue({
+      id: 'asmt-doc-without-framework',
+      lesson_id: 'assessment-lesson-without-framework',
+    });
+    mockApi.getChaptersForCourse.mockResolvedValue([{ id: 'chapter-1' }]);
+    mockApi.getLessonsForChapter.mockResolvedValue([
+      { id: 'regular-lesson-1' },
+    ]);
+
+    const next = await recommendNextLesson({
+      student: { id: 'stu-1' },
+      course: { id: 'c1', subject_id: 's1', framework_id: null },
+      mode: LEARNING_PATHWAY_MODE.ASSESSMENT_ONLY,
+    });
+
+    expect(next).toEqual({
+      lesson_id: 'regular-lesson-1',
+      chapter_id: 'chapter-1',
+      source: SOURCE.LEARNING_PATHWAY_HOME_NO_PAL,
+      is_assessment: false,
+      isPlayed: false,
+    });
+    expect(mockApi.getSubjectLessonsBySubjectId).not.toHaveBeenCalled();
+  });
+
   test('prefers the student-language math course when old English math is still attached', async () => {
     localStorage.setItem(LANGUAGE, 'hi');
 
@@ -827,7 +853,7 @@ describe('useLearningPath features used by Home tab', () => {
     ]);
   });
 
-  test('preserves played assessment nodes when syncing an assessment-only course without a pending node', async () => {
+  test('does not add an unassigned assessment when syncing a framework-less course', async () => {
     const existingPath = {
       courses: {
         currentCourseIndex: 0,
@@ -901,20 +927,8 @@ describe('useLearningPath features used by Home tab', () => {
       (course) => course.course_id === 'class-math-course',
     );
 
-    expect(classMathPath?.path).toEqual([
-      {
-        lesson_id: 'math-assessment-1',
-        is_assessment: true,
-        isPlayed: true,
-      },
-      {
-        lesson_id: 'math-assessment-2',
-        chapter_id: undefined,
-        source: SOURCE.INITIAL_ASSESSMENT,
-        is_assessment: true,
-        isPlayed: false,
-      },
-    ]);
+    expect(classMathPath?.path).toEqual([]);
+    expect(mockApi.getSubjectLessonsBySubjectId).not.toHaveBeenCalled();
   });
 
   test('marks only PAL recommended lessons with PAL source', async () => {
