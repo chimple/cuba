@@ -14,7 +14,7 @@ export interface UseHomeworkStickerParams {
   riveContainer: HTMLDivElement | null;
   currentMascotStateValue: number;
   reloadHomeworkPathway: () => void;
-  onFinalHomeworkStickerComplete?: () => void;
+  onHomeworkStickerFlowComplete?: () => void;
   playMascotAudioFromLocalPath: (
     localAudioPath: string,
     stateConfig?: HomeworkStickerPlaybackStateConfig,

@@ -2,13 +2,14 @@
 import { t } from 'i18next';
 import {
   AVATARS,
-  COURSES,
   LeaderboardDropdownList,
   MODES,
   TableTypes,
 } from '../../common/constants';
 import DropDown from '../DropDown';
 import { TRACKABLE_IDS } from '../../analytics/trackable';
+import LeaderboardRows from './LeaderboardRows';
+import type { LeaderboardTableRow } from './LeaderboardRows';
 
 type LeaderboardTableProps = {
   currentClassAndSchool?: {
@@ -16,13 +17,14 @@ type LeaderboardTableProps = {
     schools: TableTypes<'school'>[];
   };
   currentStudent?: TableTypes<'user'>;
-  currentUserDataContent: string[][];
+  currentUserDataContent: LeaderboardTableRow[];
+  isLoading: boolean;
   fetchLeaderBoardData: (
     currentStudent: TableTypes<'user'>,
     leaderboardDropdownType: LeaderboardDropdownList,
     classId: string,
   ) => Promise<void>;
-  leaderboardData: any[][];
+  leaderboardData: LeaderboardTableRow[];
   setWeeklySelectedValue: React.Dispatch<
     React.SetStateAction<string | undefined>
   >;
@@ -40,13 +42,13 @@ const LeaderboardTable = ({
   currentStudent,
   currentUserDataContent,
   fetchLeaderBoardData,
+  isLoading,
   leaderboardData,
   setWeeklySelectedValue,
   studentMode,
   weeklyList,
   weeklySelectedValue,
 }: LeaderboardTableProps) => {
-  let headerRowIndicator = -1;
   let currentUserHeaderRowIndicator = -1;
 
   return (
@@ -158,92 +160,12 @@ const LeaderboardTable = ({
           )}
         </p>
       </div>
-      <div id="leaderboard-right-UI">
-        {leaderboardData.map((e) => {
-          let columnWidth = ['3vw', '14vw', '15vw', '7vw', '18vw'];
-          let rankColors = ['', '#FFC32C', '#C4C4C4', '#D39A66', '#959595'];
-          let i = -1;
-          headerRowIndicator++;
-
-          return (
-            <IonRow
-              style={{
-                backgroundColor:
-                  headerRowIndicator === 0
-                    ? 'rgb(200 200 200)'
-                    : Number(currentUserDataContent[0][1]) ===
-                          headerRowIndicator ||
-                        currentUserDataContent[0][1] ===
-                          headerRowIndicator + '+'
-                      ? '#FF7925'
-                      : '',
-                padding:
-                  headerRowIndicator === 0
-                    ? '1vh 2vh'
-                    : Number(currentUserDataContent[0][1]) ===
-                          headerRowIndicator ||
-                        currentUserDataContent[0][1] ===
-                          headerRowIndicator + '+'
-                      ? '0vh 2vh'
-                      : '1vh 2vh ',
-                position: 'sticky',
-                zIndex: headerRowIndicator === 0 ? '3' : '0',
-                top: '0px',
-              }}
-            >
-              {e.map((d) => {
-                i++;
-
-                return (
-                  <IonCol size="auto">
-                    <p
-                      style={{
-                        color:
-                          i === 0 && headerRowIndicator != 0
-                            ? Number(currentUserDataContent[0][1]) ===
-                              headerRowIndicator
-                              ? 'black'
-                              : 'white'
-                            : '',
-                        backgroundColor:
-                          i === 0 && headerRowIndicator != 0
-                            ? Number(currentUserDataContent[0][1]) ===
-                              headerRowIndicator
-                              ? 'white'
-                              : rankColors[Number(e[0])] || rankColors[4]
-                            : '',
-                        borderRadius:
-                          i === 0 && headerRowIndicator != 0 ? '100vw' : '',
-                        height:
-                          i === 0 && headerRowIndicator != 0
-                            ? columnWidth[i]
-                            : '',
-                        fontSize: '1.5vw',
-                        width: columnWidth[i],
-                        textAlign: i === 0 ? 'center' : 'left',
-                      }}
-                      id="leaderboard-right-UI-content"
-                    >
-                      {i === 1 ? (
-                        <p id="leaderboard-profile-name">
-                          {Number(currentUserDataContent[0][1]) ===
-                            headerRowIndicator && currentStudent?.name
-                            ? currentStudent?.name
-                            : d}
-                        </p>
-                      ) : isNaN(Math.round(d)) ? (
-                        d
-                      ) : (
-                        Math.round(d)
-                      )}
-                    </p>
-                  </IonCol>
-                );
-              })}
-            </IonRow>
-          );
-        })}
-      </div>
+      <LeaderboardRows
+        currentStudent={currentStudent}
+        currentUserDataContent={currentUserDataContent}
+        isLoading={isLoading}
+        leaderboardData={leaderboardData}
+      />
     </div>
   );
 };

@@ -125,6 +125,7 @@ export class SupabaseApiSchoolVisits extends SupabaseApiAssignmentAssessments {
     udise?: string | null,
     address?: string | null,
     language?: string | null,
+    whatsappBotNumber?: string | null,
   ): Promise<TableTypes<'school'>> {
     if (!this.supabase) return {} as TableTypes<'school'>;
     // A school can retain a language that has since been soft-deleted. Only
@@ -155,6 +156,10 @@ export class SupabaseApiSchoolVisits extends SupabaseApiAssignmentAssessments {
       address: address ?? school.address,
       updated_at: new Date().toISOString(),
       language: language ?? school.language,
+      whatsapp_bot_number:
+        whatsappBotNumber === undefined
+          ? school.whatsapp_bot_number
+          : whatsappBotNumber,
     };
 
     const { error } = await this.supabase

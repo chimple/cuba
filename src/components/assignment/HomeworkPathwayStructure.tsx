@@ -1,24 +1,12 @@
 import './HomeworkPathwayStructure.css';
 import '../PathwayNodeTransition.css';
 import '../learningPathway/PathwayStructure.css';
-import React from 'react';
-import ReactDOM from 'react-dom';
-import Confetti from 'react-confetti';
-import { t } from 'i18next';
+import React, { useEffect, useState } from 'react';
 
-import {
-  CHIMPLE_MASCOT_INPUT_REWARD,
-  CHIMPLE_MASCOT_STATE_MACHINE_REWARD,
-} from '../../common/constants';
-import DailyRewardModal from '../learningPathway/DailyRewardModal';
 import PathwayModal from '../learningPathway/PathwayModal';
-import RewardBox from '../learningPathway/RewardBox';
-import RewardRive from '../learningPathway/RewardRive';
-import ChimpleRiveMascot from '../learningPathway/ChimpleRiveMascot';
-import StickerBookPreviewModal from '../learningPathway/StickerBookPreviewModal';
-
-import { HomeworkPathwayStructureProps } from './homeworkPathwayStructureTypes';
-import { useHomeworkPathwayStructureController } from './useHomeworkPathwayStructureController';
+import SkeltonLoading, {
+  HOMEWORK_PATHWAY_SKELETON_HEADER,
+} from '../SkeltonLoading';
 import { Util } from '../../utility/util';
 import {
   getPathwayReturnScene,
@@ -27,65 +15,90 @@ import {
 } from '../pathwayReturnScene';
 import { usePathwayReturnHandoff } from '../usePathwayReturnHandoff';
 import { usePathwaySceneOverlay } from '../usePathwaySceneOverlay';
-import SkeltonLoading, {
-  HOMEWORK_PATHWAY_SKELETON_HEADER,
-} from '../SkeltonLoading';
+import { getHomeworkPathVisualSignature } from './homeworkPathwayCacheStore';
+import { getCachedHomeworkCourseState } from './homeworkPathwayLocalCache';
+
+import { HomeworkPathwayStructureProps } from './homeworkPathwayStructureTypes';
+import { useHomeworkPathwayStructureController } from './useHomeworkPathwayStructureController';
+import { HomeworkPathwayExtras } from './HomeworkPathwayExtras';
 
 const HomeworkPathwayStructure: React.FC<HomeworkPathwayStructureProps> = (
   props,
 ) => {
+  const controller = useHomeworkPathwayStructureController(props);
   const {
-    chimpleRiveAnimationName,
-    chimpleRiveInputName,
-    chimpleRiveStateMachineName,
-    chimpleRiveStateValue,
-    closeStickerCompletion,
-    closeStickerPreview,
     containerRef,
-    handleClose,
-    handleMascotReplayClick,
-    handleOnPlay,
-    handleOpen,
-    hasTodayReward,
     inactiveText,
     isModalOpen,
-    isRewardFeatureOn,
-    isStickerCompletionOpen,
-    isStickerPreviewOpen,
-    mascotKey,
     modalText,
-    rewardModalOpen,
-    rewardRiveContainer,
-    rewardRiveState,
     rewardText,
-    riveContainer,
     setModalOpen,
     shouldAnimate,
-    showRewardConfetti,
-    stickerCompletionData,
-    stickerPreviewData,
-    stickerPreviewFlyoutMotion,
-    stickerPreviewLaunchMotion,
-    stickerPreviewTrigger,
-  } = useHomeworkPathwayStructureController(props);
-  const [readySvg, setReadySvg] = React.useState<SVGSVGElement | null>(null);
+  } = controller;
+  const [readySvg, setReadySvg] = useState<SVGSVGElement | null>(null);
+  const previousPathRefreshKeyRef = React.useRef(props.pathRefreshKey ?? 0);
+  React.useLayoutEffect(() => {
+    const nextRefreshKey = props.pathRefreshKey ?? 0;
+    if (previousPathRefreshKeyRef.current === nextRefreshKey) return;
+    previousPathRefreshKeyRef.current = nextRefreshKey;
+    setReadySvg(null);
+  }, [props.pathRefreshKey]);
   const studentId = Util.getCurrentStudent()?.id;
   const returnSceneRefData = React.useRef<{
     studentId: string;
     scene?: SVGSVGElement;
   } | null>(null);
+  const leftReturnCourseRef = React.useRef(false);
   if (!studentId) {
     returnSceneRefData.current = null;
+    leftReturnCourseRef.current = false;
   } else if (
     props.isLessonReturn &&
     returnSceneRefData.current?.studentId !== studentId
   ) {
+    leftReturnCourseRef.current = false;
     returnSceneRefData.current = {
       studentId,
       scene: getPathwayReturnScene('homework', studentId),
     };
   }
   const returnScene = returnSceneRefData.current?.scene;
+  const returnSceneCourseId =
+    returnScene?.getAttribute('data-homework-course-id') ?? null;
+  if (
+    props.selectedSubject &&
+    returnSceneCourseId &&
+    String(props.selectedSubject) !== returnSceneCourseId
+  ) {
+    leftReturnCourseRef.current = true;
+  }
+  const selectedCourseId =
+    props.selectedSubject && String(props.selectedSubject);
+  const currentClassId = Util.getCurrentClass()?.id;
+  const selectedCourseState =
+    studentId && selectedCourseId && currentClassId
+      ? getCachedHomeworkCourseState(
+          studentId,
+          currentClassId,
+          selectedCourseId,
+        )
+      : undefined;
+  const savedCourseScene =
+    studentId && selectedCourseId
+      ? getPathwayReturnScene('homework', studentId, selectedCourseId)
+      : undefined;
+  const selectedCourseScene =
+    selectedCourseState?.isCurrent &&
+    selectedCourseState.path &&
+    savedCourseScene?.getAttribute('data-homework-path-signature') ===
+      getHomeworkPathVisualSignature(selectedCourseState.path)
+      ? savedCourseScene
+      : undefined;
+  const selectedCourseSceneRef = React.useRef<HTMLDivElement>(null);
+  const isReturnSceneForSelectedCourse =
+    !leftReturnCourseRef.current &&
+    (!props.selectedSubject ||
+      returnSceneCourseId === String(props.selectedSubject));
   const returnSceneRef = React.useRef<HTMLDivElement>(null);
   const canShowRefreshedScene = usePathwayReturnHandoff({
     hasSvg: Boolean(readySvg),
@@ -96,35 +109,32 @@ const HomeworkPathwayStructure: React.FC<HomeworkPathwayStructureProps> = (
   });
   const pathwayReady =
     Boolean(readySvg) &&
+    (!props.selectedSubject ||
+      readySvg?.getAttribute('data-homework-course-id') ===
+        String(props.selectedSubject)) &&
+    !props.isCourseChanging &&
     (props.isLessonReturn || !props.showPathwaySkeleton) &&
     canShowRefreshedScene;
+  const sawReturnRefreshRef = React.useRef(false);
+  if (!props.showUnlockPending) sawReturnRefreshRef.current = false;
+  else if (props.showPathwaySkeleton) sawReturnRefreshRef.current = true;
   const showReturnScene = usePathwaySceneOverlay(
     pathwayReady,
-    Boolean(returnScene),
+    Boolean(returnScene) &&
+      isReturnSceneForSelectedCourse &&
+      !props.isCourseChanging,
     returnSceneRef,
   );
-  const isSceneVisible = pathwayReady || showReturnScene;
-  const [keepSkeletonMounted, setKeepSkeletonMounted] = React.useState(true);
+  const showSelectedCourseScene = usePathwaySceneOverlay(
+    pathwayReady,
+    Boolean(selectedCourseScene) && !props.isCourseChanging,
+    selectedCourseSceneRef,
+    true,
+  );
+  const isSceneVisible =
+    pathwayReady || showReturnScene || showSelectedCourseScene;
 
-  React.useLayoutEffect(() => {
-    if (!showReturnScene || !returnSceneRef.current || !returnScene) return;
-    const svg = returnScene.cloneNode(true) as SVGSVGElement;
-    if (props.showUnlockPending) {
-      showOptimisticPathwayCompletion(svg, 'homework');
-    }
-    returnSceneRef.current.replaceChildren(svg);
-  }, [showReturnScene, returnScene, props.showUnlockPending]);
-
-  React.useEffect(() => {
-    if (!isSceneVisible) {
-      setKeepSkeletonMounted(true);
-      return;
-    }
-    const timer = window.setTimeout(() => setKeepSkeletonMounted(false), 220);
-    return () => window.clearTimeout(timer);
-  }, [isSceneVisible]);
-
-  React.useEffect(() => {
+  useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     let lastSavedSvg: SVGSVGElement | null = null;
@@ -148,6 +158,27 @@ const HomeworkPathwayStructure: React.FC<HomeworkPathwayStructureProps> = (
     checkSvg();
     return () => observer.disconnect();
   }, [containerRef, studentId]);
+
+  React.useLayoutEffect(() => {
+    if (!showReturnScene || !returnSceneRef.current || !returnScene) return;
+    const svg = returnScene.cloneNode(true) as SVGSVGElement;
+    if (props.showUnlockPending) {
+      showOptimisticPathwayCompletion(svg, 'homework');
+    }
+    returnSceneRef.current.replaceChildren(svg);
+  }, [showReturnScene, returnScene, props.showUnlockPending]);
+
+  React.useLayoutEffect(() => {
+    if (
+      !showSelectedCourseScene ||
+      !selectedCourseSceneRef.current ||
+      !selectedCourseScene
+    )
+      return;
+    selectedCourseSceneRef.current.replaceChildren(
+      selectedCourseScene.cloneNode(true),
+    );
+  }, [showSelectedCourseScene, selectedCourseScene]);
 
   return (
     <>
@@ -176,10 +207,18 @@ const HomeworkPathwayStructure: React.FC<HomeworkPathwayStructureProps> = (
       <div
         className="homeworkpathway-structure-div"
         ref={containerRef}
+        data-pathway-kind="homework"
+        data-pathway-usable={
+          pathwayReady && !props.showPathwaySkeleton && !props.isCourseChanging
+        }
+        data-pathway-refresh-complete={
+          sawReturnRefreshRef.current &&
+          !props.showPathwaySkeleton &&
+          !props.isCourseChanging
+        }
         style={{
           opacity: pathwayReady ? 1 : 0,
           pointerEvents: pathwayReady ? 'auto' : 'none',
-          transition: returnScene ? 'none' : undefined,
         }}
       />
       {showReturnScene && (
@@ -190,81 +229,19 @@ const HomeworkPathwayStructure: React.FC<HomeworkPathwayStructureProps> = (
           style={{ pointerEvents: 'none' }}
         />
       )}
-      <div
-        className={`homeworkpathway-skeleton-transition${isSceneVisible ? ' homeworkpathway-skeleton-transition--hide' : ''}`}
-      >
-        <SkeltonLoading
-          isLoading={!isSceneVisible || keepSkeletonMounted}
-          header={HOMEWORK_PATHWAY_SKELETON_HEADER}
-        />
-      </div>
-      {riveContainer &&
-        ReactDOM.createPortal(
-          <div className="homeworkpathway-mascot-wrapper">
-            <ChimpleRiveMascot
-              key={mascotKey}
-              stateMachine={chimpleRiveStateMachineName}
-              inputName={chimpleRiveInputName}
-              stateValue={chimpleRiveStateValue}
-              animationName={chimpleRiveAnimationName}
-              onClick={handleMascotReplayClick}
-              overlayRules={[
-                {
-                  stateMachine: CHIMPLE_MASCOT_STATE_MACHINE_REWARD,
-                  inputName: CHIMPLE_MASCOT_INPUT_REWARD,
-                },
-              ]}
-            />
-          </div>,
-          riveContainer,
-        )}
-
-      {rewardRiveContainer &&
-        ReactDOM.createPortal(
-          <RewardRive rewardRiveState={rewardRiveState} />,
-          rewardRiveContainer,
-        )}
-
-      {showRewardConfetti && (
-        <Confetti
-          className="HomeworkPathwayStructure-reward-confetti"
-          width={window.innerWidth}
-          height={window.innerHeight}
-          recycle={false}
-          numberOfPieces={180}
-          gravity={0.28}
+      {showSelectedCourseScene && (
+        <div
+          className="homeworkpathway-structure-div"
+          ref={selectedCourseSceneRef}
+          aria-hidden="true"
+          style={{ pointerEvents: 'none' }}
         />
       )}
-
-      {hasTodayReward && isRewardFeatureOn && (
-        <RewardBox onRewardClick={handleOpen} />
-      )}
-
-      {rewardModalOpen && isRewardFeatureOn && (
-        <DailyRewardModal
-          text={t('Play one lesson and collect your daily reward!')}
-          onClose={handleClose}
-          onPlay={handleOnPlay}
-        />
-      )}
-
-      {isStickerPreviewOpen && stickerPreviewData && (
-        <StickerBookPreviewModal
-          data={stickerPreviewData}
-          variant={stickerPreviewTrigger}
-          launchMotion={stickerPreviewLaunchMotion}
-          flyoutMotion={stickerPreviewFlyoutMotion}
-          onClose={closeStickerPreview}
-        />
-      )}
-
-      {isStickerCompletionOpen && stickerCompletionData && (
-        <StickerBookPreviewModal
-          data={stickerCompletionData}
-          mode="completion"
-          onClose={closeStickerCompletion}
-        />
-      )}
+      <SkeltonLoading
+        isLoading={!isSceneVisible}
+        header={HOMEWORK_PATHWAY_SKELETON_HEADER}
+      />
+      <HomeworkPathwayExtras controller={controller} />
     </>
   );
 };

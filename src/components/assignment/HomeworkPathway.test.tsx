@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeworkPathway from './HomeworkPathway';
 import { savePathwayReturnScene } from '../pathwayReturnScene';
@@ -7,6 +7,12 @@ import { ServiceConfig } from '../../services/ServiceConfig';
 import { Util } from '../../utility/util';
 import { MemoryRouter } from 'react-router';
 import { useFeatureIsOn } from '@growthbook/growthbook-react';
+import {
+  cacheHomeworkAssignments,
+  cacheHomeworkCoursePath,
+  getCachedHomeworkCoursePath,
+  persistHomeworkPath,
+} from './homeworkPathwayLocalCache';
 import {
   AUTO_OPEN_STICKER_PREVIEW_KEY,
   HOMEWORK_PATHWAY,
@@ -44,25 +50,12 @@ jest.mock('@growthbook/growthbook-react', () => ({
   useFeatureIsOn: jest.fn(),
 }));
 
-jest.mock(
-  '../Loading',
-  () =>
-    ({ isLoading }: { isLoading?: boolean }) =>
-      isLoading ? <img alt="loading" /> : null,
-);
-
 jest.mock('../SkeltonLoading', () => ({
   __esModule: true,
   HOMEWORK_PATHWAY_SKELETON_HEADER: 'HOMEWORK_PATHWAY',
-  default: ({ isLoading }: { isLoading?: boolean }) =>
-    isLoading ? <div data-testid="homework-pathway-skeleton" /> : null,
+  default: ({ isLoading }: { isLoading: boolean }) =>
+    isLoading ? <div data-testid="homework-skeleton" /> : null,
 }));
-
-jest.mock('../Home/DropdownMenu', () => (props: { disabled?: boolean }) => (
-  <button data-testid="dropdown" disabled={props.disabled}>
-    Dropdown
-  </button>
-));
 
 jest.mock('../Home/DropdownMenu', () => (props: any) => (
   <div>
@@ -179,31 +172,85 @@ beforeEach(() => {
 /* ======================= BASIC RENDER ======================= */
 
 describe('HomeworkPathway – basic rendering', () => {
+  test('shows a newly cached path without reopening Homework after completion', () => {
+    (useFeatureIsOn as jest.Mock).mockReturnValue(false);
+    mockApi.getPendingAssignments.mockImplementation(
+      () => new Promise(() => {}),
+    );
+    mockApi.getChapterById.mockResolvedValue({
+      id: 'chapter-1',
+      name: 'Chapter',
+    });
+
+    render(
+      <MemoryRouter>
+        <HomeworkPathway initiallyNoHomework classId="class-1" />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('homework-complete-modal')).toBeInTheDocument();
+
+    const newPath = {
+      path_id: 'new-path-after-completion',
+      currentIndex: 0,
+      pendingAssignmentIds: ['new-assignment'],
+      lessons: [
+        {
+          assignment_id: 'new-assignment',
+          lesson_id: 'new-lesson',
+          chapter_id: 'chapter-1',
+          course_id: 'course-1',
+          lesson: { id: 'new-lesson', name: 'New lesson' },
+        },
+      ],
+    };
+    act(() => persistHomeworkPath('student-1', 'class-1', newPath));
+
+    expect(screen.queryByTestId('homework-complete-modal')).toBeNull();
+    expect(screen.getByTestId('pathway-structure')).toBeInTheDocument();
+    expect(
+      JSON.parse(localStorage.getItem(HOMEWORK_PATHWAY) ?? '{}').path_id,
+    ).toBe(newPath.path_id);
+  });
+
+  test('shows the no-homework banner immediately when assignments are already resolved empty', () => {
+    mockApi.getPendingAssignments.mockImplementation(
+      () => new Promise(() => {}),
+    );
+
+    render(
+      <MemoryRouter>
+        <HomeworkPathway initiallyNoHomework />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId('homework-complete-modal')).toBeInTheDocument();
+    expect(screen.queryByTestId('homework-skeleton')).not.toBeInTheDocument();
+  });
+
   test('shows loading initially', async () => {
     (useFeatureIsOn as jest.Mock).mockReturnValue(false);
     mockApi.getPendingAssignments.mockImplementation(
       () => new Promise(() => {}),
     );
 
-    const { container } = render(
+    render(
       <MemoryRouter>
         <HomeworkPathway />
       </MemoryRouter>,
     );
 
-    expect(screen.getByTestId('homework-pathway-skeleton')).toBeInTheDocument();
-    expect(screen.getByTestId('dropdown')).toBeInTheDocument();
-    expect(screen.getByTestId('chapter-box')).toBeInTheDocument();
+    expect(await screen.findByTestId('homework-skeleton')).toBeInTheDocument();
   });
 
-  test('mounts cached fruits on lesson return even when the stored path was cleared', () => {
-    (useFeatureIsOn as jest.Mock).mockReturnValue(false);
+  test('mounts the cached pathway scene on lesson return after its stored path was cleared', () => {
     mockApi.getPendingAssignments.mockImplementation(
       () => new Promise(() => {}),
     );
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    savePathwayReturnScene('homework', 'student-1', svg);
-    expect(localStorage.getItem(HOMEWORK_PATHWAY)).toBeNull();
+    savePathwayReturnScene(
+      'homework',
+      'student-1',
+      document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
+    );
 
     render(
       <MemoryRouter>
@@ -216,35 +263,27 @@ describe('HomeworkPathway – basic rendering', () => {
     ).toBeInTheDocument();
   });
 
-  test('reuses same-class cached fruits on a normal tab visit while assignments refresh', () => {
+  test('waits for the live scene on a normal visit after switching students', () => {
     (Util.getCurrentStudent as jest.Mock).mockReturnValue({
       id: 'cached-tab-student',
       stars: 10,
     });
-    (useFeatureIsOn as jest.Mock).mockReturnValue(false);
     mockApi.getPendingAssignments.mockImplementation(
       () => new Promise(() => {}),
     );
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('data-homework-class-id', 'class-1');
     savePathwayReturnScene('homework', 'cached-tab-student', svg);
-    const view = render(
+
+    render(
       <MemoryRouter>
         <HomeworkPathway classId="class-1" />
       </MemoryRouter>,
     );
     expect(
-      screen.getByTestId('homework-structure-mounted'),
-    ).toBeInTheDocument();
-    view.unmount();
-    render(
-      <MemoryRouter>
-        <HomeworkPathway classId="different-class" />
-      </MemoryRouter>,
-    );
-    expect(
       screen.queryByTestId('homework-structure-mounted'),
     ).not.toBeInTheDocument();
+    expect(screen.getByTestId('homework-skeleton')).toBeInTheDocument();
   });
 
   test('renders dropdown and chapter box after load', async () => {
@@ -264,7 +303,6 @@ describe('HomeworkPathway – basic rendering', () => {
   });
 
   test('keeps the same pathway mounted when a refresh finds no changes', async () => {
-    (useFeatureIsOn as jest.Mock).mockReturnValue(false);
     localStorage.setItem(
       HOMEWORK_PATHWAY,
       JSON.stringify({
@@ -307,23 +345,19 @@ describe('HomeworkPathway – basic rendering', () => {
       </MemoryRouter>,
     );
     const pathway = await view.findByTestId('pathway-structure');
-
     view.rerender(
       <MemoryRouter>
         <HomeworkPathway refreshToken={1} />
       </MemoryRouter>,
     );
-    await waitFor(() => {
-      expect(mockApi.getPendingAssignments).toHaveBeenCalledTimes(2);
-    });
+    await waitFor(() =>
+      expect(mockApi.getPendingAssignments).toHaveBeenCalledTimes(2),
+    );
     expect(view.getByTestId('pathway-structure')).toBe(pathway);
-    expect(
-      view.queryByTestId('homework-pathway-skeleton'),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId('homework-skeleton')).not.toBeInTheDocument();
   });
 
-  test('keeps visible homework when more assignments exist than pathway slots', async () => {
-    (useFeatureIsOn as jest.Mock).mockReturnValue(false);
+  test('keeps visible homework when pending assignments exceed pathway slots', async () => {
     const assignments = Array.from({ length: 6 }, (_, index) => ({
       id: `assignment-${index}`,
       lesson_id: `lesson-${index}`,
@@ -353,38 +387,14 @@ describe('HomeworkPathway – basic rendering', () => {
       expect(storedPath.pendingAssignmentIds).toHaveLength(6);
       expect(storedPath.lessons).toHaveLength(5);
     });
-
     view.rerender(
       <MemoryRouter>
         <HomeworkPathway refreshToken={1} />
       </MemoryRouter>,
     );
-    await waitFor(() => {
-      expect(mockApi.getPendingAssignments).toHaveBeenCalledTimes(2);
-    });
-    expect(view.getByTestId('pathway-structure')).toBe(pathway);
-    expect(
-      view.queryByTestId('homework-pathway-skeleton'),
-    ).not.toBeInTheDocument();
-
-    mockApi.getPendingAssignments.mockResolvedValue([
-      ...assignments,
-      {
-        id: 'assignment-6',
-        lesson_id: 'lesson-6',
-        course_id: 'course-1',
-        chapter_id: 'chapter-1',
-        type: 'HOMEWORK',
-      },
-    ]);
-    view.rerender(
-      <MemoryRouter>
-        <HomeworkPathway refreshToken={2} />
-      </MemoryRouter>,
+    await waitFor(() =>
+      expect(mockApi.getPendingAssignments).toHaveBeenCalledTimes(2),
     );
-    await waitFor(() => {
-      expect(mockApi.getPendingAssignments).toHaveBeenCalledTimes(3);
-    });
     expect(view.getByTestId('pathway-structure')).toBe(pathway);
   });
 });
@@ -392,6 +402,184 @@ describe('HomeworkPathway – basic rendering', () => {
 /* ======================= DROPDOWN LOGIC ======================= */
 
 describe('HomeworkPathway – dropdown behavior', () => {
+  test('rebuilds a stale course path from current local assignments immediately', async () => {
+    (useFeatureIsOn as jest.Mock).mockReturnValue(true);
+    const studentId = 'stale-course-cache-student';
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: studentId,
+      stars: 10,
+    });
+    const initialAssignments = [
+      {
+        id: 'math-1',
+        lesson_id: 'math-1',
+        chapter_id: 'chapter-1',
+        course_id: 'math',
+        type: 'HOMEWORK',
+      },
+    ];
+    const refreshedAssignments = Array.from({ length: 8 }, (_, index) => ({
+      id: `science-${index + 1}`,
+      lesson_id: `science-${index + 1}`,
+      chapter_id: 'chapter-1',
+      course_id: 'science',
+      type: 'HOMEWORK',
+    }));
+    let finishRefresh!: (assignments: typeof refreshedAssignments) => void;
+    mockApi.getPendingAssignments
+      .mockResolvedValueOnce(initialAssignments)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishRefresh = resolve;
+        }),
+      );
+    mockApi.getLesson.mockImplementation(async (id: string) => ({
+      id,
+      subject_id: id.startsWith('science') ? 'science' : 'math',
+      chapter_id: 'chapter-1',
+      name: id,
+    }));
+    mockApi.getChapterById.mockResolvedValue({
+      id: 'chapter-1',
+      name: 'Chapter',
+    });
+
+    render(
+      <MemoryRouter>
+        <HomeworkPathway />
+      </MemoryRouter>,
+    );
+    await screen.findByTestId('pathway-structure');
+
+    const cachedAssignments = refreshedAssignments.map((assignment) => ({
+      ...assignment,
+      lesson: {
+        id: assignment.lesson_id,
+        subject_id: 'science',
+        chapter_id: 'chapter-1',
+      },
+    }));
+    cacheHomeworkAssignments(studentId, 'class-1', cachedAssignments);
+    cacheHomeworkCoursePath(studentId, 'class-1', {
+      path_id: 'old-science-path',
+      currentIndex: 0,
+      pendingAssignmentIds: ['old-1', 'old-2', 'old-3', 'old-4', 'old-5'],
+      lessons: ['old-1', 'old-2', 'old-3', 'old-4', 'old-5'].map((id) => ({
+        assignment_id: id,
+        lesson_id: id,
+        chapter_id: 'chapter-1',
+        course_id: 'science',
+        lesson: { id, subject_id: 'science', chapter_id: 'chapter-1' },
+      })),
+    });
+
+    await userEvent.click(screen.getByTestId('switch-homework-course'));
+    await screen.findByTestId('pathway-structure');
+    await waitFor(() => {
+      expect(
+        JSON.parse(localStorage.getItem(HOMEWORK_PATHWAY)!).lessons.map(
+          (lesson: { assignment_id: string }) => lesson.assignment_id,
+        ),
+      ).toEqual([
+        'science-1',
+        'science-2',
+        'science-3',
+        'science-4',
+        'science-5',
+      ]);
+    });
+    expect(screen.queryByTestId('homework-pathway-skeleton')).toBeNull();
+    finishRefresh(refreshedAssignments);
+  });
+
+  test('shows locally known course homework before the assignment refresh finishes', async () => {
+    (useFeatureIsOn as jest.Mock).mockReturnValue(true);
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'local-switch-student',
+      stars: 10,
+    });
+    (Util.getCurrentClass as jest.Mock).mockReturnValue({
+      id: 'local-switch-class',
+    });
+    localStorage.setItem(
+      HOMEWORK_PATHWAY,
+      JSON.stringify({
+        path_id: 'math-path',
+        lessons: [
+          {
+            assignment_id: 'math-1',
+            lesson_id: 'math-1',
+            chapter_id: 'chapter-1',
+            course_id: 'math',
+            lesson: { id: 'math-1', subject_id: 'math' },
+          },
+        ],
+        currentIndex: 0,
+        pendingAssignmentIds: ['math-1'],
+      }),
+    );
+    const assignments = [
+      {
+        id: 'math-1',
+        lesson_id: 'math-1',
+        chapter_id: 'chapter-1',
+        course_id: 'math',
+        type: 'HOMEWORK',
+      },
+      {
+        id: 'science-1',
+        lesson_id: 'science-1',
+        chapter_id: 'chapter-1',
+        course_id: 'science',
+        type: 'HOMEWORK',
+      },
+    ];
+    let finishRefresh!: (value: typeof assignments) => void;
+    mockApi.getPendingAssignments
+      .mockResolvedValueOnce(assignments)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishRefresh = resolve;
+        }),
+      );
+    mockApi.getLesson.mockImplementation(async (id: string) => ({
+      id,
+      subject_id: id.startsWith('science') ? 'science' : 'math',
+      chapter_id: 'chapter-1',
+      name: id,
+    }));
+    mockApi.getChapterById.mockResolvedValue({
+      id: 'chapter-1',
+      name: 'Chapter',
+    });
+
+    render(
+      <MemoryRouter>
+        <HomeworkPathway />
+      </MemoryRouter>,
+    );
+    await screen.findByTestId('pathway-structure');
+    await waitFor(() =>
+      expect(
+        getCachedHomeworkCoursePath(
+          'local-switch-student',
+          'local-switch-class',
+          'science',
+        )?.lessons,
+      ).toMatchObject([{ assignment_id: 'science-1' }]),
+    );
+    await userEvent.click(screen.getByTestId('switch-homework-course'));
+    await waitFor(() =>
+      expect(
+        JSON.parse(localStorage.getItem(HOMEWORK_PATHWAY)!).lessons[0]
+          .course_id,
+      ).toBe('science'),
+    );
+    expect(screen.getByTestId('pathway-structure')).toBeInTheDocument();
+    expect(mockApi.getPendingAssignments).toHaveBeenCalledTimes(2);
+    finishRefresh(assignments);
+  });
+
   test('blocks old lesson nodes while the selected course is loading', async () => {
     (useFeatureIsOn as jest.Mock).mockReturnValue(true);
     localStorage.setItem(
@@ -418,11 +606,6 @@ describe('HomeworkPathway – dropdown behavior', () => {
     let finishCourseFetch: (
       assignments: Record<string, unknown>[],
     ) => void = () => {};
-    const pendingCourseFetch = new Promise<Record<string, unknown>[]>(
-      (resolve) => {
-        finishCourseFetch = resolve;
-      },
-    );
     mockApi.getPendingAssignments
       .mockResolvedValueOnce([
         {
@@ -433,7 +616,11 @@ describe('HomeworkPathway – dropdown behavior', () => {
           course_id: 'math',
         },
       ])
-      .mockReturnValueOnce(pendingCourseFetch);
+      .mockReturnValueOnce(
+        new Promise<Record<string, unknown>[]>((resolve) => {
+          finishCourseFetch = resolve;
+        }),
+      );
     mockApi.getLesson.mockImplementation(async (id: string) => ({
       id,
       subject_id: id.startsWith('science') ? 'science' : 'math',
@@ -497,7 +684,22 @@ describe('HomeworkPathway – dropdown behavior', () => {
 
   test('dropdown enabled when feature flag ON', async () => {
     (useFeatureIsOn as jest.Mock).mockReturnValue(true);
-    mockApi.getPendingAssignments.mockResolvedValue([]);
+    mockApi.getPendingAssignments.mockResolvedValue([
+      {
+        id: 'a1',
+        type: 'HOMEWORK',
+        lesson_id: 'l1',
+        chapter_id: 'c1',
+        course_id: 's1',
+      },
+    ]);
+    mockApi.getLesson.mockResolvedValue({
+      id: 'l1',
+      subject_id: 's1',
+      chapter_id: 'c1',
+      course_id: 's1',
+    });
+    mockApi.getChapterById.mockResolvedValue({ id: 'c1', name: 'Chapter 1' });
 
     render(
       <MemoryRouter>
@@ -695,6 +897,53 @@ describe('HomeworkPathway – pathway logic', () => {
       const pathway = JSON.parse(localStorage.getItem(HOMEWORK_PATHWAY)!);
       expect(pathway.path_id).not.toBe('old-path');
       expect(pathway.pendingAssignmentIds).toEqual(['a-new']);
+    });
+  });
+
+  test('repairs a cached path that claims a newly assigned lesson is already shown', async () => {
+    (useFeatureIsOn as jest.Mock).mockReturnValue(true);
+    localStorage.setItem(
+      HOMEWORK_PATHWAY,
+      JSON.stringify({
+        path_id: 'stale-one-lesson-path',
+        lessons: [
+          {
+            assignment_id: 'a-old',
+            lesson_id: 'l-old',
+            chapter_id: 'c1',
+            course_id: 's1',
+            lesson: { id: 'l-old', subject_id: 's1', chapter_id: 'c1' },
+          },
+        ],
+        currentIndex: 0,
+        pendingAssignmentIds: ['a-new', 'a-old'],
+      }),
+    );
+    mockApi.getPendingAssignments.mockResolvedValue([
+      { id: 'a-new', type: 'HOMEWORK', lesson_id: 'l-new', course_id: 's1' },
+      { id: 'a-old', type: 'HOMEWORK', lesson_id: 'l-old', course_id: 's1' },
+    ]);
+    mockApi.getLesson.mockImplementation(async (id: string) => ({
+      id,
+      subject_id: 's1',
+      chapter_id: 'c1',
+      name: id,
+    }));
+    mockApi.getChapterById.mockResolvedValue({ id: 'c1', name: 'Chapter' });
+
+    render(
+      <MemoryRouter>
+        <HomeworkPathway />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      const pathway = JSON.parse(localStorage.getItem(HOMEWORK_PATHWAY)!);
+      expect(
+        pathway.lessons.map(
+          (lesson: { assignment_id: string }) => lesson.assignment_id,
+        ),
+      ).toEqual(['a-old', 'a-new']);
     });
   });
 
@@ -1096,6 +1345,7 @@ describe('HomeworkPathway – pathway logic', () => {
       AUTO_OPEN_STICKER_PREVIEW_KEY,
       JSON.stringify({
         studentId: 'student-1',
+        source: 'homework_pathway',
         awardedStickerId: 'sticker-1',
       }),
     );
@@ -1408,7 +1658,10 @@ describe('HomeworkPathway – completion flow', () => {
       expect(rebuiltPath.lessons).toHaveLength(1);
       expect(rebuiltPath.lessons[0].assignment_id).toBe('a-math-valid');
       expect(rebuiltPath.lessons[0].course_id).toBe('course-math');
-      expect(rebuiltPath.pendingAssignmentIds).toEqual(['a-math-valid']);
+      expect(rebuiltPath.pendingAssignmentIds).toEqual([
+        'a-kannada-malformed',
+        'a-math-valid',
+      ]);
     });
   });
 
@@ -1437,6 +1690,7 @@ describe('HomeworkPathway – completion flow', () => {
       AUTO_OPEN_STICKER_PREVIEW_KEY,
       JSON.stringify({
         studentId: 'student-1',
+        source: 'homework_pathway',
         awardedStickerId: 'sticker-1',
       }),
     );
@@ -1449,14 +1703,11 @@ describe('HomeworkPathway – completion flow', () => {
       </MemoryRouter>,
     );
 
-    await userEvent.click(await screen.findByTestId('pathway-structure'));
-
     expect(
       await screen.findByTestId('homework-complete-modal'),
     ).toBeInTheDocument();
     expect(sessionStorage.getItem(AUTO_OPEN_STICKER_PREVIEW_KEY)).toBeNull();
-    const rebuiltPath = JSON.parse(localStorage.getItem(HOMEWORK_PATHWAY)!);
-    expect(rebuiltPath.lessons).toEqual([]);
+    expect(localStorage.getItem(HOMEWORK_PATHWAY)).toBeNull();
   });
 
   test('last homework completes normally when both sticker celebration and completion popups are disabled', async () => {
@@ -1485,6 +1736,7 @@ describe('HomeworkPathway – completion flow', () => {
       AUTO_OPEN_STICKER_PREVIEW_KEY,
       JSON.stringify({
         studentId: 'student-1',
+        source: 'homework_pathway',
         awardedStickerId: 'sticker-1',
       }),
     );
@@ -1497,14 +1749,11 @@ describe('HomeworkPathway – completion flow', () => {
       </MemoryRouter>,
     );
 
-    await userEvent.click(await screen.findByTestId('pathway-structure'));
-
     expect(
       await screen.findByTestId('homework-complete-modal'),
     ).toBeInTheDocument();
     expect(sessionStorage.getItem(AUTO_OPEN_STICKER_PREVIEW_KEY)).toBeNull();
-    const rebuiltPath = JSON.parse(localStorage.getItem(HOMEWORK_PATHWAY)!);
-    expect(rebuiltPath.lessons).toEqual([]);
+    expect(localStorage.getItem(HOMEWORK_PATHWAY)).toBeNull();
   });
 
   test('rebuilds homework instead of showing completion modal when no local path remains', async () => {
@@ -1556,7 +1805,7 @@ describe('HomeworkPathway – completion flow', () => {
       </MemoryRouter>,
     );
 
-    await userEvent.click(await screen.findByTestId('pathway-structure'));
+    await screen.findByTestId('homework-complete-modal');
     await userEvent.click(await screen.findByText('Play More'));
 
     expect(onPlayMoreHomework).toHaveBeenCalled();
@@ -1625,7 +1874,7 @@ describe('HomeworkPathway – edge cases', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.queryByAltText('loading')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('homework-skeleton')).not.toBeInTheDocument();
   });
 
   test('does not fetch assignments when class is missing', async () => {

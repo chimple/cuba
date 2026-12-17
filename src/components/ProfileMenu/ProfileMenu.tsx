@@ -15,11 +15,6 @@ const profileMenuTrackableIds: Partial<Record<string, TrackableId>> = {
   'Switch Profile': TRACKABLE_IDS.PROFILE_MENU_SWITCH_PROFILE,
 };
 
-const getProfileMenuTrackableProps = (label: string) => {
-  const trackableId = profileMenuTrackableIds[label];
-  return trackableId ? getTrackableProps(trackableId) : {};
-};
-
 const ProfileMenu = (props: Parameters<typeof useProfileMenu>[0]) => {
   const {
     AVATARS,
@@ -63,15 +58,19 @@ const ProfileMenu = (props: Parameters<typeof useProfileMenu>[0]) => {
         }}
       >
         <div
-          className="profile-header-content"
-          {...(!isSchoolKidsMode
-            ? getTrackableProps(TRACKABLE_IDS.PROFILE_MENU_EDIT_PROFILE)
-            : {})}
-          onClick={() => {
-            if (!isSchoolKidsMode) onEdit();
-          }}
+          id="edit_profile_header"
+          className="profile-header-content profile-header-edit-profile"
         >
-          <div className="profile-image-container">
+          <div
+            id="edit_profile_avatar"
+            className="profile-image-container edit_profile_avatar"
+            {...(!isSchoolKidsMode
+              ? getTrackableProps(TRACKABLE_IDS.PROFILE_AVATAR_EDIT_PROFILE)
+              : {})}
+            onClick={() => {
+              if (!isSchoolKidsMode) onEdit();
+            }}
+          >
             <img
               src={
                 student?.image ||
@@ -92,7 +91,16 @@ const ProfileMenu = (props: Parameters<typeof useProfileMenu>[0]) => {
             />
           </div>
 
-          <div className="profile-details">
+          <div
+            id="edit_profile_content"
+            className="profile-details edit_profile_content"
+            {...(!isSchoolKidsMode
+              ? getTrackableProps(TRACKABLE_IDS.PROFILE_CONTENT_EDIT_PROFILE)
+              : {})}
+            onClick={() => {
+              if (!isSchoolKidsMode) onEdit();
+            }}
+          >
             <span
               className="profile-header-name text-truncate"
               style={{ marginBottom: hasDetails ? '8px' : '60px' }}
@@ -129,46 +137,52 @@ const ProfileMenu = (props: Parameters<typeof useProfileMenu>[0]) => {
         <img
           src="/assets/icons/CrossIcon.svg"
           alt="Close"
-          className="profile-menu-close-icon"
+          id="close_profile_menu"
+          className="profile-menu-close-icon close_profile_menu"
+          {...getTrackableProps(TRACKABLE_IDS.PROFILE_MENU_CLOSE)}
           onClick={() => setIsClosing(true)}
         />
       </div>
 
       <div className="profile-menu-list">
-        {menuItems.map((item, index) => (
-          <div
-            key={index}
-            className="profile-menu-item"
-            onClick={item.onClick}
-            {...getProfileMenuTrackableProps(item.label)}
-          >
-            <div className="profile-menu-item-row">
-              <img
-                src={item.icon}
-                alt={item.label}
-                className="profile-menu-icon"
-              />
-              <div className="profile-menu-label-with-dot">
-                <span className="profile-menu-label">{t(item.label)}</span>
-                {item.label === 'Sticker Book' &&
-                  shouldShowStickerBookNotification && (
-                    <span
-                      className="profile-menu-notification-dot"
-                      data-testid="sticker-book-notification-dot"
-                    />
-                  )}
-                {item.label === 'Rewards' &&
-                  (hasUnseenBadge || hasUnseenCertificate) && (
-                    <span
-                      className="profile-menu-notification-dot"
-                      data-testid="rewards-notification-dot"
-                    />
-                  )}
+        {menuItems.map((item, index) => {
+          const trackableId = profileMenuTrackableIds[item.label];
+          return (
+            <div
+              key={index}
+              id={trackableId}
+              className={`profile-menu-item ${trackableId}`}
+              onClick={item.onClick}
+              {...(trackableId ? getTrackableProps(trackableId) : {})}
+            >
+              <div className="profile-menu-item-row">
+                <img
+                  src={item.icon}
+                  alt={item.label}
+                  className="profile-menu-icon"
+                />
+                <div className="profile-menu-label-with-dot">
+                  <span className="profile-menu-label">{t(item.label)}</span>
+                  {item.label === 'Sticker Book' &&
+                    shouldShowStickerBookNotification && (
+                      <span
+                        className="profile-menu-notification-dot"
+                        data-testid="sticker-book-notification-dot"
+                      />
+                    )}
+                  {item.label === 'Rewards' &&
+                    (hasUnseenBadge || hasUnseenCertificate) && (
+                      <span
+                        className="profile-menu-notification-dot"
+                        data-testid="rewards-notification-dot"
+                      />
+                    )}
+                </div>
               </div>
+              <hr className="profile-menu-horizontal-line" />
             </div>
-            <hr className="profile-menu-horizontal-line" />
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {showDialogBox && (

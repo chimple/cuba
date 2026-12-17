@@ -50,6 +50,7 @@ const PathwayStructure: React.FC<{
     hasTodayReward,
     inactiveText,
     isPathwaySvgLoading,
+    isCourseChangeInProgress,
     isRewardFeatureOn,
     isStickerCompletionOpen,
     isStickerPreviewOpen,
@@ -96,12 +97,16 @@ const PathwayStructure: React.FC<{
   });
   const pathwayReady =
     Boolean(readySvg) && !isPathwaySvgLoading && canShowRefreshedScene;
+  const sawReturnRefreshRef = React.useRef(false);
+  if (!showUnlockPending) sawReturnRefreshRef.current = false;
+  else if (showPathwaySkeleton || isPathwaySvgLoading)
+    sawReturnRefreshRef.current = true;
   const showReturnScene = usePathwaySceneOverlay(
     pathwayReady,
     Boolean(returnScene),
     returnSceneRef,
+    true,
   );
-  const [keepSkeletonMounted, setKeepSkeletonMounted] = React.useState(true);
   const isSceneVisible = pathwayReady || showReturnScene;
 
   React.useLayoutEffect(() => {
@@ -138,23 +143,8 @@ const PathwayStructure: React.FC<{
     return () => observer.disconnect();
   }, [containerRef, studentId]);
 
-  React.useEffect(() => {
-    if (!isSceneVisible) {
-      setKeepSkeletonMounted(true);
-      return;
-    }
-    const timer = window.setTimeout(() => setKeepSkeletonMounted(false), 220);
-    return () => window.clearTimeout(timer);
-  }, [isSceneVisible]);
-
-  /*
-   * Superseded pathway renderer. Rendering is handled by usePathwaySVG above;
-   * retaining a second renderer here caused unresolved legacy helper references.
-   */
-
   return (
     <>
-      {/* Modal */}
       {modalOpen && (
         <PathwayModal
           text={modalText}
@@ -177,14 +167,28 @@ const PathwayStructure: React.FC<{
           }
         />
       )}
-      {/* SVG Root Container */}
       <div
         className="PathwayStructure-div"
         ref={containerRef}
+        data-pathway-kind="learning"
+        data-pathway-usable={
+          pathwayReady && !showPathwaySkeleton && !isPathwaySvgLoading
+        }
+        data-pathway-refresh-complete={
+          sawReturnRefreshRef.current &&
+          !showPathwaySkeleton &&
+          !isPathwaySvgLoading
+        }
+        onClickCapture={(event) => {
+          if (isCourseChangeInProgress) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
         style={{
           opacity: pathwayReady ? 1 : 0,
-          pointerEvents: pathwayReady ? 'auto' : 'none',
-          transition: returnScene ? 'none' : undefined,
+          pointerEvents:
+            pathwayReady && !isCourseChangeInProgress ? 'auto' : 'none',
         }}
       />
       {showReturnScene && (
@@ -195,16 +199,11 @@ const PathwayStructure: React.FC<{
           style={{ pointerEvents: 'none' }}
         />
       )}
-      <div
-        className={`learningpathway-skeleton-transition${isSceneVisible ? ' learningpathway-skeleton-transition--hide' : ''}`}
-      >
-        <SkeltonLoading
-          isLoading={!isSceneVisible || keepSkeletonMounted}
-          header={PATHWAY_STRUCTURE_SKELETON_HEADER}
-        />
-      </div>
+      <SkeltonLoading
+        isLoading={!isSceneVisible}
+        header={PATHWAY_STRUCTURE_SKELETON_HEADER}
+      />
 
-      {/* Chimple Mascot */}
       {riveContainer &&
         ReactDOM.createPortal(
           <ChimpleRiveMascot
@@ -224,7 +223,6 @@ const PathwayStructure: React.FC<{
           riveContainer,
         )}
 
-      {/* Reward Box Rive */}
       {rewardRiveContainer &&
         ReactDOM.createPortal(
           <RewardRive rewardRiveState={rewardRiveState} />,
@@ -242,12 +240,10 @@ const PathwayStructure: React.FC<{
         />
       )}
 
-      {/* Daily reward icon */}
       {hasTodayReward && isRewardFeatureOn && (
         <RewardBox onRewardClick={handleRewardBoxOpen} />
       )}
 
-      {/* Daily Reward modal */}
       {rewardModalOpen && isRewardFeatureOn && (
         <DailyRewardModal
           text={t('Play one lesson and collect your daily reward!')}

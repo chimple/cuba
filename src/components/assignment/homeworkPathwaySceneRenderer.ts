@@ -13,6 +13,8 @@ import { runHomeworkPathwayRewardAnimation } from './homeworkPathwayRewardAnimat
 import { buildHomeworkPathwayRewardNode } from './homeworkPathwayRewardNode';
 import type { HomeworkPathLessonItem } from './homeworkPathwayStructureTypes';
 import { getHomeworkMascotX } from './homeworkPathwayMascotPosition';
+import { stampHomeworkPathwayScene } from './homeworkPathwaySceneMetadata';
+import { savePathwayReturnScene } from '../pathwayReturnScene';
 
 export function renderHomeworkPathwayScene(params: any) {
   const {
@@ -101,20 +103,12 @@ export function renderHomeworkPathwayScene(params: any) {
     containerRef.current.innerHTML = svgContent;
     const svg = containerRef.current.querySelector('svg') as SVGSVGElement;
     if (!svg) return;
-    svg.setAttribute(
-      'data-homework-class-id',
-      Util.getCurrentClass()?.id ?? '',
-    );
-    const activeHomeworkItem = homeworkPathItems[visualCurrentIndex];
-    svg.setAttribute(
-      'data-pathway-scene-key',
-      JSON.stringify([
-        fetchedCourse?.id,
-        currentIndex,
-        activeHomeworkItem?.assignment_id ??
-          activeHomeworkItem?.raw_assignment?.id,
-        activeHomeworkItem?.lesson?.id,
-      ]),
+    stampHomeworkPathwayScene(
+      svg,
+      homeworkPathItems,
+      currentIndex,
+      visualCurrentIndex,
+      fetchedCourse?.id,
     );
     svg.style.overflow = 'visible';
 
@@ -287,6 +281,10 @@ export function renderHomeworkPathwayScene(params: any) {
         activeGroup.setAttribute('style', 'cursor: pointer;');
 
         activeGroup.addEventListener('click', () => {
+          const studentId = Util.getCurrentStudent()?.id;
+          if (studentId) {
+            savePathwayReturnScene('homework', studentId, svg);
+          }
           const shouldMarkRewardLesson =
             isRewardFeatureOn && hasTodayRewardRef.current;
           if (lesson.plugin_type === LIVE_QUIZ) {

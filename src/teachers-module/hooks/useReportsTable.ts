@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   PAGES,
   TABLEDROPDOWN,
@@ -55,7 +55,14 @@ export const useReportsTable = ({
   const [sortType, setSortType] = useState<TABLESORTBY>(
     sortTypeProp ?? TABLESORTBY.NAME,
   );
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isReportLoading, setIsReportLoading] = useState(true);
+  const [isRosterLoading, setIsRosterLoading] = useState(true);
+  const [isInitialDataReady, setIsInitialDataReady] = useState(false);
+  const [hasLoadedInitialReport, setHasLoadedInitialReport] = useState(false);
+  const [hasLoadError, setHasLoadError] = useState(false);
+  const [hasStudents, setHasStudents] = useState(false);
+  const [classStudents, setClassStudents] = useState<TableTypes<'user'>[]>([]);
+  const reportRequestId = useRef(0);
   const [isAssignments, setIsAssignments] = useState<boolean>(
     isAssignmentsProp ?? true,
   );
@@ -108,18 +115,26 @@ export const useReportsTable = ({
 
   const api = ServiceConfig.getI().apiHandler;
   useEffect(() => {
-    init();
+    if (!isInitialDataReady) return;
+    if (selectedType === TABLEDROPDOWN.CHAPTER && !selectedChapter?.id) {
+      return;
+    }
+    void init();
   }, [
+    isInitialDataReady,
     dateRange,
     selectedType,
-    selectedSubject,
-    selectedChapter,
+    selectedSubject?.id,
+    selectedType === TABLEDROPDOWN.CHAPTER ? selectedChapter?.id : undefined,
     sortType,
     isAssignments,
   ]);
 
   useEffect(() => {
-    initData();
+    void initData().catch(() => {
+      setHasLoadError(true);
+      setIsRosterLoading(false);
+    });
   }, []);
   useEffect(() => {
     initChapters();
@@ -164,10 +179,21 @@ export const useReportsTable = ({
   };
   const initData = async () => {
     var current_class = Util.getCurrentClass();
+    const studentsPromise = api.getStudentsForClass(current_class?.id ?? '');
     const _subjects = await api.getCoursesForClassStudent(
       current_class?.id ?? '',
     );
     setSubjects(_subjects);
+    void studentsPromise
+      .then((_students) => {
+        setClassStudents(_students);
+        setHasStudents(_students.length > 0);
+      })
+      .catch(() => {
+        setClassStudents([]);
+        setHasStudents(false);
+      })
+      .finally(() => setIsRosterLoading(false));
 
     const baseSubjectOptions = _subjects.map((subject) => ({
       id: subject.id,
@@ -188,43 +214,52 @@ export const useReportsTable = ({
 
     var current_course = Util.getCurrentCourse(current_class?.id);
     setSelectedSubject(current_course ?? _subjects[0]);
-    const _chapters = await api.getChaptersForCourse(_subjects[0]?.id);
-    const [curriculumsResult, gradesResult] = await Promise.allSettled([
-      api.getCurriculumsByIds(filteredCurriculumIds),
-      api.getGradesByIds(filteredGradeIds),
-    ]);
-    setChapters(_chapters);
-    setSelectedChapter(_chapters[0]);
-    const curriculums =
-      curriculumsResult.status === 'fulfilled' ? curriculumsResult.value : [];
-    const grades =
-      gradesResult.status === 'fulfilled' ? gradesResult.value : [];
-    const curriculumMap = new Map(curriculums.map((c) => [c.id, c]));
-    const gradeMap = new Map(grades.map((g) => [g.id, g]));
-    const _mappedSubjectOptions = baseSubjectOptions.map((subject) => {
-      const sourceSubject = _subjects.find((item) => item.id === subject.id);
-      const curriculum = curriculumMap.get(sourceSubject?.curriculum_id ?? '');
-      const grade = gradeMap.get(sourceSubject?.grade_id ?? '');
-      return {
-        id: subject.id,
-        subjectDetail: `${subject.name} ${curriculum?.name ?? 'Unknown'}-${grade?.name ?? 'Unknown'}`,
-        // icon: curriculum?.image,
-        icon: subject.icon,
-        name: subject.name,
-        code: subject.code || '',
-      };
-    });
-    var _mappedChaptersOptions = _chapters?.map((option) => ({
-      id: option.id,
-      name: option.name ?? '',
-    }));
-    setMappedChaptersOptions(_mappedChaptersOptions);
-    setMappedSubjectOptions(_mappedSubjectOptions);
-    setIsLoading(false);
+    setMappedSubjectOptions(baseSubjectOptions);
+    // Subjects and students are the only blocking inputs for the initial
+    // report. Load dropdown metadata without delaying the report request.
+    setIsInitialDataReady(true);
+    void (async () => {
+      const _chapters = _subjects[0]?.id
+        ? await api.getChaptersForCourse(_subjects[0].id)
+        : [];
+      setChapters(_chapters);
+      setSelectedChapter(_chapters[0]);
+      setMappedChaptersOptions(
+        _chapters.map((option) => ({ id: option.id, name: option.name ?? '' })),
+      );
+
+      const [curriculumsResult, gradesResult] = await Promise.allSettled([
+        api.getCurriculumsByIds(filteredCurriculumIds),
+        api.getGradesByIds(filteredGradeIds),
+      ]);
+      const curriculums =
+        curriculumsResult.status === 'fulfilled' ? curriculumsResult.value : [];
+      const grades =
+        gradesResult.status === 'fulfilled' ? gradesResult.value : [];
+      const curriculumMap = new Map(curriculums.map((c) => [c.id, c]));
+      const gradeMap = new Map(grades.map((g) => [g.id, g]));
+      setMappedSubjectOptions(
+        baseSubjectOptions.map((subject) => {
+          const sourceSubject = _subjects.find(
+            (item) => item.id === subject.id,
+          );
+          const curriculum = curriculumMap.get(
+            sourceSubject?.curriculum_id ?? '',
+          );
+          const grade = gradeMap.get(sourceSubject?.grade_id ?? '');
+          return {
+            ...subject,
+            subjectDetail: `${subject.name} ${curriculum?.name ?? 'Unknown'}-${grade?.name ?? 'Unknown'}`,
+          };
+        }),
+      );
+    })();
   };
 
   const init = async () => {
-    // setIsLoading(true);
+    const requestId = ++reportRequestId.current;
+    setIsReportLoading(true);
+    setHasLoadError(false);
     var current_class = Util.getCurrentClass();
     var _classUtil = new ClassUtil();
     setExpandedRow(null);
@@ -233,75 +268,101 @@ export const useReportsTable = ({
       selectedSubject?.id === ALL_SUBJECT.id || !selectedSubject?.id
         ? (subject_ids ?? [])
         : [selectedSubject.id];
-    switch (selectedType) {
-      case TABLEDROPDOWN.WEEKLY:
-        var _weeklyData = await _classUtil.getWeeklyReport(
-          current_class?.id ?? '',
-          selectedsubjectIds,
-          dateRange.startDate,
-          dateRange.endDate,
-          sortType,
-          isAssignments,
-        );
-        setReportData(_weeklyData.ReportData);
-        setHeaderData(_weeklyData.HeaderData.slice(0, 7));
-        break;
-      case TABLEDROPDOWN.MONTHLY:
-        var _monthlyData = await _classUtil.getMonthlyReport(
-          current_class?.id ?? '',
-          selectedsubjectIds,
-          dateRange.startDate,
-          dateRange.endDate,
-          sortType,
-          isAssignments,
-        );
-
-        setReportData(_monthlyData.ReportData);
-        setHeaderData(_monthlyData.HeaderData);
-
-        break;
-      case TABLEDROPDOWN.ASSIGNMENTS:
-        var _assignmentData =
-          await _classUtil.getAssignmentOrLiveQuizReportForReport(
+    const studentsForReport = isRosterLoading ? undefined : classStudents;
+    const commitReport = (
+      data: typeof reportData,
+      headers: Map<string, AssignmentHeader>[],
+    ) => {
+      if (requestId !== reportRequestId.current) return false;
+      setReportData(data);
+      setHeaderData(headers);
+      return true;
+    };
+    try {
+      switch (selectedType) {
+        case TABLEDROPDOWN.WEEKLY:
+          var _weeklyData = await _classUtil.getWeeklyReport(
             current_class?.id ?? '',
             selectedsubjectIds,
             dateRange.startDate,
             dateRange.endDate,
-            false,
             sortType,
+            isAssignments,
+            studentsForReport,
           );
-        setReportData(_assignmentData.ReportData);
-        setHeaderData(_assignmentData.HeaderData);
-        break;
-      case TABLEDROPDOWN.CHAPTER:
-        var _reportData = await _classUtil.getChapterWiseReport(
-          current_class?.id ?? '',
-          dateRange.startDate,
-          dateRange.endDate,
-          selectedSubject?.id ?? '',
-          selectedChapter?.id ?? '',
-          sortType,
-          isAssignments,
-        );
-        setReportData(_reportData.ReportData);
-        setHeaderData(_reportData.HeaderData);
-        break;
-      case TABLEDROPDOWN.LIVEQUIZ:
-        var _liveQuizData =
-          await _classUtil.getAssignmentOrLiveQuizReportForReport(
+          commitReport(
+            _weeklyData.ReportData,
+            _weeklyData.HeaderData.slice(0, 7),
+          );
+          break;
+        case TABLEDROPDOWN.MONTHLY:
+          var _monthlyData = await _classUtil.getMonthlyReport(
             current_class?.id ?? '',
             selectedsubjectIds,
             dateRange.startDate,
             dateRange.endDate,
-            true,
             sortType,
+            isAssignments,
+            studentsForReport,
           );
-        setReportData(_liveQuizData.ReportData);
-        setHeaderData(_liveQuizData.HeaderData);
-        break;
-      default:
+
+          commitReport(_monthlyData.ReportData, _monthlyData.HeaderData);
+
+          break;
+        case TABLEDROPDOWN.ASSIGNMENTS:
+          var _assignmentData =
+            await _classUtil.getAssignmentOrLiveQuizReportForReport(
+              current_class?.id ?? '',
+              selectedsubjectIds,
+              dateRange.startDate,
+              dateRange.endDate,
+              false,
+              sortType,
+              studentsForReport,
+            );
+          commitReport(_assignmentData.ReportData, _assignmentData.HeaderData);
+          break;
+        case TABLEDROPDOWN.CHAPTER:
+          var _reportData = await _classUtil.getChapterWiseReport(
+            current_class?.id ?? '',
+            dateRange.startDate,
+            dateRange.endDate,
+            selectedSubject?.id ?? '',
+            selectedChapter?.id ?? '',
+            sortType,
+            isAssignments,
+            studentsForReport,
+          );
+          commitReport(_reportData.ReportData, _reportData.HeaderData);
+          break;
+        case TABLEDROPDOWN.LIVEQUIZ:
+          var _liveQuizData =
+            await _classUtil.getAssignmentOrLiveQuizReportForReport(
+              current_class?.id ?? '',
+              selectedsubjectIds,
+              dateRange.startDate,
+              dateRange.endDate,
+              true,
+              sortType,
+              studentsForReport,
+            );
+          commitReport(_liveQuizData.ReportData, _liveQuizData.HeaderData);
+          break;
+        default:
+          break;
+      }
+      if (requestId === reportRequestId.current) {
+        setHasLoadedInitialReport(true);
+      }
+    } catch (error) {
+      if (requestId === reportRequestId.current) {
+        setHasLoadError(true);
+      }
+    } finally {
+      if (requestId === reportRequestId.current) {
+        setIsReportLoading(false);
+      }
     }
-    setIsLoading(false);
   };
 
   const handleSelectSubject = (subject: DropdownOption) => {
@@ -410,6 +471,8 @@ export const useReportsTable = ({
     }
   };
   const assignmentMapObject = getAssignmentMapObject(headerData);
+  const isLoading = isRosterLoading || isReportLoading;
+  const isInitialLoading = !hasLoadedInitialReport || isRosterLoading;
   return {
     ALL_SUBJECT,
     Loading,
@@ -426,10 +489,14 @@ export const useReportsTable = ({
     handleSelectSubject,
     handleTypeSelect,
     handleViewClickDetails,
+    hasLoadError,
+    hasLoadedInitialReport,
+    hasStudents,
     headerData,
     isAssignments,
     isExternalUser,
     isLoading,
+    isInitialLoading,
     mappedChaptersOptions,
     reportData,
     selectedChapter,

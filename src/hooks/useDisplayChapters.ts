@@ -141,6 +141,7 @@ export const useDisplayChapters = () => {
     init();
     ScreenOrientation.lock({ orientation: 'landscape' });
   }, []);
+
   useEffect(() => {
     const storedCourseByUrl = (() => {
       if (getCourseByUrl || !courseDocId) return;
@@ -199,17 +200,13 @@ export const useDisplayChapters = () => {
       displayChaptersCache.chaptersByCourse[courseId] = chapters;
       setChapters(chapters);
       setCurrentChapter(localData.currentChapter);
-      if (localData.lessonResultMap) {
-        setLessonResultMap(localData.lessonResultMap);
-      } else {
-        const currentStudent = Util.getCurrentStudent();
-        if (currentStudent) {
-          //loading student result cache (seems like a new user)
-          const result = await api.getStudentResultInMap(currentStudent.id);
-          const lessons = result;
-          localData.lessonResultMap = lessons;
-          setLessonResultMap(lessons);
-        }
+      const currentStudent = Util.getCurrentStudent();
+      if (currentStudent) {
+        const result = await api.getStudentResultInMap(currentStudent.id);
+        displayChaptersCache.studentId = currentStudent.id;
+        displayChaptersCache.lessonResultMap = result;
+        localData.lessonResultMap = result;
+        setLessonResultMap(result);
       }
 
       !!localData.localGradeMap && setLocalGradeMap(localData.localGradeMap);

@@ -1,9 +1,20 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+} from '@testing-library/react';
 import DropdownMenu from './DropdownMenu';
 import { ServiceConfig } from '../../services/ServiceConfig';
 import { Util } from '../../utility/util';
-import { COURSE_CHANGED, EVENTS, LIVE_QUIZ } from '../../common/constants';
+import {
+  COURSE_CHANGED,
+  EVENTS,
+  LIVE_QUIZ,
+  PATHWAY_COURSE_CHANGE_STARTED,
+} from '../../common/constants';
 import logger from '../../utility/logger';
 
 jest.mock('../displaySubjects/SelectIconImage', () => (props: any) => (
@@ -157,6 +168,34 @@ describe('DropdownMenu', () => {
     expect(onSubjectChange).toHaveBeenCalledWith('c2');
   });
 
+  test('accepts a newer Homework selection while the previous one is loading', async () => {
+    primeHomeworkCourses();
+    const finishRequests: Array<() => void> = [];
+    const onSubjectChange = jest.fn<Promise<void>, [string]>(
+      () =>
+        new Promise<void>((resolve) => {
+          finishRequests.push(resolve);
+        }),
+    );
+    const { container } = render(
+      <DropdownMenu
+        syncWithLearningPath={false}
+        onSubjectChange={onSubjectChange}
+      />,
+    );
+    await screen.findByText('Grade Math');
+    fireEvent.click(
+      container.querySelector('.dropdownmenu-dropdown-container')!,
+    );
+    fireEvent.click(screen.getByText('Science'));
+    fireEvent.click(screen.getByText('Math'));
+    expect(onSubjectChange.mock.calls.map(([courseId]) => courseId)).toEqual([
+      'c2',
+      'c1',
+    ]);
+    await act(async () => finishRequests.forEach((finish) => finish()));
+  });
+
   test('supports externally selected subject in homework mode', async () => {
     primeHomeworkCourses();
     render(<DropdownMenu syncWithLearningPath={false} selectedSubject="c2" />);
@@ -213,6 +252,81 @@ describe('DropdownMenu', () => {
     const parsed = JSON.parse(call.learning_path);
     expect(parsed.courses.currentCourseIndex).toBe(1);
     dispatchSpy.mockRestore();
+  });
+
+  test('keeps the last Learning course when an earlier selection finishes late', async () => {
+    mockApi.getCourse.mockImplementation((id: string) =>
+      Promise.resolve({
+        id,
+        name: id === 'c1' ? 'Grade Math' : 'Grade Science',
+      }),
+    );
+    let finishFirst!: () => void;
+    (Util.setCurrentStudent as jest.Mock)
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishFirst = resolve;
+          }),
+      )
+      .mockResolvedValue(undefined);
+    const onSubjectChange = jest.fn();
+    const { container } = render(
+      <DropdownMenu onSubjectChange={onSubjectChange} />,
+    );
+    await screen.findByText('Grade Math');
+    fireEvent.click(
+      container.querySelector('.dropdownmenu-dropdown-container')!,
+    );
+    fireEvent.click(await screen.findByText('Science'));
+    await waitFor(() =>
+      expect(Util.setCurrentStudent).toHaveBeenCalledTimes(1),
+    );
+    fireEvent.click(container.querySelectorAll('.dropdownmenu-menu-item')[0]);
+    await act(async () => finishFirst());
+
+    await waitFor(() =>
+      expect(mockApi.updateLearningPath).toHaveBeenCalledTimes(1),
+    );
+    const savedPath = JSON.parse(mockApi.updateLearningPath.mock.calls[0][1]);
+    expect(savedPath.courses.currentCourseIndex).toBe(0);
+    expect(onSubjectChange).toHaveBeenLastCalledWith('c1');
+  });
+
+  test('persists the last Learning course after an older save finishes', async () => {
+    mockApi.getCourse.mockImplementation((id: string) =>
+      Promise.resolve({
+        id,
+        name: id === 'c1' ? 'Grade Math' : 'Grade Science',
+      }),
+    );
+    let finishFirstSave!: () => void;
+    mockApi.updateLearningPath
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishFirstSave = resolve;
+          }),
+      )
+      .mockResolvedValue(undefined);
+    const { container } = render(<DropdownMenu />);
+    await screen.findByText('Grade Math');
+    fireEvent.click(
+      container.querySelector('.dropdownmenu-dropdown-container')!,
+    );
+    fireEvent.click(await screen.findByText('Science'));
+    await waitFor(() =>
+      expect(mockApi.updateLearningPath).toHaveBeenCalledTimes(1),
+    );
+    fireEvent.click(container.querySelectorAll('.dropdownmenu-menu-item')[0]);
+    expect(mockApi.updateLearningPath).toHaveBeenCalledTimes(1);
+    await act(async () => finishFirstSave());
+
+    await waitFor(() =>
+      expect(mockApi.updateLearningPath).toHaveBeenCalledTimes(2),
+    );
+    const lastPath = JSON.parse(mockApi.updateLearningPath.mock.calls[1][1]);
+    expect(lastPath.courses.currentCourseIndex).toBe(0);
   });
 
   test('does not toggle when hideArrow is true', async () => {
@@ -329,11 +443,15 @@ describe('DropdownMenu', () => {
     if (dropdown) fireEvent.click(dropdown);
     fireEvent.click(await screen.findByText('Science'));
 
-    await waitFor(() => {
-      expect(dispatchSpy).toHaveBeenCalledWith(expect.any(CustomEvent));
-    });
-    const evtName = (dispatchSpy.mock.calls[0][0] as CustomEvent).type;
-    expect(evtName).toBe(COURSE_CHANGED);
+    await waitFor(() =>
+      expect(dispatchSpy.mock.calls.map(([event]) => event.type)).toContain(
+        COURSE_CHANGED,
+      ),
+    );
+    const eventTypes = dispatchSpy.mock.calls.map(([event]) => event.type);
+    expect(eventTypes.indexOf(PATHWAY_COURSE_CHANGE_STARTED)).toBeLessThan(
+      eventTypes.indexOf(COURSE_CHANGED),
+    );
     dispatchSpy.mockRestore();
   });
 
@@ -436,14 +554,13 @@ describe('DropdownMenu', () => {
     });
   });
 
-  test('selectedSubject fallback chooses first course if no match', async () => {
+  test('does not select another course when selectedSubject has no match', async () => {
     primeHomeworkCourses();
-    render(
+    const { container } = render(
       <DropdownMenu syncWithLearningPath={false} selectedSubject="unknown" />,
     );
-    await waitFor(() => {
-      expect(screen.getByText('Grade Math')).toBeInTheDocument();
-    });
+    await screen.findByText('Math');
+    expect(container.querySelector('.dropdownmenu-menu-selected')).toBeNull();
   });
 
   test('learning-path mode without learning_path does not crash', async () => {

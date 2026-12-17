@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Util } from '../utility/util';
 import ChapterLessonBox from './learningPathway/chapterLessonBox';
 import PathwayStructure from './learningPathway/PathwayStructure';
@@ -41,6 +41,7 @@ const LearningPathway: React.FC<{
     null,
   );
   const [courseCode, setCourseCode] = useState<string | undefined>(undefined);
+  const courseCodeRequestRef = useRef(0);
 
   let student = Util.getCurrentStudent();
   const [pathwayReady, setPathwayReady] = useState(false);
@@ -67,8 +68,10 @@ const LearningPathway: React.FC<{
 
   const updateCourseCodeFromSubject = async (subjectId?: string | null) => {
     if (!subjectId) return;
+    const requestId = ++courseCodeRequestRef.current;
     const selectedCourse = await api.getCourse(subjectId);
-    setCourseCode(selectedCourse?.code ?? undefined);
+    if (requestId === courseCodeRequestRef.current)
+      setCourseCode(selectedCourse?.code ?? undefined);
   };
   /* -----------------------------------
    * 2️⃣ Resolve mode from GrowthBook

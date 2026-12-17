@@ -1,0 +1,71 @@
+.leaderboard-rows-panel--loading > ion-row:not(.leaderboard-row-header) {
+  display: none;
+}
+
+.leaderboard-row-skeleton {
+  align-items: center;
+  min-height: 0;
+  padding: 1vh 2vh;
+  border-bottom: 1px solid rgb(0 0 0 / 5%);
+}
+
+.leaderboard-row-skeleton-cell-container {
+  display: flex;
+  height: 1.5vw;
+  min-height: 8px;
+  align-items: center;
+}
+
+.leaderboard-row-skeleton-cell-container--rank {
+  width: 3vw;
+  height: 3vw;
+  justify-content: center;
+}
+
+.leaderboard-row-skeleton-cell-container--name {
+  width: 14vw;
+}
+
+.leaderboard-row-skeleton-cell-container--lessons {
+  width: 15vw;
+}
+
+.leaderboard-row-skeleton-cell-container--score {
+  width: 7vw;
+}
+
+.leaderboard-row-skeleton-cell-container--time {
+  width: 18vw;
+}
+
+.leaderboard-row-skeleton-cell {
+  display: block;
+  width: 70%;
+  height: 1.5vw;
+  min-height: 8px;
+  margin: 0;
+  border-radius: 0.5rem;
+}
+
+.leaderboard-row-skeleton-cell--rank {
+  width: 60%;
+  height: 60%;
+  min-height: 0;
+  border-radius: 50%;
+}
+
+.leaderboard-row-skeleton-cell--name {
+  width: 75%;
+}
+
+.leaderboard-row-skeleton-cell--lessons {
+  width: 65%;
+}
+
+.leaderboard-row-skeleton-cell--score {
+  width: 55%;
+}
+
+.leaderboard-row-skeleton-cell--time {
+  width: 100%;
+}

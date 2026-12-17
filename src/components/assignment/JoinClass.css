@@ -32,6 +32,10 @@
   color: #182a4f;
 }
 
+.join-class-message--error {
+  color: #182a4f;
+}
+
 .join-class-confirm-button {
   width: 220px;
   height: 60px;
@@ -72,4 +76,130 @@
   height: auto;
   transition: transform 0.3s ease-in-out;
   position: relative;
+}
+
+.join-class-parent-container--prompt {
+  position: relative;
+  width: 800px;
+  height: 360px;
+  min-height: 0;
+  margin: 0;
+  padding: 38px 24px 0;
+  box-sizing: border-box;
+  flex: none;
+  justify-content: flex-start;
+  background: #fffdef;
+  transform: scale(var(--class-enrollment-scale, 1));
+  transform-origin: center;
+}
+
+.join-class-parent-container--prompt h1 {
+  margin: 0 0 12px;
+  color: #182a4f;
+  font-size: 22px;
+  line-height: 26px;
+  font-weight: 700;
+}
+
+.join-class-parent-container--prompt h2 {
+  font-size: 20px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+.join-class-parent-container--prompt .assignment-join-class-container-scroll {
+  width: 100%;
+  overflow: visible;
+}
+.join-class-parent-container--prompt .join-class-container {
+  width: min(100%, 342px);
+}
+.join-class-parent-container--prompt .with-icon-input-wrapper {
+  margin: 26px auto;
+}
+.join-class-parent-container--prompt .with-icon-input-wrapper:first-child {
+  margin-top: 23px;
+}
+.join-class-parent-container--prompt .with-icon-input-box {
+  box-sizing: border-box;
+  height: 47px;
+  padding: 5px 15px;
+}
+.join-class-parent-container--prompt .with-icon-input-box:hover,
+.join-class-parent-container--prompt .with-icon-input-box:focus-within {
+  border: 2px solid #f34d08;
+}
+.join-class-parent-container--prompt
+  .with-icon-input-wrapper:not(.with-icon-input-wrapper--highlighted)
+  .with-icon-input-box {
+  border-color: #94a3b8;
+}
+.join-class-parent-container--prompt .with-icon-input-label {
+  left: 15px;
+}
+.join-class-parent-container--prompt .with-icon-input-label {
+  background: #fff;
+}
+.join-class-parent-container--prompt .with-icon-input-box::before {
+  left: 15px;
+  top: -2px;
+  height: 4px;
+}
+.join-class-parent-container--prompt .with-icon-divider {
+  margin-left: 12px;
+  margin-right: 22px;
+}
+.join-class-parent-container--prompt .join-class-message {
+  margin-top: -15px;
+  font-size: 14px;
+  line-height: 20px;
+  transform: translateY(-5px);
+}
+.join-class-parent-container--prompt .join-class-status-icon--error {
+  filter: brightness(0) saturate(100%) invert(36%) sepia(98%) saturate(2869%)
+    hue-rotate(357deg) brightness(100%) contrast(106%);
+}
+.join-class-parent-container--prompt .join-class-confirm-button {
+  width: 220px;
+  height: 55px;
+  white-space: nowrap;
+}
+.join-class-parent-container--prompt .join-class-confirm-text {
+  line-height: 50px;
+}
+
+.join-class-close-button {
+  position: absolute;
+  right: 22px;
+  top: 19px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid #f34d08;
+  border-radius: 50%;
+  background: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.join-class-close-button::before,
+.join-class-close-button::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 52%;
+  height: 2.5px;
+  border-radius: 999px;
+  background: #f34d08;
+}
+
+.join-class-close-button::before {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.join-class-close-button::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
 }

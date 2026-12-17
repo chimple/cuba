@@ -5,6 +5,12 @@ import {
 } from '../common/constants';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { ASSIGNMENT_COMPLETED_IDS } from '../common/courseConstants';
+import {
+  cacheHomeworkCoursePath,
+  markHomeworkAssignmentsCacheStale,
+  removeCachedHomeworkCoursePathForPath,
+} from '../components/assignment/homeworkPathwayCacheStore';
+import type { HomeworkPath } from '../components/assignment/homeworkPathwayHelpers';
 import logger from './logger';
 import { UtilRewards } from './util.rewards';
 
@@ -61,8 +67,39 @@ export class UtilLearningPaths extends UtilRewards {
         currentIndex?: number;
       };
 
+      // A finished path remains available until its sticker popup closes.
+      // Replayed lesson-end callbacks must not award that sticker a second time.
+      if (
+        homeworkPath.lessons?.length &&
+        (homeworkPath.currentIndex ?? 0) >= homeworkPath.lessons.length
+      ) {
+        return;
+      }
+
       const student = this.getCurrentStudent();
       const studentId = student?.id ?? null;
+      const classId = this.getCurrentClass?.()?.id ?? null;
+      if (studentId && classId) {
+        markHomeworkAssignmentsCacheStale(studentId, classId);
+      }
+      const cacheCoursePath = () => {
+        if (studentId && classId) {
+          cacheHomeworkCoursePath(
+            studentId,
+            classId,
+            homeworkPath as HomeworkPath,
+          );
+        }
+      };
+      const clearCachedCoursePath = () => {
+        if (studentId && classId) {
+          removeCachedHomeworkCoursePathForPath(
+            studentId,
+            classId,
+            homeworkPath as HomeworkPath,
+          );
+        }
+      };
       const nextIndex = (completedIndex ?? homeworkPath.currentIndex ?? 0) + 1;
       if (studentId && nextIndex >= (homeworkPath.lessons?.length ?? 0)) {
         await ServiceConfig.getI().apiHandler.flushFailedPathwayResults(
@@ -128,6 +165,7 @@ export class UtilLearningPaths extends UtilRewards {
         const isNowComplete = newCurrentIndex >= lessonsLen;
 
         if (isNowComplete) {
+          let hasPendingStickerReward = false;
           if (studentId) {
             let preAwardCollectedStickerIds: string[] = [];
             try {
@@ -148,9 +186,13 @@ export class UtilLearningPaths extends UtilRewards {
               );
             this.seedPathwayStickerRewardSession({
               studentId,
+              source: 'homework_pathway',
               stickerAwardResult,
               preAwardCollectedStickerIds,
             });
+            hasPendingStickerReward = Boolean(
+              stickerAwardResult.awardedStickerId,
+            );
           } else {
             this.clearPathwayStickerRewardSession();
           }
@@ -194,12 +236,22 @@ export class UtilLearningPaths extends UtilRewards {
             logger.warn('[Analytics] pathway-completed block failed', e);
           }
 
-          // finally remove the path from storage
-          localStorage.removeItem(HOMEWORK_PATHWAY);
+          if (hasPendingStickerReward) {
+            homeworkPath.currentIndex = newCurrentIndex;
+            localStorage.setItem(
+              HOMEWORK_PATHWAY,
+              JSON.stringify(homeworkPath),
+            );
+            cacheCoursePath();
+          } else {
+            localStorage.removeItem(HOMEWORK_PATHWAY);
+            clearCachedCoursePath();
+          }
         } else {
           // Not complete → advance index and persist
           homeworkPath.currentIndex = newCurrentIndex;
           localStorage.setItem(HOMEWORK_PATHWAY, JSON.stringify(homeworkPath));
+          cacheCoursePath();
         }
 
         return; // finished handling completedIndex case
@@ -209,6 +261,7 @@ export class UtilLearningPaths extends UtilRewards {
       const newCurrentIndexFallback = (homeworkPath.currentIndex ?? 0) + 1;
       if (newCurrentIndexFallback >= (homeworkPath.lessons?.length ?? 0)) {
         // path finished
+        let hasPendingStickerReward = false;
         if (studentId) {
           let preAwardCollectedStickerIds: string[] = [];
           try {
@@ -229,9 +282,13 @@ export class UtilLearningPaths extends UtilRewards {
             );
           this.seedPathwayStickerRewardSession({
             studentId,
+            source: 'homework_pathway',
             stickerAwardResult,
             preAwardCollectedStickerIds,
           });
+          hasPendingStickerReward = Boolean(
+            stickerAwardResult.awardedStickerId,
+          );
         } else {
           this.clearPathwayStickerRewardSession();
         }
@@ -276,10 +333,18 @@ export class UtilLearningPaths extends UtilRewards {
           logger.warn('[Analytics] pathway completed (fallback) failed', e);
         }
 
-        localStorage.removeItem(HOMEWORK_PATHWAY);
+        if (hasPendingStickerReward) {
+          homeworkPath.currentIndex = newCurrentIndexFallback;
+          localStorage.setItem(HOMEWORK_PATHWAY, JSON.stringify(homeworkPath));
+          cacheCoursePath();
+        } else {
+          localStorage.removeItem(HOMEWORK_PATHWAY);
+          clearCachedCoursePath();
+        }
       } else {
         homeworkPath.currentIndex = newCurrentIndexFallback;
         localStorage.setItem(HOMEWORK_PATHWAY, JSON.stringify(homeworkPath));
+        cacheCoursePath();
       }
     } catch (error) {
       logger.error('Failed to update homework path:', error);

@@ -3,13 +3,10 @@ package org.chimple.bahama;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.StatFs;
 import android.database.Cursor;
 import android.provider.OpenableColumns;
 import android.util.Log;
-import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -44,12 +41,33 @@ final class OfflineContentImporter {
     private static final AtomicBoolean IMPORT_RUNNING = new AtomicBoolean(false);
     private static final Object CONTENT_LOCK = new Object();
     private static volatile Runnable importCompletedListener;
+    private static volatile ImportProgressListener importProgressListener;
+    private static volatile boolean importActive;
+    private static volatile boolean importCompleted;
+    private static volatile String importFailure;
+    private static volatile int importPercent = -1;
+    private static volatile String importStage = "";
+
+    interface ImportProgressListener {
+        void onProgress(int percent, String stage);
+        void onFailed(String message);
+    }
 
     private OfflineContentImporter() {}
 
     static void setImportCompletedListener(Runnable listener) {
         importCompletedListener = listener;
     }
+
+    static void setImportProgressListener(ImportProgressListener listener) {
+        importProgressListener = listener;
+    }
+
+    static boolean isImportActive() { return importActive; }
+    static boolean wasImportCompleted() { return importCompleted; }
+    static String getImportFailure() { return importFailure; }
+    static int getImportPercent() { return importPercent; }
+    static String getImportStage() { return importStage; }
 
     static void registerExistingObb(Context context) {
         File root = context.getExternalFilesDir(null);
@@ -73,9 +91,14 @@ final class OfflineContentImporter {
         }
         if (uri == null) return;
         if (!IMPORT_RUNNING.compareAndSet(false, true)) {
-            notifyUser(context, "Offline import already in progress");
+            Log.w(TAG, "Offline import already in progress; ignoring duplicate request");
             return;
         }
+        importActive = true;
+        importCompleted = false;
+        importFailure = null;
+        importPercent = 0;
+        importStage = "Starting import";
         Log.i(TAG, "Received offline import intent: action=" + intent.getAction() + ", uri=" + uri);
         final Uri receivedUri = uri;
         new Thread(() -> importArchive(context.getApplicationContext(), receivedUri), "offline-content-import").start();
@@ -93,23 +116,23 @@ final class OfflineContentImporter {
                     + ", obbDirectory=" + obbDirectory.getAbsolutePath());
             Log.i(TAG, "Storage before import: rootAvailable=" + availableBytes(root)
                     + " bytes, obbAvailable=" + availableBytes(obbDirectory) + " bytes");
-            notifyUser(context, "Offline import started (0%)");
+            reportProgress(0, "Starting import");
             Log.i(TAG, "Offline import started");
             long totalBytes = getContentLength(context, uri);
             try (InputStream input = context.getContentResolver().openInputStream(uri);
                  OutputStream output = new FileOutputStream(incoming)) {
                 if (input == null) throw new IOException("Unable to open content URI");
-                copyWithProgress(context, input, output, totalBytes, "copying package");
+                copyWithProgress(input, output, totalBytes, "Copying package", 0, 60);
             }
             Log.i(TAG, "Temporary package copy completed: " + incoming.length() + " bytes");
-            notifyUser(context, "Offline package copied; validating");
+            reportProgress(60, "Validating package");
             String partId = readPartId(incoming);
             Log.i(TAG, "Manifest partId=" + (partId == null ? "legacy/default" : partId));
             validateAndCopyMetadata(incoming, root);
             if (!obbDirectory.exists() && !obbDirectory.mkdirs()) {
                 throw new IOException("Unable to create Cuba OBB directory");
             }
-            notifyUser(context, "Saving offline package");
+            reportProgress(80, "Saving final OBB");
             File destination = new File(obbDirectory, obbFileName(partId));
             stagedDestination = new File(obbDirectory, destination.getName() + ".tmp");
             Log.i(TAG, "Final OBB destination=" + destination.getAbsolutePath()
@@ -117,12 +140,15 @@ final class OfflineContentImporter {
             // Stage beside the destination so an interrupted replacement cannot
             // truncate a previously valid OBB. Rename only after the copy is complete.
             deleteRecursively(stagedDestination);
-            copyFileWithProgress(context, incoming, stagedDestination);
+            copyFileWithProgress(incoming, stagedDestination);
             replaceObb(stagedDestination, destination);
+            reportProgress(98, "Updating lesson index");
             Log.i(TAG, "Final OBB copy completed: " + destination.length() + " bytes");
             rebuildBundleIndex(context);
+            reportProgress(100, "Import completed");
+            importActive = false;
+            importCompleted = true;
             Log.i(TAG, "Offline content import completed; OBB=" + destination.getAbsolutePath());
-            notifyUser(context, "Offline lessons imported");
             Log.i(TAG, "Import completed successfully; storage remaining=" + availableBytes(obbDirectory) + " bytes");
             Runnable listener = importCompletedListener;
             if (listener != null) {
@@ -135,7 +161,11 @@ final class OfflineContentImporter {
         } catch (Exception error) {
             Log.e(TAG, "Offline content import failed", error);
             String reason = error.getMessage() == null ? "unknown error" : error.getMessage();
-            notifyUser(context, "Offline import failed: " + reason);
+            Log.e(TAG, "Offline import failed: " + reason);
+            importActive = false;
+            importFailure = "Lessons import failed. Please try again.";
+            ImportProgressListener listener = importProgressListener;
+            if (listener != null) listener.onFailed("Lessons import failed. Please try again.");
         } finally {
             //noinspection ResultOfMethodCallIgnored
             incoming.delete();
@@ -157,8 +187,9 @@ final class OfflineContentImporter {
         return -1L;
     }
 
-    private static void copyWithProgress(Context context, InputStream input, OutputStream output,
-                                         long totalBytes, String phase) throws IOException {
+    private static void copyWithProgress(InputStream input, OutputStream output,
+                                         long totalBytes, String phase,
+                                         int startPercent, int endPercent) throws IOException {
         byte[] buffer = new byte[BUFFER_SIZE];
         int read;
         long copied = 0L;
@@ -167,30 +198,43 @@ final class OfflineContentImporter {
             output.write(buffer, 0, read);
             copied += read;
             if (totalBytes > 0) {
-                int percent = (int) Math.min(100L, (copied * 100L) / totalBytes);
-                int step = (percent / 2) * 2;
+                int localPercent = (int) Math.min(100L, (copied * 100L) / totalBytes);
+                int step = startPercent + ((localPercent * (endPercent - startPercent)) / 100);
                 if (step != lastPercent) {
                     lastPercent = step;
                     String message = "Offline import " + phase + ": " + step + "%";
                     Log.i(TAG, message + " (" + copied + "/" + totalBytes + " bytes)");
-                    notifyUser(context, message);
+                    reportProgress(step, phase);
                 }
             }
         }
-        if (totalBytes <= 0 || lastPercent < 100) {
-            Log.i(TAG, "Offline import " + phase + ": 100%");
-            notifyUser(context, "Offline import " + phase + ": 100%");
+        if (totalBytes <= 0 || lastPercent < endPercent) {
+            Log.i(TAG, "Offline import " + phase + ": " + endPercent + "%");
+            reportProgress(endPercent, phase);
         }
     }
 
-    private static void copyFileWithProgress(Context context, File source, File destination) throws IOException {
+    private static void copyFileWithProgress(File source, File destination) throws IOException {
         File parent = destination.getParentFile();
         if (parent != null && !parent.exists() && !parent.mkdirs()) {
             throw new IOException("Unable to create destination directory");
         }
         try (InputStream input = new FileInputStream(source);
              OutputStream output = new FileOutputStream(destination)) {
-            copyWithProgress(context, input, output, source.length(), "saving package");
+            copyWithProgress(input, output, source.length(), "Saving final OBB", 80, 98);
+        }
+    }
+
+    private static void reportProgress(int percent, String stage) {
+        importPercent = Math.max(0, Math.min(100, percent));
+        importStage = stage;
+        ImportProgressListener listener = importProgressListener;
+        if (listener != null) {
+            try {
+                listener.onProgress(Math.max(0, Math.min(100, percent)), stage);
+            } catch (Exception error) {
+                Log.w(TAG, "Unable to notify import progress", error);
+            }
         }
     }
 
@@ -477,11 +521,6 @@ final class OfflineContentImporter {
         private final IOException cause;
         ImportCopyException(IOException cause) { this.cause = cause; }
         IOException getIOException() { return cause; }
-    }
-
-    private static void notifyUser(Context context, String message) {
-        new Handler(Looper.getMainLooper()).post(() ->
-                Toast.makeText(context, message, Toast.LENGTH_LONG).show());
     }
 
     private static void deleteRecursively(File file) {

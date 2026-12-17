@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { t } from 'i18next';
 import InputWithIcons from '../components/common/InputWithIcons';
+import type { InputWithIconsValue } from '../components/common/InputWithIcons';
 import SelectWithIcons from '../components/common/SelectWithIcons';
 import { Util } from '../utility/util';
 import { useFeatureValue } from '@growthbook/growthbook-react';
@@ -90,6 +91,9 @@ export const useProfileDetails = () => {
   const randomIndex = Math.floor(Math.random() * AVATARS.length);
 
   const [fullName, setFullName] = useState(isEdit ? currentStudent?.name : '');
+  const setFullNameFromInput = (value: InputWithIconsValue): void => {
+    setFullName(typeof value === 'string' ? value : '');
+  };
   const [avatar, setAvatar] = useState<string | undefined>(
     isEdit
       ? (currentStudent?.avatar ?? AVATARS[randomIndex])
@@ -556,7 +560,7 @@ export const useProfileDetails = () => {
     profileRef,
     schoolName,
     setAge,
-    setFullName,
+    setFullName: setFullNameFromInput,
     setGender,
     setLanguageId,
     shouldShowSkip,

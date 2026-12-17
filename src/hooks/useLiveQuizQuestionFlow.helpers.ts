@@ -1,6 +1,7 @@
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import JSZip from 'jszip';
 import LiveQuiz from '../models/LiveQuiz';
+import { getAndroidBundlePath } from '../utility/androidBundlePath';
 import { Util } from '../utility/util';
 
 export const extractPackagedQuizBundle = async (
@@ -86,7 +87,7 @@ export const extractPackagedQuizBundle = async (
     }
 
     // Point Live Quiz media URLs to the extracted external lesson folder.
-    const androidPath = await Util.getAndroidBundlePath();
+    const androidPath = await getAndroidBundlePath();
     Util.setGameUrl(androidPath);
 
     return JSON.parse(configText) as LiveQuiz;

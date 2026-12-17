@@ -15,6 +15,7 @@ import {
   IS_REWARD_FEATURE_ON,
   LANGUAGE,
   LIVE_QUIZ,
+  HOME_SUBJECT_BUTTON_ENABLED,
   PAGES,
 } from '../common/constants';
 import i18n from '../i18n';
@@ -22,11 +23,13 @@ import { updateLocalAttributes } from '../growthbook/Growthbook';
 import PopupManager from '../components/GenericPopUp/GenericPopUpManager';
 import { GENERIC_POP_UP } from '../common/constants';
 import { useFeatureIsOn, useFeatureValue } from '@growthbook/growthbook-react';
+import { getCachedHomeworkAssignments } from '../components/assignment/homeworkPathwayCacheStore';
 
 const mockHistoryReplace = jest.fn();
 const mockHistoryPush = jest.fn();
 let mockLocationSearch = '';
 let mockLocationState: Record<string, unknown> | undefined;
+let mockLocationKey = 'initial';
 
 jest.mock('@ionic/react', () => ({
   IonPage: (props: any) => <div>{props.children}</div>,
@@ -40,6 +43,7 @@ jest.mock('react-router', () => ({
   useLocation: () => ({
     search: mockLocationSearch,
     state: mockLocationState,
+    key: mockLocationKey,
   }),
 }));
 
@@ -79,6 +83,7 @@ jest.mock('./Subjects', () => () => <div data-testid="subjects-tab" />);
 jest.mock('./Assignment', () => (props: any) => (
   <div
     data-testid="assignment-tab"
+    data-active={String(props.isActive)}
     data-lesson-return={String(props.isLessonReturn)}
     data-unlock-pending={String(props.showUnlockPending)}
   >
@@ -145,6 +150,7 @@ describe('Home page (Home tab)', () => {
     sessionStorage.clear();
     mockLocationSearch = '';
     mockLocationState = undefined;
+    mockLocationKey = 'initial';
     jest.spyOn(ServiceConfig, 'getI').mockReturnValue({
       apiHandler: mockApi,
       authHandler: {
@@ -210,6 +216,25 @@ describe('Home page (Home tab)', () => {
     });
   });
 
+  test('returns to Home when the Subjects tab is selected but disabled', async () => {
+    localStorage.setItem(CURRENT_HEADER, 'SUBJECTS');
+    (useFeatureValue as jest.Mock).mockImplementation((key, defaultValue) =>
+      key === HOME_SUBJECT_BUTTON_ENABLED ? false : defaultValue,
+    );
+
+    render(<Home />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('header-current')).toHaveTextContent('HOME');
+      expect(screen.queryByTestId('subjects-tab')).not.toBeInTheDocument();
+      expect(localStorage.getItem(CURRENT_HEADER)).toBe('HOME');
+      expect(mockHistoryReplace).toHaveBeenCalledWith({
+        pathname: PAGES.HOME,
+        search: '?tab=HOME',
+      });
+    });
+  });
+
   test('shows the eligible pathway while rewards are still loading', async () => {
     (Util.getAllUnlockedRewards as jest.Mock).mockImplementation(
       () => new Promise(() => {}),
@@ -234,6 +259,138 @@ describe('Home page (Home tab)', () => {
     expect(screen.getByTestId('assignment-tab')).toHaveAttribute(
       'data-unlock-pending',
       'false',
+    );
+    fireEvent.click(screen.getByText('go-home'));
+    await waitFor(() => {
+      expect(screen.getByTestId('learning-pathway')).toHaveAttribute(
+        'data-lesson-return',
+        'false',
+      );
+    });
+  });
+
+  test.each([false, true])(
+    'keeps Continue loading until the live pathway is usable (Homework: %s)',
+    async (isHomework) => {
+      mockLocationState = {
+        fromLido: true,
+        isHomework,
+        learning_path: !isHomework,
+        pathwayUnlockPending: true,
+      };
+      mockLocationSearch = isHomework ? '?tab=ASSIGNMENT' : '?tab=HOME';
+      render(<Home />);
+      const screenContent = await screen.findByTestId(
+        isHomework ? 'assignment-tab' : 'learning-pathway',
+      );
+      expect(screen.getByAltText('loading')).toBeInTheDocument();
+      const cached = document.createElement('div');
+      cached.setAttribute('aria-hidden', 'true');
+      cached.innerHTML = '<svg data-pathway-ready="true"></svg>';
+      const live = document.createElement('div');
+      live.dataset.pathwayKind = isHomework ? 'homework' : 'learning';
+      live.dataset.pathwayUsable = 'false';
+      await act(async () => {
+        screenContent.append(cached, live);
+      });
+      expect(screen.getByAltText('loading')).toBeInTheDocument();
+      await act(async () => {
+        live.dataset.pathwayUsable = 'true';
+      });
+      await waitFor(() =>
+        expect(screen.queryByAltText('loading')).not.toBeInTheDocument(),
+      );
+    },
+  );
+
+  test('waits again when a mounted Home receives another lesson return', async () => {
+    const view = render(<Home />);
+    mockLocationState = {
+      fromLido: true,
+      learning_path: true,
+      pathwayUnlockPending: true,
+    };
+    view.rerender(<Home />);
+    expect(screen.getByAltText('loading')).toBeInTheDocument();
+
+    const pathway = await screen.findByTestId('learning-pathway');
+    const live = document.createElement('div');
+    live.dataset.pathwayKind = 'learning';
+    live.dataset.pathwayUsable = 'true';
+    await act(async () => {
+      pathway.appendChild(live);
+    });
+    await waitFor(() =>
+      expect(screen.queryByAltText('loading')).not.toBeInTheDocument(),
+    );
+
+    mockLocationState = undefined;
+    view.rerender(<Home />);
+    live.dataset.pathwayUsable = 'false';
+    mockLocationState = {
+      fromLido: true,
+      learning_path: true,
+      pathwayUnlockPending: true,
+    };
+    view.rerender(<Home />);
+    expect(screen.getByAltText('loading')).toBeInTheDocument();
+  });
+
+  test('shows a later return preview after leaving the first return tab', async () => {
+    mockLocationState = {
+      fromLido: true,
+      learning_path: true,
+      pathwayUnlockPending: true,
+      pathwayReturnVisitId: 'first-return',
+    };
+    const view = render(<Home />);
+    const pathway = await screen.findByTestId('learning-pathway');
+    expect(pathway).toHaveAttribute('data-unlock-pending', 'true');
+
+    fireEvent.click(screen.getByText('go-subjects'));
+    await screen.findByTestId('subjects-tab');
+    expect(pathway).toBeInTheDocument();
+    expect(pathway.parentElement).toHaveStyle({ display: 'none' });
+    mockLocationKey = 'tab-replace';
+    mockLocationState = { ...mockLocationState };
+    view.rerender(<Home />);
+    expect(screen.getByTestId('learning-pathway')).toBe(pathway);
+    expect(pathway).toHaveAttribute('data-unlock-pending', 'false');
+    expect(screen.queryByAltText('loading')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('go-home'));
+    mockLocationState = {
+      fromLido: true,
+      learning_path: true,
+      pathwayUnlockPending: true,
+      pathwayReturnVisitId: 'second-return',
+    };
+    view.rerender(<Home />);
+
+    expect(screen.getByTestId('learning-pathway')).toHaveAttribute(
+      'data-unlock-pending',
+      'true',
+    );
+    expect(screen.getByAltText('loading')).toBeInTheDocument();
+  });
+
+  test('reveals the Homework completion banner after Continue when no next node exists', async () => {
+    mockLocationState = {
+      fromLido: true,
+      isHomework: true,
+      pathwayUnlockPending: true,
+    };
+    mockLocationSearch = '?tab=ASSIGNMENT';
+    render(<Home />);
+    const homework = await screen.findByTestId('assignment-tab');
+    expect(screen.getByAltText('loading')).toBeInTheDocument();
+    const banner = document.createElement('div');
+    banner.className = 'homework-completed-banner';
+    await act(async () => {
+      homework.appendChild(banner);
+    });
+    await waitFor(() =>
+      expect(screen.queryByAltText('loading')).not.toBeInTheDocument(),
     );
   });
 
@@ -348,6 +505,32 @@ describe('Home page (Home tab)', () => {
     expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
   });
 
+  test('refreshes the Homework badge after returning from a Home lesson', async () => {
+    mockLocationState = { fromLido: true, learning_path: true };
+    mockApi.getPendingAssignments.mockResolvedValue([
+      {
+        id: 'homework-1',
+        type: 'HOMEWORK',
+        lesson_id: 'lesson-1',
+        course_id: 'course-1',
+      },
+    ]);
+    mockApi.getLesson.mockResolvedValue({
+      id: 'lesson-1',
+      subject_id: 'course-1',
+    });
+
+    render(<Home />);
+
+    expect(screen.getByTestId('learning-pathway')).toBeInTheDocument();
+    expect(screen.queryByTestId('skeleton')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByTestId('header-assignment-count')).toHaveTextContent(
+        '1',
+      ),
+    );
+  });
+
   // Covers: navigates to subjects tab from header icon
 
   test('navigates to subjects tab from header icon', async () => {
@@ -367,6 +550,7 @@ describe('Home page (Home tab)', () => {
     fireEvent.click(screen.getByText('go-assignment'));
     await screen.findByTestId('assignment-tab');
     expect(pathway).toBeInTheDocument();
+    expect(pathway.parentElement).toHaveStyle({ display: 'none' });
 
     fireEvent.click(screen.getByText('play-more-homework'));
     await waitFor(() => {
@@ -374,19 +558,67 @@ describe('Home page (Home tab)', () => {
     });
   });
 
-  test('keeps Homework content mounted across tab switches', async () => {
+  test('keeps Homework mounted but inactive while another tab is selected', async () => {
     render(<Home />);
     fireEvent.click(await screen.findByText('go-assignment'));
     const homework = await screen.findByTestId('assignment-tab');
+    expect(homework).toHaveAttribute('data-active', 'true');
 
     fireEvent.click(screen.getByText('go-subjects'));
     await screen.findByTestId('subjects-tab');
     expect(homework).toBeInTheDocument();
+    expect(homework).toHaveAttribute('data-active', 'false');
     expect(homework.parentElement).toHaveStyle({ display: 'none' });
 
     fireEvent.click(screen.getByText('go-assignment'));
-    expect(screen.getByTestId('assignment-tab')).toBe(homework);
-    expect(homework.parentElement).toHaveStyle({ display: 'contents' });
+    const returnedHomework = await screen.findByTestId('assignment-tab');
+    expect(returnedHomework).toBe(homework);
+    expect(returnedHomework).toHaveAttribute('data-active', 'true');
+  });
+
+  test('does not advance the Homework preview twice after switching tabs', async () => {
+    mockLocationSearch = '?tab=ASSIGNMENT&continue=true';
+    mockLocationState = {
+      fromLido: true,
+      isHomework: true,
+      pathwayUnlockPending: true,
+    };
+    render(<Home />);
+    expect(await screen.findByTestId('assignment-tab')).toHaveAttribute(
+      'data-unlock-pending',
+      'true',
+    );
+    fireEvent.click(screen.getByText('go-subjects'));
+    await screen.findByTestId('subjects-tab');
+    fireEvent.click(screen.getByText('go-assignment'));
+    expect(await screen.findByTestId('assignment-tab')).toHaveAttribute(
+      'data-unlock-pending',
+      'false',
+    );
+  });
+
+  test('shows the immediate Learning preview once per completed lesson return', async () => {
+    mockLocationState = {
+      fromLido: true,
+      learning_path: true,
+      pathwayUnlockPending: true,
+    };
+    render(<Home />);
+    const pathway = await screen.findByTestId('learning-pathway');
+    expect(pathway).toHaveAttribute('data-unlock-pending', 'true');
+    expect(screen.queryByTestId('assignment-tab')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('go-subjects'));
+    await screen.findByTestId('subjects-tab');
+    fireEvent.click(screen.getByText('go-home'));
+    expect(screen.getByTestId('learning-pathway')).toBe(pathway);
+    expect(pathway).toHaveAttribute('data-unlock-pending', 'false');
+    expect(screen.queryByAltText('loading')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('go-assignment'));
+    await screen.findByTestId('assignment-tab');
+    fireEvent.click(screen.getByText('go-home'));
+    expect(screen.getByTestId('learning-pathway')).toBe(pathway);
+    expect(screen.queryByAltText('loading')).not.toBeInTheDocument();
   });
 
   test('does not refetch rewards when switching tabs', async () => {
@@ -674,6 +906,61 @@ describe('Home page (Home tab)', () => {
         'stu-1',
       );
     });
+  });
+
+  test('does not let an older Home fetch overwrite newer cached homework', async () => {
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'home-cache-race-student',
+      language_id: 'lang-1',
+      stars: 2,
+    });
+    let finishOlderFetch!: (assignments: Record<string, unknown>[]) => void;
+    mockApi.getPendingAssignments
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishOlderFetch = resolve;
+          }),
+      )
+      .mockResolvedValueOnce([
+        {
+          id: 'new-assignment',
+          type: 'HOMEWORK',
+          lesson_id: 'new-lesson',
+          course_id: 'course-1',
+        },
+      ]);
+    mockApi.getLesson.mockImplementation(async (lessonId: string) => ({
+      id: lessonId,
+      subject_id: 'course-1',
+    }));
+
+    render(<Home />);
+    await waitFor(() =>
+      expect(mockApi.getPendingAssignments).toHaveBeenCalledTimes(1),
+    );
+    act(() => mockApi.assignmentListner.mock.calls[0][1]());
+    await waitFor(() =>
+      expect(
+        getCachedHomeworkAssignments('home-cache-race-student', 'class-1')?.[0]
+          ?.id,
+      ).toBe('new-assignment'),
+    );
+
+    await act(async () =>
+      finishOlderFetch([
+        {
+          id: 'old-assignment',
+          type: 'HOMEWORK',
+          lesson_id: 'old-lesson',
+          course_id: 'course-1',
+        },
+      ]),
+    );
+    expect(
+      getCachedHomeworkAssignments('home-cache-race-student', 'class-1')?.[0]
+        ?.id,
+    ).toBe('new-assignment');
   });
 
   test('excludes stale homework assignments from the header assignment count', async () => {

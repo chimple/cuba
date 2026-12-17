@@ -103,7 +103,7 @@ describe('JoinClass – basic rendering', () => {
     );
 
     expect(
-      await screen.findByText('Join a Class by entering the details below'),
+      await screen.findByText('Join your school by entering your details below'),
     ).toBeInTheDocument();
   });
 
@@ -114,8 +114,24 @@ describe('JoinClass – basic rendering', () => {
       </MemoryRouter>,
     );
 
-    const confirmBtn = screen.getByText('Confirm').closest('button');
+    const confirmBtn = screen.getByText('Join').closest('button');
     expect(confirmBtn).toBeDisabled();
+  });
+
+  test('keeps the HW form missing fields highlighted by default', async () => {
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      ...mockStudent,
+      name: '',
+    });
+    render(
+      <MemoryRouter>
+        <JoinClass onClassJoin={jest.fn()} />
+      </MemoryRouter>,
+    );
+
+    const fields = screen.getAllByRole('textbox');
+    expect(fields[0]).toHaveAttribute('aria-invalid', 'true');
+    expect(fields[1]).toHaveAttribute('aria-invalid', 'true');
   });
 });
 
@@ -141,7 +157,7 @@ describe('JoinClass – invite code lookup', () => {
     );
 
     await userEvent.type(
-      screen.getByPlaceholderText('Enter the code to join a class'),
+      screen.getByPlaceholderText('Enter class code given by teacher'),
       '123456',
     );
 
@@ -166,13 +182,13 @@ describe('JoinClass – invite code lookup', () => {
     );
 
     await userEvent.type(
-      screen.getByPlaceholderText('Enter the code to join a class'),
+      screen.getByPlaceholderText('Enter class code given by teacher'),
       '999999',
     );
 
     await waitFor(() => {
       expect(
-        screen.getByText('Invalid code. Please check and Try again.'),
+        screen.getByText('Invalid Code. Please check & try again!'),
       ).toBeInTheDocument();
     });
   });
@@ -185,7 +201,7 @@ describe('JoinClass – invite code lookup', () => {
     );
 
     await userEvent.type(
-      screen.getByPlaceholderText('Enter the code to join a class'),
+      screen.getByPlaceholderText('Enter class code given by teacher'),
       '123',
     );
 
@@ -199,7 +215,7 @@ describe('JoinClass – invite code lookup', () => {
       </MemoryRouter>,
     );
 
-    const input = screen.getByPlaceholderText('Enter the code to join a class');
+    const input = screen.getByPlaceholderText('Enter class code given by teacher');
 
     await userEvent.type(input, '12ab34');
 
@@ -210,6 +226,55 @@ describe('JoinClass – invite code lookup', () => {
 /* ======================= JOIN FLOW ======================= */
 
 describe('JoinClass – join flow', () => {
+  test('prompt requires a missing child name and allows correction of an invalid code', async () => {
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      ...mockStudent,
+      name: '',
+    });
+    mockApi.getDataByInviteCodeNew
+      .mockRejectedValueOnce(new Error('Invalid inviteCode'))
+      .mockResolvedValueOnce({
+        inviteData: {
+          class_id: 'class-1',
+          school_id: 'school-1',
+          school_name: 'ABC School',
+          class_name: '5A',
+        },
+        classData: { id: 'class-1', school_id: 'school-1', name: '5A' },
+        schoolData: { id: 'school-1', name: 'ABC School' },
+      });
+    render(
+      <MemoryRouter>
+        <JoinClass prompt onClose={jest.fn()} onClassJoin={jest.fn()} />
+      </MemoryRouter>,
+    );
+    const code = screen.getByPlaceholderText(
+      'Enter class code given by teacher',
+    );
+    const name = screen.getByPlaceholderText('Enter the child’s full name');
+    const join = screen.getByRole('button', { name: 'JOIN' });
+    expect(screen.getByText('Add your school!')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(code).toHaveAttribute('aria-invalid', 'false');
+    expect(join).toBeDisabled();
+    await userEvent.type(code, '999999');
+    expect(
+      await screen.findByText('Invalid Code. Please check & try again!'),
+    ).toBeInTheDocument();
+    expect(code).toHaveAttribute('aria-invalid', 'true');
+    await userEvent.clear(code);
+    await userEvent.type(code, '123456');
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Invalid Code. Please check & try again!'),
+      ).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByText('ABC School, 5A')).toBeInTheDocument();
+    expect(join).toBeDisabled();
+    await userEvent.type(name, 'Rahul');
+    await waitFor(() => expect(join).not.toBeDisabled());
+  });
   test('join class calls linkStudent and callbacks', async () => {
     const onClassJoin = jest.fn();
     const classData = { id: 'class-1', school_id: 'school-1', name: '5A' };
@@ -233,11 +298,11 @@ describe('JoinClass – join flow', () => {
     );
 
     await userEvent.type(
-      screen.getByPlaceholderText('Enter the code to join a class'),
+      screen.getByPlaceholderText('Enter class code given by teacher'),
       '123456',
     );
 
-    const confirmBtn = screen.getByRole('button', { name: /confirm/i });
+    const confirmBtn = screen.getByRole('button', { name: /join/i });
 
     await waitFor(() => expect(confirmBtn).not.toBeDisabled());
     await userEvent.click(confirmBtn);
@@ -281,11 +346,11 @@ describe('JoinClass – join flow', () => {
     );
 
     await userEvent.type(
-      screen.getByPlaceholderText('Enter the code to join a class'),
+      screen.getByPlaceholderText('Enter class code given by teacher'),
       '123456',
     );
 
-    await userEvent.click(screen.getByText('Confirm'));
+    await userEvent.click(screen.getByText('Join'));
 
     await waitFor(() => {
       expect(mockApi.updateStudent).toHaveBeenCalled();
@@ -314,11 +379,11 @@ describe('JoinClass – join flow', () => {
     );
 
     await userEvent.type(
-      screen.getByPlaceholderText('Enter the code to join a class'),
+      screen.getByPlaceholderText('Enter class code given by teacher'),
       '123456',
     );
 
-    const confirmBtn = screen.getByRole('button', { name: /confirm/i });
+    const confirmBtn = screen.getByRole('button', { name: /join/i });
     await waitFor(() => expect(confirmBtn).not.toBeDisabled());
     await userEvent.click(confirmBtn);
 
@@ -355,11 +420,11 @@ describe('JoinClass – join flow', () => {
     );
 
     await userEvent.type(
-      screen.getByPlaceholderText('Enter the code to join a class'),
+      screen.getByPlaceholderText('Enter class code given by teacher'),
       '123456',
     );
 
-    const confirmBtn = await screen.findByRole('button', { name: /confirm/i });
+    const confirmBtn = await screen.findByRole('button', { name: /join/i });
     expect(confirmBtn).not.toBeDisabled();
 
     await userEvent.click(confirmBtn);
@@ -429,7 +494,7 @@ describe('JoinClass – edge cases', () => {
     );
 
     expect(
-      await screen.findByText('Join a Class by entering the details below'),
+      await screen.findByText('Join your school by entering your details below'),
     ).toBeInTheDocument();
   });
 
@@ -440,7 +505,7 @@ describe('JoinClass – edge cases', () => {
       </MemoryRouter>,
     );
 
-    const confirmBtn = screen.getByText('Confirm').closest('button');
+    const confirmBtn = screen.getByText('Join').closest('button');
     expect(confirmBtn).toBeDisabled();
   });
 });

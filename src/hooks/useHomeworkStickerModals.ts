@@ -5,7 +5,6 @@ import {
   AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
   AUTO_OPEN_STICKER_PREVIEW_KEY,
   EVENTS,
-  REWARD_LEARNING_PATH,
   STICKER_BOOK_COMPLETION_READY_EVENT,
 } from '../common/constants';
 import {
@@ -18,13 +17,15 @@ import {
 } from '../utility/homeworkStickerFlow';
 import { Util } from '../utility/util';
 import logger from '../utility/logger';
+import {
+  clearPathwayStickerSessionForSource,
+  parsePathwayStickerSession,
+} from '../utility/pathwayStickerSession';
 import { getStickerImageFallbackFromBookSvg } from './useHomeworkStickerAssets';
 
 interface UseHomeworkStickerModalsParams {
   api: {
-    getCurrentStickerBookWithProgress: (
-      studentId: string,
-    ) => Promise<{
+    getCurrentStickerBookWithProgress: (studentId: string) => Promise<{
       book?: {
         id: string;
         title?: string | null;
@@ -45,10 +46,10 @@ interface UseHomeworkStickerModalsParams {
   hasCheckedStickerReplayEligibilityRef: RefObject<boolean>;
   hasPendingPathwayStickerReward: () => boolean;
   lastStickerCompletionOpenKeyRef: RefObject<string | null>;
-  playStickerAudioAfterReload: () => void;
   playStickerAudioAndClearPending: (onPlaybackStop?: () => void) => void;
   playStickerAudioAndFinishHomework: () => void;
   reloadHomeworkPathway: () => void;
+  onHomeworkStickerFlowComplete?: () => void;
   setIsStickerCompletionOpen: (open: boolean) => void;
   setIsStickerPreviewOpen: (open: boolean) => void;
   setStickerCompletionData: (data: StickerBookModalData | null) => void;
@@ -75,10 +76,10 @@ export const useHomeworkStickerModals = ({
   hasCheckedStickerReplayEligibilityRef,
   hasPendingPathwayStickerReward,
   lastStickerCompletionOpenKeyRef,
-  playStickerAudioAfterReload,
   playStickerAudioAndClearPending,
   playStickerAudioAndFinishHomework,
   reloadHomeworkPathway,
+  onHomeworkStickerFlowComplete,
   setIsStickerCompletionOpen,
   setIsStickerPreviewOpen,
   setStickerCompletionData,
@@ -91,6 +92,14 @@ export const useHomeworkStickerModals = ({
   stickerPreviewData,
   stickerPreviewTrigger,
 }: UseHomeworkStickerModalsParams) => {
+  const refreshHomeworkAfterStickerFlow = useCallback(() => {
+    if (onHomeworkStickerFlowComplete) {
+      onHomeworkStickerFlowComplete();
+    } else {
+      reloadHomeworkPathway();
+    }
+  }, [onHomeworkStickerFlowComplete, reloadHomeworkPathway]);
+
   const getStickerPreviewPayload = useCallback(
     async (
       forcedStickerId?: string,
@@ -112,10 +121,7 @@ export const useHomeworkStickerModals = ({
         } | null = null;
         let progress: { stickers_collected?: string[] | null } | null = null;
 
-        if (
-          persistedBookContext?.stickerBookId &&
-          persistedBookContext.stickerBookSvgUrl
-        ) {
+        if (persistedBookContext?.stickerBookId) {
           book = {
             id: persistedBookContext.stickerBookId,
             title: persistedBookContext.stickerBookTitle ?? 'Sticker Book',
@@ -141,8 +147,14 @@ export const useHomeworkStickerModals = ({
           ? collectedStickerIds.filter((id: string) => id !== forcedStickerId)
           : collectedStickerIds;
 
-        const nextStickerDetails = await api.getStickersByIds([nextStickerId]);
-        const nextSticker = nextStickerDetails?.[0];
+        let nextSticker:
+          | { image?: string | null; name?: string | null }
+          | undefined;
+        try {
+          nextSticker = (await api.getStickersByIds([nextStickerId]))?.[0];
+        } catch (error) {
+          logger.warn('Failed to load homework sticker details', error);
+        }
         let nextStickerImage = nextSticker?.image || undefined;
 
         if (!nextStickerImage && book.svg_url) {
@@ -182,72 +194,71 @@ export const useHomeworkStickerModals = ({
   );
 
   const getPersistedStickerCompletionPayload = useCallback(() => {
-    const raw = sessionStorage.getItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY);
-    if (!raw) return null;
-
-    try {
-      const parsed = JSON.parse(raw);
-      const payload = parsed?.payload;
-      if (
-        !payload ||
-        typeof payload !== 'object' ||
-        !payload.stickerBookId ||
-        !Array.isArray(payload.collectedStickerIds)
-      ) {
-        return null;
-      }
-
-      return {
-        source: payload.source ?? 'homework_pathway',
-        stickerBookId: payload.stickerBookId,
-        stickerBookTitle: payload.stickerBookTitle || 'Sticker Book',
-        stickerBookSvgUrl: payload.stickerBookSvgUrl || '',
-        collectedStickerIds: payload.collectedStickerIds,
-        totalStickerCount:
-          typeof payload.totalStickerCount === 'number'
-            ? payload.totalStickerCount
-            : payload.collectedStickerIds.length,
-      } as StickerBookModalData;
-    } catch {
+    const parsed = parsePathwayStickerSession(
+      sessionStorage.getItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY),
+      'homework_pathway',
+    );
+    const payload = parsed?.payload;
+    if (
+      !payload ||
+      typeof payload !== 'object' ||
+      !payload.stickerBookId ||
+      !Array.isArray(payload.collectedStickerIds)
+    ) {
       return null;
     }
+
+    return {
+      source: payload.source ?? 'homework_pathway',
+      stickerBookId: payload.stickerBookId,
+      stickerBookTitle: payload.stickerBookTitle || 'Sticker Book',
+      stickerBookSvgUrl: payload.stickerBookSvgUrl || '',
+      collectedStickerIds: payload.collectedStickerIds,
+      totalStickerCount:
+        typeof payload.totalStickerCount === 'number'
+          ? payload.totalStickerCount
+          : payload.collectedStickerIds.length,
+    } as StickerBookModalData;
   }, []);
 
-  const openStickerCompletion = useCallback((data: StickerBookModalData) => {
-    const completionKey = [
-      data.source,
-      data.stickerBookId,
-      data.collectedStickerIds.length,
-      data.totalStickerCount,
-    ].join(':');
+  const openStickerCompletion = useCallback(
+    (data: StickerBookModalData) => {
+      const completionKey = [
+        data.source,
+        data.stickerBookId,
+        data.collectedStickerIds.length,
+        data.totalStickerCount,
+      ].join(':');
 
-    if (lastStickerCompletionOpenKeyRef.current === completionKey) {
-      return;
-    }
+      if (lastStickerCompletionOpenKeyRef.current === completionKey) {
+        return;
+      }
 
-    lastStickerCompletionOpenKeyRef.current = completionKey;
-    if (data.collectedStickerIds.length > 0) {
-      hasCollectedStickerRef.current = true;
-      hasCheckedStickerReplayEligibilityRef.current = true;
-    }
+      lastStickerCompletionOpenKeyRef.current = completionKey;
+      if (data.collectedStickerIds.length > 0) {
+        hasCollectedStickerRef.current = true;
+        hasCheckedStickerReplayEligibilityRef.current = true;
+      }
 
-    setStickerCompletionData(data);
-    setIsStickerCompletionOpen(true);
-    Util.logEvent(EVENTS.STICKER_BOOK_COMPLETION_POPUP_OPEN, {
-      user_id: Util.getCurrentStudent()?.id ?? 'unknown',
-      source: data.source,
-      sticker_book_id: data.stickerBookId,
-      sticker_book_title: data.stickerBookTitle,
-      collected_count: data.collectedStickerIds.length,
-      total_stickers: data.totalStickerCount,
-    });
-  }, [
-    hasCheckedStickerReplayEligibilityRef,
-    hasCollectedStickerRef,
-    lastStickerCompletionOpenKeyRef,
-    setIsStickerCompletionOpen,
-    setStickerCompletionData,
-  ]);
+      setStickerCompletionData(data);
+      setIsStickerCompletionOpen(true);
+      Util.logEvent(EVENTS.STICKER_BOOK_COMPLETION_POPUP_OPEN, {
+        user_id: Util.getCurrentStudent()?.id ?? 'unknown',
+        source: data.source,
+        sticker_book_id: data.stickerBookId,
+        sticker_book_title: data.stickerBookTitle,
+        collected_count: data.collectedStickerIds.length,
+        total_stickers: data.totalStickerCount,
+      });
+    },
+    [
+      hasCheckedStickerReplayEligibilityRef,
+      hasCollectedStickerRef,
+      lastStickerCompletionOpenKeyRef,
+      setIsStickerCompletionOpen,
+      setStickerCompletionData,
+    ],
+  );
 
   const handleStickerPreviewReady = useCallback(
     (
@@ -365,8 +376,10 @@ export const useHomeworkStickerModals = ({
 
       hasCollectedStickerRef.current = true;
       hasCheckedStickerReplayEligibilityRef.current = true;
-      sessionStorage.removeItem(AUTO_OPEN_STICKER_PREVIEW_KEY);
-      sessionStorage.removeItem(REWARD_LEARNING_PATH);
+      clearPathwayStickerSessionForSource(
+        AUTO_OPEN_STICKER_PREVIEW_KEY,
+        'homework_pathway',
+      );
       const deferredCompletionPayload = getPersistedStickerCompletionPayload();
 
       if (deferredCompletionPayload) {
@@ -386,18 +399,16 @@ export const useHomeworkStickerModals = ({
         return;
       }
 
-      playStickerAudioAfterReload();
-      window.setTimeout(() => {
-        reloadHomeworkPathway();
-      }, 0);
+      playStickerAudioAndClearPending();
+      refreshHomeworkAfterStickerFlow();
     },
     [
       getPersistedStickerCompletionPayload,
       hasCheckedStickerReplayEligibilityRef,
       hasCollectedStickerRef,
-      playStickerAudioAfterReload,
+      playStickerAudioAndClearPending,
       playStickerAudioAndFinishHomework,
-      reloadHomeworkPathway,
+      refreshHomeworkAfterStickerFlow,
       setIsStickerPreviewOpen,
       setStickerPreviewFlyoutMotion,
       setStickerPreviewLaunchMotion,
@@ -426,8 +437,15 @@ export const useHomeworkStickerModals = ({
         shouldRefreshPathAfterCompletionRef.current = false;
         clearPendingFinalHomeworkStickerFlow();
         clearPendingPathwayStickerReward();
-        sessionStorage.removeItem(AUTO_OPEN_STICKER_PREVIEW_KEY);
-        sessionStorage.removeItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY);
+        clearPathwayStickerSessionForSource(
+          AUTO_OPEN_STICKER_PREVIEW_KEY,
+          'homework_pathway',
+        );
+        clearPathwayStickerSessionForSource(
+          AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
+          'homework_pathway',
+        );
+        refreshHomeworkAfterStickerFlow();
         return;
       }
 
@@ -438,33 +456,32 @@ export const useHomeworkStickerModals = ({
 
       if (shouldRefreshPathAfterCompletionRef.current) {
         shouldRefreshPathAfterCompletionRef.current = false;
-        playStickerAudioAfterReload();
-        window.setTimeout(() => {
-          reloadHomeworkPathway();
-        }, 0);
+        playStickerAudioAndClearPending();
+        refreshHomeworkAfterStickerFlow();
         return;
       }
 
       if (
-        sessionStorage.getItem(AUTO_OPEN_STICKER_PREVIEW_KEY) ||
+        parsePathwayStickerSession(
+          sessionStorage.getItem(AUTO_OPEN_STICKER_PREVIEW_KEY),
+          'homework_pathway',
+        ) ||
         hasPendingPathwayStickerReward()
       ) {
-        playStickerAudioAfterReload();
-        window.setTimeout(() => {
-          reloadHomeworkPathway();
-        }, 0);
+        playStickerAudioAndClearPending();
+        refreshHomeworkAfterStickerFlow();
         return;
       }
 
       playStickerAudioAndClearPending();
+      refreshHomeworkAfterStickerFlow();
     },
     [
       clearPendingPathwayStickerReward,
       hasPendingPathwayStickerReward,
-      playStickerAudioAfterReload,
       playStickerAudioAndClearPending,
       playStickerAudioAndFinishHomework,
-      reloadHomeworkPathway,
+      refreshHomeworkAfterStickerFlow,
       setIsStickerCompletionOpen,
       shouldRefreshPathAfterCompletionRef,
       stickerCompletionData,

@@ -24,6 +24,10 @@ import { useOnlineOfflineErrorMessageHandler } from '../common/onlineOfflineErro
 import HomeworkPathway from '../components/assignment/HomeworkPathway';
 import { useFeatureIsOn, useGrowthBook } from '@growthbook/growthbook-react';
 import HomeworkCompleteModal from '../components/assignment/HomeworkCompleteModal';
+import {
+  cacheHomeworkAssignments,
+  markHomeworkAssignmentsCacheStale,
+} from '../components/assignment/homeworkPathwayLocalCache';
 import { useGbContext } from '../growthbook/Growthbook';
 import logger from '../utility/logger';
 import ActivationLessonBanner from '../components/activationLesson/ActivationLessonBanner';
@@ -31,6 +35,11 @@ import { fetchLessonsById } from '../components/assignment/homeworkPathwayHelper
 import { schoolUtil } from '../utility/schoolUtil';
 import { useHomeworkDownloads } from './useHomeworkDownloads';
 import getCachedLinkStatus from './getCachedLinkStatus';
+import { updateAssignmentLessonMaps } from './assignmentLessonMaps';
+import {
+  homeworkPathwayModeByStudent,
+  refreshAssignmentPathwayMode,
+} from './assignmentPathwayMode';
 import {
   hasPlayedLessonThisSession,
   hasCompletedActivationLesson,
@@ -48,7 +57,6 @@ type HomeworkSnapshot = {
   showActivationLessonBanner: boolean;
 };
 const homeworkSnapshots = new Map<string, HomeworkSnapshot>();
-const homeworkPathwayModeByStudent = new Map<string, boolean>();
 
 const waitForJoinRefresh = (delayMs: number) =>
   new Promise((resolve) => setTimeout(resolve, delayMs));
@@ -73,6 +81,8 @@ export const useAssignmentPage = ({
   const cachedLinkStatus = getCachedLinkStatus(studentId);
   const [loading, setLoading] = useState(!snapshot);
   const [hasLoadedAssignments, setHasLoadedAssignments] = useState(!!snapshot);
+  const [hasResolvedAssignments, setHasResolvedAssignments] =
+    useState(!!snapshot);
   const [showActivationLessonBanner, setShowActivationLessonBanner] =
     useState<boolean>(snapshot?.showActivationLessonBanner ?? false);
   const [isLinked, setIsLinked] = useState(
@@ -106,12 +116,27 @@ export const useAssignmentPage = ({
   const [assignments, setAssignments] = useState<TableTypes<'assignment'>[]>(
     snapshot?.assignments ?? [],
   );
+  const assignmentSignatureRef = useRef<string | null>(
+    snapshot
+      ? JSON.stringify(
+          snapshot.assignments.map((assignment) => [
+            assignment.id,
+            assignment.lesson_id,
+            assignment.course_id,
+            assignment.source,
+          ]),
+        )
+      : null,
+  );
   const [assignmentLessonCourseMap, setAssignmentLessonCourseMap] = useState<{
     [lessonId: string]: { course_id: string };
   }>(snapshot?.assignmentLessonCourseMap ?? {});
   const [showHomeworkCompleteModal, setShowHomeworkCompleteModal] =
     useState(false);
   const [assignmentRefreshToken, setAssignmentRefreshToken] = useState(0);
+  const [dropdownRefreshToken, setDropdownRefreshToken] = useState(0);
+  const buildEmptyPathOnAssignmentRef = useRef(false);
+  const emptyPathBuildRequestedRef = useRef(false);
   const debounceTimer = useRef<NodeJS.Timeout | null>(null);
   const isMounted = useRef(true);
   const wasActive = useRef(isActive);
@@ -130,6 +155,10 @@ export const useAssignmentPage = ({
       Boolean(isHomeworkPathwayOnHook) ||
       (studentId ? homeworkPathwayModeByStudent.has(studentId) : false),
   );
+  const hasEmptyHomeworkPathway =
+    isHomeworkPathwayOnLocal &&
+    hasResolvedAssignments &&
+    assignments.length === 0;
 
   // used to avoid re-evaluating for same student repeatedly
   const lastEvaluatedStudentId = useRef<string | null>(null);
@@ -143,50 +172,13 @@ export const useAssignmentPage = ({
   );
 
   const updateLessonChapterAndCourseMaps = useCallback(
-    async (assignments: TableTypes<'assignment'>[]) => {
-      // Update lessonChapterMap
-      const chapterIds = Array.from(
-        new Set(
-          assignments
-            .map((assignment) => assignment.chapter_id)
-            .filter((id): id is string => !!id), // Filter out any null or undefined ids
-        ),
-      );
-
-      const chapters = await api.getChaptersByIds(chapterIds);
-
-      const chapterIdMap = chapters.reduce(
-        (acc, chapter) => {
-          acc[chapter.id] = chapter;
-          return acc;
-        },
-        {} as { [id: string]: TableTypes<'chapter'> },
-      );
-
-      // Build the final lessonChapterMap by iterating through assignments
-      const chapterMap: { [lessonId: string]: TableTypes<'chapter'> } = {};
-      assignments.forEach((assignment) => {
-        if (assignment.lesson_id && assignment.chapter_id) {
-          const chapter = chapterIdMap[assignment.chapter_id];
-          if (chapter) {
-            chapterMap[assignment.lesson_id] = chapter;
-          }
-        }
-      });
-      setLessonChapterMap(chapterMap);
-
-      // Update assignmentLessonCourseMap
-      const lessonCourseMap: { [lessonId: string]: { course_id: string } } = {};
-      assignments.forEach((assignment) => {
-        if (assignment.lesson_id && assignment.course_id) {
-          lessonCourseMap[assignment.lesson_id] = {
-            course_id: assignment.course_id,
-          };
-        }
-      });
-      setAssignmentLessonCourseMap(lessonCourseMap);
-      return { chapterMap, lessonCourseMap };
-    },
+    (assignments: TableTypes<'assignment'>[]) =>
+      updateAssignmentLessonMaps(
+        api,
+        assignments,
+        setLessonChapterMap,
+        setAssignmentLessonCourseMap,
+      ),
     [api],
   );
 
@@ -274,8 +266,38 @@ export const useAssignmentPage = ({
       const validAssignments = validResolvedAssignments.map(
         (item) => item.assignment,
       );
+      const cachedAssignments = validResolvedAssignments.map(
+        ({ assignment, lesson }) => ({
+          ...assignment,
+          lesson,
+          subject_id: lesson.subject_id,
+        }),
+      );
+      const nextAssignmentSignature = JSON.stringify(
+        cachedAssignments.map((assignment) => [
+          assignment.id,
+          assignment.lesson_id,
+          assignment.course_id ?? assignment.subject_id,
+          assignment.source,
+        ]),
+      );
+      const assignmentsChanged =
+        assignmentSignatureRef.current !== null &&
+        assignmentSignatureRef.current !== nextAssignmentSignature;
+      assignmentSignatureRef.current = nextAssignmentSignature;
+      cacheHomeworkAssignments(studentId, classId, cachedAssignments);
       setAssignments(validAssignments);
       assignmentCount(validAssignments.length);
+      let buildEmptyPath = false;
+      if (
+        buildEmptyPathOnAssignmentRef.current &&
+        validAssignments.length > 0 &&
+        !emptyPathBuildRequestedRef.current
+      ) {
+        buildEmptyPathOnAssignmentRef.current = false;
+        emptyPathBuildRequestedRef.current = true;
+        buildEmptyPath = true;
+      }
 
       const { chapterMap, lessonCourseMap } =
         await updateLessonChapterAndCourseMaps(validAssignments);
@@ -291,6 +313,10 @@ export const useAssignmentPage = ({
           (lesson): lesson is TableTypes<'lesson'> => lesson !== undefined,
         );
       setLessons(filteredLessons);
+      setHasResolvedAssignments(true);
+      if (assignmentsChanged || buildEmptyPath) {
+        setAssignmentRefreshToken((current) => current + 1);
+      }
       homeworkSnapshots.set(`${studentId}:${classId}`, {
         assignments: validAssignments,
         lessons: filteredLessons,
@@ -326,18 +352,30 @@ export const useAssignmentPage = ({
     if (debounceTimer.current) {
       clearTimeout(debounceTimer.current);
     }
-    debounceTimer.current = setTimeout(() => {
-      if (isMounted.current) {
-        // One debounced refresh token is enough to tell HomeworkPathway to
-        // re-read the current assignments without triggering duplicate reloads.
-        setAssignmentRefreshToken((prev) => prev + 1);
-        init();
-      }
-    }, 1000);
-  }, [init]);
+    if (hasEmptyHomeworkPathway && !emptyPathBuildRequestedRef.current) {
+      buildEmptyPathOnAssignmentRef.current = true;
+    }
+    debounceTimer.current = setTimeout(
+      () => {
+        if (isMounted.current) {
+          if (!hasEmptyHomeworkPathway) {
+            setDropdownRefreshToken((current) => current + 1);
+          }
+          void init();
+        }
+      },
+      hasEmptyHomeworkPathway ? 0 : 1000,
+    );
+  }, [init, hasEmptyHomeworkPathway]);
 
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) {
+    if (hasResolvedAssignments && assignments.length === 0) {
+      emptyPathBuildRequestedRef.current = false;
+    }
+  }, [hasResolvedAssignments, assignments.length]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform() || !isActive) {
       return;
     }
 
@@ -348,7 +386,6 @@ export const useAssignmentPage = ({
 
         try {
           await api.syncDB([TABLES.Assignment]);
-          setAssignmentRefreshToken((prev) => prev + 1);
           await init();
         } catch {
           // Ignore resume sync failures and let the next refresh retry.
@@ -361,7 +398,7 @@ export const useAssignmentPage = ({
         listener?.remove?.(),
       );
     };
-  }, [api, init]);
+  }, [api, init, isActive]);
 
   const refreshAssignmentPageAfterJoin = useCallback(async () => {
     const student = Util.getCurrentStudent();
@@ -402,7 +439,10 @@ export const useAssignmentPage = ({
 
     api.assignmentListner(currentClass.id, async (payload) => {
       if (payload && payload.type !== LIVE_QUIZ) {
-        await updateLessonChapterAndCourseMaps([...assignments, payload]);
+        markHomeworkAssignmentsCacheStale(student.id, currentClass.id);
+        if (!hasEmptyHomeworkPathway) {
+          await updateLessonChapterAndCourseMaps([...assignments, payload]);
+        }
         handleAssignmentUpdate();
       }
     });
@@ -413,7 +453,13 @@ export const useAssignmentPage = ({
           assignmentUser.assignment_id,
         );
         if (isMounted.current && assignment && assignment.type !== LIVE_QUIZ) {
-          await updateLessonChapterAndCourseMaps([...assignments, assignment]);
+          markHomeworkAssignmentsCacheStale(student.id, currentClass.id);
+          if (!hasEmptyHomeworkPathway) {
+            await updateLessonChapterAndCourseMaps([
+              ...assignments,
+              assignment,
+            ]);
+          }
           handleAssignmentUpdate();
         }
       }
@@ -432,6 +478,7 @@ export const useAssignmentPage = ({
     api,
     handleAssignmentUpdate,
     assignments,
+    hasEmptyHomeworkPathway,
     updateLessonChapterAndCourseMaps,
   ]);
 
@@ -444,7 +491,6 @@ export const useAssignmentPage = ({
         })
         .then(async () => {
           await init();
-          setAssignmentRefreshToken((current) => current + 1);
         });
     }
     wasActive.current = isActive;
@@ -460,7 +506,6 @@ export const useAssignmentPage = ({
         await initialLoad;
         setAssignmentSyncDone(true);
         await init();
-        setAssignmentRefreshToken((current) => current + 1);
       })
       .catch((error) => {
         logger.error('Error syncing assignments:', error);
@@ -485,66 +530,17 @@ export const useAssignmentPage = ({
     }
   }, []);
 
-  // GrowthBook: detect student change and re-evaluate feature
   useEffect(() => {
-    try {
-      const student = Util.getCurrentStudent();
-      const studentId = student?.id ?? null;
-
-      // If no student — make sure local flag is false
-      if (!studentId) {
-        lastEvaluatedStudentId.current = null;
-        setIsHomeworkPathwayOnLocal(false);
-        setIsHomeworkModeResolved(true);
-        // If gbUpdated was used as a trigger, clear it now (optional)
-        if (gbUpdated && typeof setGbUpdated === 'function')
-          setGbUpdated(false);
-        return;
-      }
-
-      // If nothing changed and no manual refresh requested, skip
-      if (lastEvaluatedStudentId.current === studentId && !gbUpdated) {
-        setIsHomeworkModeResolved(true);
-        return;
-      }
-
-      // Build attributes (defensive)
-      // Read once so we preserve previously-set targeting attributes.
-      const existingAttributes = growthbook.getAttributes?.() ?? {};
-      const attrs = {
-        student_id: studentId,
-        age: student?.age ?? null,
-        grade_id: student?.grade_id ?? null,
-      };
-
-      // Preserve existing targeting attributes (e.g. school_ids, parent_id)
-      // while updating student-scoped fields used here.
-      growthbook.setAttributes({
-        ...existingAttributes,
-        ...attrs,
-      });
-
-      // Synchronously evaluate feature
-      const val = (growthbook.getFeatureValue?.(
-        'homework-learning-pathway',
-        false,
-      ) ?? false) as boolean;
-
-      setIsHomeworkPathwayOnLocal(Boolean(val));
-      homeworkPathwayModeByStudent.set(studentId, Boolean(val));
-      setIsHomeworkModeResolved(true);
-      lastEvaluatedStudentId.current = studentId;
-
-      // reset the gbUpdated flag after handling it
-      if (gbUpdated && typeof setGbUpdated === 'function') setGbUpdated(false);
-    } catch (e) {
-      logger.warn('GrowthBook evaluation error:', e);
-      setIsHomeworkModeResolved(true);
-    }
-    // Run on mount and whenever gbUpdated changes
+    refreshAssignmentPathwayMode(
+      growthbook,
+      gbUpdated,
+      setGbUpdated,
+      lastEvaluatedStudentId,
+      setIsHomeworkPathwayOnLocal,
+      setIsHomeworkModeResolved,
+    );
   }, [growthbook, gbUpdated, studentId]);
 
-  // ⬆ inside AssignmentPage component, before JSX:
   const bodyClass = !isLinked
     ? 'lesson-body'
     : !isHomeworkPathwayOnLocal
@@ -569,6 +565,7 @@ export const useAssignmentPage = ({
     TfiDownload,
     assignmentLessonCourseMap,
     assignmentRefreshToken,
+    dropdownRefreshToken,
     assignments,
     bodyClass,
     checkAllHomeworkDownloaded,
@@ -584,6 +581,7 @@ export const useAssignmentPage = ({
     lessons,
     loading,
     hasLoadedAssignments,
+    hasResolvedAssignments,
     onPlayMoreHomework,
     online,
     presentToast,

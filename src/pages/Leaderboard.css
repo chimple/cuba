@@ -12,7 +12,7 @@
   display: grid;
   grid-template-columns: 101px minmax(0, 1fr) 101px;
   align-items: start;
-  margin: var(--margin);
+  margin: clamp(10px, 10vh, 20px);
   margin-bottom: 0;
 }
 
@@ -47,11 +47,21 @@
   display: flex;
   align-items: center;
   font-size: var(--text-size);
-  color: black;
+  color: var(--text-color);
   height: 85vh;
   padding-bottom: 5vh;
   flex-wrap: wrap;
   flex-direction: column;
+}
+
+#leaderboard-left-UI {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+#leaderboard-left-UI ion-col {
+  padding: 0;
 }
 
 #leaderboard-left-UI-content {
@@ -61,6 +71,8 @@
   text-overflow: ellipsis;
   font-weight: bolder;
   font-size: 1.5vw;
+  margin: 0;
+  line-height: normal;
 }
 
 #leaderboard-right-UI {
@@ -73,13 +85,27 @@
   text-align: center;
 }
 
+#leaderboard-right-UI ion-col {
+  padding: 0;
+}
+
+#leaderboard-right-UI > ion-row:first-child #leaderboard-right-UI-content,
+#leaderboard-right-UI > ion-row:first-child #leaderboard-profile-name {
+  line-height: normal;
+}
+
+#leaderboard-right-UI > ion-row:not(:first-child) #leaderboard-right-UI-content,
+#leaderboard-right-UI > ion-row:not(:first-child) #leaderboard-profile-name {
+  line-height: normal;
+}
+
 #leaderboard-left-note-message {
   max-width: 27vw;
-
-  margin: 0vw 1vw;
+  margin: 0 1vw;
   font-size: 10px;
   position: absolute;
   top: 92vh;
+  text-align: center;
 }
 
 #leaderboard-right-UI::-webkit-scrollbar {
@@ -94,6 +120,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  margin: 0;
+  line-height: 1.1;
 }
 
 #leaderboard-avatar {
@@ -109,6 +137,7 @@
 }
 
 #leaderboard-student-name {
+  color: #000;
   max-width: 20vh;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -120,6 +149,8 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
+  margin: 0;
+  line-height: 1.1;
 }
 
 #leaderboard-switch-user-button {
@@ -135,6 +166,7 @@
   height: clamp(30px, 12vh, 44px);
 }
 .leaderboard-switch-text {
+  margin: 0;
   font-size: 11px;
   white-space: nowrap;
   display: block;

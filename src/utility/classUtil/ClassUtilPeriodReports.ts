@@ -65,6 +65,7 @@ export class ClassUtilPeriodReports extends ClassUtilEngagement {
     endDate: Date,
     sortBy: TABLESORTBY,
     isAssignments: boolean,
+    students?: TableTypes<'user'>[],
   ) {
     const adjustedStartDate = subDays(new Date(startDate), 1);
     const adjustedEndDate = addDays(new Date(endDate), 1);
@@ -78,7 +79,9 @@ export class ClassUtilPeriodReports extends ClassUtilEngagement {
       .replace('T', ' ')
       .replace('Z', '+00');
 
-    const _students = await this.api.getStudentsForClass(classId);
+    const _students = [
+      ...(students ?? (await this.api.getStudentsForClass(classId))),
+    ];
     if (sortBy === TABLESORTBY.NAME)
       _students.sort((a, b) => {
         if (a.name === null) return 1;
@@ -169,6 +172,7 @@ export class ClassUtilPeriodReports extends ClassUtilEngagement {
     endDate: Date,
     sortBy: TABLESORTBY,
     isAssignments: boolean,
+    students?: TableTypes<'user'>[],
   ) {
     const monthsInRange = this.getMonthsInRange(startDate, endDate);
     const adjustedStartDate = subDays(new Date(startDate), 1);
@@ -181,7 +185,9 @@ export class ClassUtilPeriodReports extends ClassUtilEngagement {
       .toISOString()
       .replace('T', ' ')
       .replace('Z', '+00');
-    const _students = await this.api.getStudentsForClass(classId);
+    const _students = [
+      ...(students ?? (await this.api.getStudentsForClass(classId))),
+    ];
     if (sortBy === TABLESORTBY.NAME)
       _students.sort((a, b) => {
         if (a.name === null) return 1;

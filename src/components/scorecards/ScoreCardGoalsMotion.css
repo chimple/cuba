@@ -49,3 +49,11 @@
   border-radius: 9px;
   font-size: 19.8px;
 }
+
+.score-card-dialog--progress
+  .dialog-box-button-style-score-card.scorecard-button-kn {
+  width: max-content;
+  min-width: 176.4px;
+  max-width: none;
+  white-space: nowrap;
+}

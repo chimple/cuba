@@ -4,7 +4,6 @@ import { unzip } from 'zip2';
 import {
   ALL_LESSON_DOWNLOAD_SUCCESS_EVENT,
   CHIMPLE_RIVE_STATE_MACHINE_MAX,
-  DOWNLOAD_LESSON_BATCH_SIZE,
   DOWNLOADED_LESSON_ID,
   DOWNLOADED_LESSONS_SIZE,
   DOWNLOADING_CHAPTER_ID,
@@ -22,6 +21,8 @@ import {
 import { StorageManager } from '../utility/storageManager';
 import { runBackgroundWorkerTask } from '../workers/backgroundWorkerClient';
 import logger from './logger';
+import { getAndroidBundlePath } from './androidBundlePath';
+import { setGameUrl } from './gameUrl';
 import { UtilLessonDownloads } from './util.lessonDownloads';
 type LessonBundleDownloadOptions = {
   lessonId: string;
@@ -29,6 +30,7 @@ type LessonBundleDownloadOptions = {
   zipUrl?: string;
   dbVersion: number;
   cacheBust?: string;
+  allowParallel?: boolean;
 };
 
 type LessonBundleDownloadResult = {
@@ -40,7 +42,24 @@ type LessonBundlePlugin = {
   downloadAndExtract: (
     options: LessonBundleDownloadOptions,
   ) => Promise<LessonBundleDownloadResult>;
+  getDownloadCapabilities?: () => Promise<{
+    totalMemoryBytes: number;
+    availableProcessors: number;
+    lowMemory: boolean;
+    cpuAvailable: boolean;
+  }>;
 };
+
+type DownloadedLessonMetadata = {
+  size?: number;
+  sha256?: string;
+  userRequestedAt?: number;
+};
+
+type LessonBundleDownloadSource = 'requested' | 'predictive';
+
+const MAX_PARALLEL_USER_REQUESTED_DOWNLOADS = 2;
+const MIN_RAM_FOR_PARALLEL_DOWNLOADS_BYTES = 4 * 1024 * 1024 * 1024;
 
 let lessonBundlePluginInstance: LessonBundlePlugin | null = null;
 type CreateFilesystem = typeof import('capacitor-fs').default;
@@ -132,11 +151,33 @@ export interface HotUpdateState {
 export class UtilRemoteAssets extends UtilLessonDownloads {
   static [key: string]: any;
 
+  private static packagedLessonVersions: Record<string, number> | null = null;
+  protected static async getPackagedLessonVersion(
+    lessonId: string,
+  ): Promise<number> {
+    if (this.packagedLessonVersions === null) {
+      try {
+        const response = await fetch(
+          `${LOCAL_LESSON_BUNDLES_PATH}lesson-bundle-versions.json`,
+          { cache: 'no-store' },
+        );
+        this.packagedLessonVersions = response.ok
+          ? ((await response.json()) as Record<string, number>)
+          : {};
+      } catch {
+        this.packagedLessonVersions = {};
+      }
+    }
+    return Number(this.packagedLessonVersions[lessonId] ?? 0);
+  }
+
   protected static async runDownloadZipBundle(
     lessons: TableTypes<'lesson'>[],
     chapterId?: string,
     bundleZipUrlsKey: REMOTE_CONFIG_KEYS = REMOTE_CONFIG_KEYS.BUNDLE_ZIP_URLS,
     zipUrl?: string,
+    downloadSource: LessonBundleDownloadSource = 'requested',
+    zipUrlsOverride?: string[],
   ): Promise<boolean> {
     const releaseLessonProtections: Array<() => void> = [];
     try {
@@ -153,17 +194,18 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
           );
         });
 
-      if ('requestIdleCallback' in window) {
-        requestIdleCallback(() => {
-          void StorageManager.checkStorageLimit();
-        });
-      } else {
-        setTimeout(() => {
-          void StorageManager.checkStorageLimit();
-        }, 0);
-      }
-      for (let i = 0; i < lessons.length; i += DOWNLOAD_LESSON_BATCH_SIZE) {
-        const lessonsChunk = lessons.slice(i, i + DOWNLOAD_LESSON_BATCH_SIZE);
+      let parallelDownloadsSupported =
+        lessons.length > 1 &&
+        !StorageManager.hasActiveLesson() &&
+        (await this.canParallelizeUserRequestedDownloads());
+      for (let i = 0; i < lessons.length; ) {
+        const allowParallel =
+          parallelDownloadsSupported && !StorageManager.hasActiveLesson();
+        const batchSize = allowParallel
+          ? MAX_PARALLEL_USER_REQUESTED_DOWNLOADS
+          : 1;
+        const lessonsChunk = lessons.slice(i, i + batchSize);
+        i += lessonsChunk.length;
         const results = await Promise.all(
           lessonsChunk.map(async (lesson) => {
             const lessonId = this.getLessonBundleId(lesson);
@@ -174,33 +216,44 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
 
             try {
               let lessonDownloadSuccess = true;
-              const androidPath = await this.getAndroidBundlePath();
+              const androidPath = await getAndroidBundlePath();
               // 🔥 GET DB VERSION ONCE
               let dbVersion = Number(lesson.version ?? 1);
 
               let localVersion = 0;
+              let packagedVersion = 0;
 
               // 🔥 EXISTENCE + VERSION CHECK (MAIN CHANGE)
               try {
                 // Only the presence of config.json matters here; avoid reading
                 // its contents through the native bridge on every cache hit.
-                await Filesystem.stat({
-                  path: lessonId + '/config.json',
-                  directory: Directory.External,
-                });
+                try {
+                  await Filesystem.stat({
+                    path: lessonId + '/config.json',
+                    directory: Directory.External,
+                  });
+                } catch {
+                  await Filesystem.stat({
+                    path: lessonId + '/index.xml',
+                    directory: Directory.External,
+                  });
+                }
 
                 localVersion = await this.getLocalLessonVersion(lessonId);
 
                 if (localVersion >= dbVersion) {
                   // ✅ UP-TO-DATE → SKIP
-                  this.setGameUrl(androidPath);
+                  setGameUrl(androidPath);
+                  if (downloadSource === 'requested') {
+                    this.markUserRequestedDownload(lessonId);
+                  }
                   this.storeLessonIdToLocalStorage(
                     lessonId,
                     DOWNLOADED_LESSON_ID,
                   );
                   return true;
                 }
-              } catch {
+              } catch (error) {
                 // Continue with packaged or remote bundle resolution.
               }
 
@@ -214,8 +267,9 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
                 const response = await fetch(localBundlePath, {
                   method: 'HEAD',
                 });
-                if (response.ok && localVersion === 0) {
-                  this.setGameUrl(LOCAL_BUNDLES_PATH);
+                packagedVersion = await this.getPackagedLessonVersion(lessonId);
+                if (response.ok && packagedVersion >= dbVersion) {
+                  setGameUrl(LOCAL_BUNDLES_PATH);
                   return true;
                 }
               } catch {
@@ -226,7 +280,9 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
 
               // 🔥 DOWNLOAD LOGIC (UNCHANGED)
               let bundleZipUrls: string[] = [];
-              if (!zipUrl) {
+              if (zipUrlsOverride) {
+                bundleZipUrls = zipUrlsOverride;
+              } else if (!zipUrl) {
                 const fallbackBundleZipUrls =
                   getBundleZipUrlsFallback(bundleZipUrlsKey);
                 const cachedBundleZipUrls = getCachedGrowthBookFeatureValue<
@@ -272,24 +328,27 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
                   lessonId,
                   ...(zipUrl ? { zipUrl } : { zipUrls: bundleZipUrls }),
                   dbVersion,
+                  allowParallel,
                 });
 
               if (!nativeBundleResult?.byteLength) {
                 return false;
               }
               // ✅ KEEP ORIGINAL METADATA + EVENTS
-              const lessonData = JSON.parse(
-                localStorage.getItem(DOWNLOADED_LESSONS_SIZE) || '{}',
-              );
+              const lessonData = this.readDownloadedLessonMetadata();
               lessonData[lessonId] = {
+                ...lessonData[lessonId],
                 size: nativeBundleResult.byteLength,
                 sha256: nativeBundleResult.sha256Hex || undefined,
+                ...(downloadSource === 'requested'
+                  ? { userRequestedAt: Date.now() }
+                  : {}),
               };
               localStorage.setItem(
                 DOWNLOADED_LESSONS_SIZE,
                 JSON.stringify(lessonData),
               );
-              this.setGameUrl(androidPath);
+              setGameUrl(androidPath);
               this.storeLessonIdToLocalStorage(lessonId, DOWNLOADED_LESSON_ID);
 
               window.dispatchEvent(
@@ -332,6 +391,10 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
           );
           return false;
         }
+        if (parallelDownloadsSupported && i < lessons.length) {
+          parallelDownloadsSupported =
+            await this.canParallelizeUserRequestedDownloads();
+        }
       }
 
       window.dispatchEvent(
@@ -352,62 +415,47 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
     }
   }
 
-  public static async extractDownloadedLessonZip(
-    lessonId: string,
-    arrayBuffer: ArrayBuffer,
-    dbVersion: number,
-  ): Promise<boolean> {
+  private static async canParallelizeUserRequestedDownloads(): Promise<boolean> {
+    if (StorageManager.hasActiveLesson()) return false;
+    const plugin = getLessonBundlePlugin();
+    if (!plugin?.getDownloadCapabilities) return false;
     try {
-      if (
-        !Capacitor.isNativePlatform() ||
-        !lessonId ||
-        !arrayBuffer.byteLength
-      ) {
-        return false;
-      }
-
-      const fs = (await getCreateFilesystem())(Filesystem, {
-        rootDir: '',
-        directory: Directory.External,
-      });
-
-      await unzip({
-        fs,
-        // Lesson ZIPs contain config.json at their root; the native bundle
-        // downloader places that root inside the lesson-id directory.
-        extractTo: lessonId,
-        filepaths: ['.'],
-        filter: (filepath: string) => !filepath.startsWith('dist/'),
-        data: new Uint8Array(arrayBuffer),
-      });
-
-      await Filesystem.readFile({
-        path: `${lessonId}/config.json`,
-        directory: Directory.External,
-      });
-      await Filesystem.writeFile({
-        path: `${lessonId}/.version`,
-        directory: Directory.External,
-        data: btoa(String(Math.max(dbVersion, 1))),
-      });
-
-      this.storeLessonIdToLocalStorage(lessonId, DOWNLOADED_LESSON_ID);
-      const sizes = JSON.parse(
-        localStorage.getItem(DOWNLOADED_LESSONS_SIZE) || '{}',
-      ) as Record<string, { size: number }>;
-      sizes[lessonId] = { size: arrayBuffer.byteLength };
-      localStorage.setItem(DOWNLOADED_LESSONS_SIZE, JSON.stringify(sizes));
-      window.dispatchEvent(
-        new CustomEvent(LESSON_DOWNLOAD_SUCCESS_EVENT, {
-          detail: { lessonId },
-        }),
+      const capabilities = await plugin.getDownloadCapabilities();
+      return (
+        capabilities.totalMemoryBytes > MIN_RAM_FOR_PARALLEL_DOWNLOADS_BYTES &&
+        capabilities.availableProcessors > 1 &&
+        !capabilities.lowMemory &&
+        capabilities.cpuAvailable
       );
-      return true;
-    } catch (error) {
-      logger.error('[***] Failed to extract lesson ZIP', {
-        error,
-      });
+    } catch {
       return false;
+    }
+  }
+
+  private static markUserRequestedDownload(lessonId: string): void {
+    const lessonData = this.readDownloadedLessonMetadata();
+    lessonData[lessonId] = {
+      ...lessonData[lessonId],
+      userRequestedAt: Date.now(),
+    };
+    localStorage.setItem(DOWNLOADED_LESSONS_SIZE, JSON.stringify(lessonData));
+  }
+
+  private static readDownloadedLessonMetadata(): Record<
+    string,
+    DownloadedLessonMetadata
+  > {
+    try {
+      const metadata = JSON.parse(
+        localStorage.getItem(DOWNLOADED_LESSONS_SIZE) || '{}',
+      ) as Record<string, DownloadedLessonMetadata>;
+      return metadata &&
+        typeof metadata === 'object' &&
+        !Array.isArray(metadata)
+        ? metadata
+        : {};
+    } catch {
+      return {};
     }
   }
 
@@ -450,7 +498,7 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
         rootDir: '',
         directory: Directory.External,
       });
-      const androidPath = await this.getAndroidBundlePath();
+      const androidPath = await getAndroidBundlePath();
 
       // ✅ Use the dynamic destinationPath parameter
       const configPath = `${destinationPath}/config.json`;
@@ -471,7 +519,7 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
 
           if (config.uniqueId === uniqueId) {
             logger.info(`✅ ${assetType} assets are already up to date.`);
-            this.setGameUrl(androidPath);
+            setGameUrl(androidPath);
             return true;
           }
         }
@@ -532,7 +580,7 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
           config.riveMax.toString(),
         );
       }
-      this.setGameUrl(androidPath);
+      setGameUrl(androidPath);
       return true;
     } catch (err) {
       logger.error(

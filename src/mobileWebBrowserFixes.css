@@ -115,28 +115,28 @@ body.mobile-web-browser *::after {
   }
 
   body.mobile-web-browser #leaderboard-UI {
-    height: calc(100dvh - 80px);
+    --text-size: clamp(15px, 4vh, 18px);
+    height: 85vh;
     min-height: 0;
-    padding: 0 12px 16px;
+    padding: 0 0 5vh;
     flex-direction: column;
     flex-wrap: wrap;
     gap: 10px;
   }
 
+  body.mobile-web-browser #leaderboard-left-UI {
+    height: auto;
+  }
+
   body.mobile-web-browser #leaderboard-right-UI {
     max-width: calc(100vw - 32vw);
-    height: calc(100dvh - 115px);
+    height: 75vh;
     overflow: auto;
     border-radius: 14px;
   }
 
-  body.mobile-web-browser #leaderboard-right-UI-content,
-  body.mobile-web-browser #leaderboard-left-UI-content {
-    font-size: clamp(11px, 2.2vmin, 14px) !important;
-  }
-
   body.mobile-web-browser #leaderboard-left-note-message {
-    display: none;
+    display: block;
   }
 
   body.mobile-web-browser #parent-page-profile {
@@ -435,6 +435,16 @@ body.mobile-web-browser *::after {
     padding-bottom: 12px;
   }
 
+  /* Keep the post-lesson enrollment panel centered and on its fixed design grid. */
+  body.mobile-web-browser .join-class-parent-container--prompt {
+    width: 800px;
+    height: 360px;
+    min-height: 0;
+    margin: 0;
+    padding: 38px 24px 0;
+    justify-content: flex-start;
+  }
+
   body.mobile-web-browser .assignment-join-class-container-scroll {
     overflow: visible;
     padding-bottom: 12px;
@@ -445,17 +455,40 @@ body.mobile-web-browser *::after {
     margin: 0 0 2px;
   }
 
-  body.mobile-web-browser .assignment-join-class-container-scroll h2 {
-    width: min(78vw, 640px);
+  body.mobile-web-browser .join-class-parent-container--prompt h2 {
+    font-size: 20px;
+    line-height: 22px;
+    margin: 0 0 12px;
   }
 
   body.mobile-web-browser .join-class-container .with-icon-input-wrapper {
     margin: clamp(10px, 2.6dvh, 16px) auto;
   }
 
+  body.mobile-web-browser
+    .join-class-parent-container--prompt
+    .join-class-container
+    .with-icon-input-wrapper {
+    margin: 26px auto;
+  }
+
+  body.mobile-web-browser
+    .join-class-parent-container--prompt
+    .join-class-container
+    .with-icon-input-wrapper:first-child {
+    margin-top: 23px;
+  }
+
   body.mobile-web-browser .join-class-container .with-icon-input-box {
     height: clamp(42px, 10dvh, 54px);
     padding-block: 6px;
+  }
+
+  body.mobile-web-browser
+    .join-class-parent-container--prompt
+    .with-icon-input-box {
+    height: 47px;
+    padding: 5px 15px;
   }
 
   body.mobile-web-browser .join-class-message {
@@ -464,14 +497,39 @@ body.mobile-web-browser *::after {
     font-size: clamp(11px, 2.2vmin, 14px);
   }
 
+  body.mobile-web-browser
+    .join-class-parent-container--prompt
+    .join-class-message {
+    height: 22px;
+    margin-top: -15px;
+    margin-bottom: 5px;
+    font-size: 14px;
+    line-height: 20px;
+    transform: translateY(-5px);
+  }
+
   body.mobile-web-browser .join-class-confirm-button {
     width: clamp(160px, 22vw, 220px);
     height: clamp(40px, 8dvh, 52px);
     font-size: clamp(20px, 4vmin, 30px);
   }
 
+  body.mobile-web-browser
+    .join-class-parent-container--prompt
+    .join-class-confirm-button {
+    width: 220px;
+    height: 55px;
+    font-size: 32px;
+  }
+
   body.mobile-web-browser .join-class-confirm-text {
     line-height: clamp(40px, 8dvh, 52px);
+  }
+
+  body.mobile-web-browser
+    .join-class-parent-container--prompt
+    .join-class-confirm-text {
+    line-height: 50px;
   }
 
   body.mobile-web-browser .profiledetails-container {

@@ -161,6 +161,7 @@ export const PERFORMANCE_UI: Record<
     textColor: '#6ec5e7ff',
   },
 };
+export const PATHWAY_COURSE_CHANGE_STARTED = 'pathway-course-change-started';
 export const COURSE_CHANGED = 'courseChanged';
 export const NOTES_UPDATED_EVENT = 'notes:updated';
 export const ASSESSMENT_FAIL_KEY = 'assessment_failed_once';

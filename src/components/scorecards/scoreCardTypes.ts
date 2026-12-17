@@ -1,4 +1,5 @@
 import type { TableTypes } from '../../common/constants';
+import type { PathwayStickerSource } from '../../utility/pathwayStickerSession';
 
 export type ScoreCardProgressRowData = {
   id: 'dailyReward' | 'sticker' | 'campaign' | 'badge';
@@ -31,6 +32,7 @@ export type ScoreCardProgressContext = {
   allowZeroStickerProgress?: boolean;
   stickerProgressCurrentOverride?: number;
   pathwayAssignments?: PathwayGoalAssignment[];
+  pathwayStickerSource?: PathwayStickerSource;
   source?: string;
 };
 
@@ -126,6 +128,7 @@ export type BuildScoreCardProgressRowsParams = {
   allowZeroStickerProgress?: boolean;
   stickerProgressCurrentOverride?: number;
   pathwayAssignments?: PathwayGoalAssignment[];
+  pathwayStickerSource?: PathwayStickerSource;
   badgeProgressSnapshot?: TableTypes<'user_badge_progress'>;
   badgeMilestoneReached?: number | null;
 };

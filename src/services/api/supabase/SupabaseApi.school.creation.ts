@@ -33,6 +33,7 @@ export class SupabaseApiSchoolCreation extends SupabaseApiSchoolCourses {
     onlySchoolUser?: boolean,
     language?: string | null,
     studentLoginType?: EnumType<'login_type'> | null,
+    whatsappBotNumber?: string | null,
   ): Promise<TableTypes<'school'>> {
     if (!this.supabase) return {} as TableTypes<'school'>;
     const _currentUser =
@@ -81,7 +82,7 @@ export class SupabaseApiSchoolCreation extends SupabaseApiSchoolCourses {
         key_contacts: null,
         country: country ?? null,
         location_link: null,
-        whatsapp_bot_number: null,
+        whatsapp_bot_number: whatsappBotNumber ?? null,
       };
 
       const { error: schoolError } = await this.supabase

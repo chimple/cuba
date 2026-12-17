@@ -13,39 +13,17 @@ import {
   getSchoolModelOptionsForProgram,
   isSchoolModelAllowedForProgram,
 } from './schoolModelOptions';
+import {
+  buildInitialSchoolContacts,
+  initialSchoolAddress,
+} from './schoolFormInitialValues';
 
 const DEFAULT_COUNTRY = 'INDIA';
 const UDISE_LENGTH = 11;
+const WHATSAPP_BOT_NUMBER_LENGTH = 10;
 const INVALID_UDISE_MESSAGE = t(
   'Please enter a valid 11-digit UDISE code (use leading zeros if required).',
 );
-const initialAddress = {
-  state: '',
-  district: '',
-  block: '',
-  cluster: '',
-  address: '',
-  link: '',
-};
-
-const buildInitialContacts = () => [
-  {
-    subheader: t('Contact') + ' 1',
-    required: true,
-    fields: [
-      { label: t('Name'), name: 'name', value: '', required: true },
-      { label: t('Phone Number'), name: 'phone', value: '', required: true },
-    ],
-  },
-  {
-    subheader: t('Contact') + ' 2',
-    fields: [
-      { label: t('Name'), name: 'name', value: '' },
-      { label: t('Phone Number'), name: 'phone', value: '' },
-    ],
-  },
-];
-
 export const useAddSchoolPage = () => {
   const history = useHistory();
   const location = useLocation();
@@ -68,6 +46,8 @@ export const useAddSchoolPage = () => {
   const latestUdiseValue = useRef('');
   const [loading, setLoading] = useState(true);
   const [schoolName, setSchoolName] = useState('');
+  const [isWhatsAppEnabled, setIsWhatsAppEnabled] = useState(false);
+  const [whatsAppBotNumber, setWhatsAppBotNumber] = useState('');
   const [udise, setUdise] = useState('');
   const [studentLoginType, setStudentLoginType] = useState<
     EnumType<'login_type'> | ''
@@ -92,14 +72,16 @@ export const useAddSchoolPage = () => {
   const [isDistrictsLoading, setDistrictsLoading] = useState(false);
   const [isBlocksLoading, setBlocksLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [address, setAddress] = useState(initialAddress);
-  const [contacts, setContacts] = useState(buildInitialContacts);
+  const [address, setAddress] = useState(initialSchoolAddress);
+  const [contacts, setContacts] = useState(buildInitialSchoolContacts);
   const { hasChanges } = useSchoolFormChanges({
     editData,
     program,
     fieldCoordinator,
     contacts,
     schoolName,
+    isWhatsAppEnabled,
+    whatsAppBotNumber,
     udise,
     schoolModel,
     language,
@@ -121,6 +103,16 @@ export const useAddSchoolPage = () => {
     setUdise(school?.udise || '');
     setSchoolModel(school?.model || '');
     setLanguage(school?.language || '');
+    const storedWhatsAppBotNumber = String(
+      school?.whatsapp_bot_number || '',
+    ).replace(/\D/g, '');
+    setIsWhatsAppEnabled(Boolean(storedWhatsAppBotNumber));
+    setWhatsAppBotNumber(
+      storedWhatsAppBotNumber.startsWith('91') &&
+        storedWhatsAppBotNumber.length === WHATSAPP_BOT_NUMBER_LENGTH + 2
+        ? storedWhatsAppBotNumber.slice(2)
+        : storedWhatsAppBotNumber.slice(-WHATSAPP_BOT_NUMBER_LENGTH),
+    );
     setAddress({
       state: school?.group1 || '',
       district: school?.group2 || '',
@@ -252,6 +244,8 @@ export const useAddSchoolPage = () => {
         contacts[1].fields[1].value?.length === 10) &&
       selectedGradeIds.length > 0 &&
       selectedCourseIds.length > 0 &&
+      (!isWhatsAppEnabled ||
+        whatsAppBotNumber.length === WHATSAPP_BOT_NUMBER_LENGTH) &&
       !isCoursesLoading &&
       !courseLoadError &&
       !courseRemovalError &&
@@ -400,6 +394,13 @@ export const useAddSchoolPage = () => {
     if ((!editData && !studentLoginType) || !address.block.trim()) return;
 
     if (
+      isWhatsAppEnabled &&
+      whatsAppBotNumber.length !== WHATSAPP_BOT_NUMBER_LENGTH
+    ) {
+      return;
+    }
+
+    if (
       isCoursesLoading ||
       courseLoadError ||
       selectedGradeIds.length === 0 ||
@@ -422,6 +423,9 @@ export const useAddSchoolPage = () => {
         return obj;
       })
       .filter((contact) => Object.values(contact).some((value) => value));
+    const persistedWhatsAppBotNumber = isWhatsAppEnabled
+      ? `91${whatsAppBotNumber}`
+      : null;
 
     try {
       setIsSaving(true);
@@ -442,6 +446,7 @@ export const useAddSchoolPage = () => {
           udise,
           address.address,
           language || null,
+          persistedWhatsAppBotNumber,
         );
         await api.insertSchoolDetails(
           editData.schoolData.id,
@@ -483,6 +488,7 @@ export const useAddSchoolPage = () => {
           false,
           language || null,
           studentLoginType || null,
+          persistedWhatsAppBotNumber,
         );
         await api.insertSchoolDetails(
           school.id,
@@ -544,6 +550,7 @@ export const useAddSchoolPage = () => {
     isCoursesLoading,
     isDistrictsLoading,
     isFieldCoordinatorReady,
+    isWhatsAppEnabled,
     isSaveDisabled,
     isSaving,
     isStatesLoading,
@@ -558,6 +565,11 @@ export const useAddSchoolPage = () => {
     schoolName,
     studentLoginType,
     setStudentLoginType,
+    setIsWhatsAppEnabled,
+    setWhatsAppBotNumber: (value: string) =>
+      setWhatsAppBotNumber(
+        value.replace(/\D/g, '').slice(0, WHATSAPP_BOT_NUMBER_LENGTH),
+      ),
     grades,
     selectedCourseIds,
     selectedGradeIds,
@@ -570,5 +582,6 @@ export const useAddSchoolPage = () => {
     setSelectedGradeIds,
     toggleCourse,
     udise,
+    whatsAppBotNumber,
   };
 };

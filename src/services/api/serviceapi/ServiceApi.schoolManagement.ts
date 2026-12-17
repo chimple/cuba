@@ -28,6 +28,7 @@ export interface ServiceApiSchoolManagement {
     onlySchoolUser?: boolean,
     language?: string | null,
     studentLoginType?: EnumType<'login_type'> | null,
+    whatsappBotNumber?: string | null,
   ): Promise<TableTypes<'school'>>;
 
   updateSchoolProfile(
@@ -42,6 +43,7 @@ export interface ServiceApiSchoolManagement {
     udise: string | null,
     address: string | null,
     language?: string | null,
+    whatsappBotNumber?: string | null,
   ): Promise<TableTypes<'school'>>;
 
   updateSchoolLocation(

@@ -1,10 +1,10 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 import { ServiceConfig } from '../services/ServiceConfig';
 import {
   REWARD_LEARNING_PATH,
   COURSE_CHANGED,
-  SOURCE,
+  PATHWAY_COURSE_CHANGE_STARTED,
   IS_REWARD_FEATURE_ON,
   EVENTS,
   AUTO_OPEN_STICKER_PREVIEW_KEY,
@@ -39,9 +39,10 @@ import {
   getPersistedPathwayStickerCompletionPayload,
 } from './pathwayStickerPayloads';
 import { runPathwayRewardAnimation } from './pathwayRewardAnimation';
-import { navigateToPathwayLesson } from './pathwayLessonNavigation';
+import { createPathwayLessonClickHandler } from './pathwayLessonNavigation';
 import { renderPathwaySvgScene } from './pathwaySvgSceneRenderer';
 import { usePathwayStickerFeatureFlags } from './usePathwayStickerFeatureFlags';
+import { parsePathwayStickerSession } from '../utility/pathwayStickerSession';
 import {
   PendingStickerReward,
   UsePathwaySVGParams,
@@ -54,7 +55,6 @@ export function usePathwaySVG({
   containerRef,
   setModalOpen,
   setModalText,
-
   history,
   getCachedLesson,
   checkAndUpdateReward,
@@ -73,6 +73,8 @@ export function usePathwaySVG({
   onStickerCompletionReady,
 }: UsePathwaySVGParams) {
   const api = ServiceConfig.getI().apiHandler;
+  const loadRequestRef = useRef(0);
+  const pendingCourseIdRef = useRef<string | null>(null);
   const {
     isOffline,
     isStickerBookCelebrationPopupOn,
@@ -80,28 +82,31 @@ export function usePathwaySVG({
     isStickerBookPreviewOn,
     rewardBoxVariant,
   } = usePathwayStickerFeatureFlags();
-
   const loadSVG = useCallback(async () => {
-    const stopPathwayLoading = () => setPathwayLoading?.(false);
+    const requestId = ++loadRequestRef.current;
+    const isCurrentRequest = () => requestId === loadRequestRef.current;
+    const stopPathwayLoading = () => {
+      if (isCurrentRequest()) setPathwayLoading?.(false);
+    };
     if (!containerRef.current) {
       stopPathwayLoading();
       return;
     }
     setPathwayLoading?.(true);
-
     try {
       const startTime = performance.now();
-
       const currentStudent = Util.getCurrentStudent();
       if (!currentStudent) {
         stopPathwayLoading();
         return;
       }
-
       const rewardLearningPath = sessionStorage.getItem(REWARD_LEARNING_PATH);
-
       let learningPath: any;
-      if (rewardLearningPath) {
+      if (pendingCourseIdRef.current && currentStudent.learning_path) {
+        // A course switch has already updated the student locally. Older
+        // reward or database snapshots must not redraw the previous course.
+        learningPath = JSON.parse(currentStudent.learning_path);
+      } else if (rewardLearningPath) {
         learningPath = JSON.parse(rewardLearningPath);
       } else if (currentStudent.learning_path) {
         const pathToParse =
@@ -112,7 +117,6 @@ export function usePathwaySVG({
         stopPathwayLoading();
         return;
       }
-
       const currentClass = schoolUtil.getCurrentClass();
       let linkedClassId: string | undefined;
       const resolveNextLesson = async (course: CoursePath) => {
@@ -128,7 +132,6 @@ export function usePathwaySVG({
             linkedClassId = undefined;
           }
         }
-
         const courseInput = {
           id: course.course_id,
           subject_id: course.subject_id,
@@ -137,7 +140,6 @@ export function usePathwaySVG({
           pathway_display_name: course.display_name,
           is_pal_consolidated: course.is_pal_consolidated,
         };
-
         return recommendNextLesson({
           student: currentStudent,
           course: courseInput,
@@ -146,7 +148,6 @@ export function usePathwaySVG({
           coursePath: { path: course.path },
         });
       };
-
       const playablePathState = await ensurePlayableLearningPath({
         learningPath,
         getCachedLesson,
@@ -158,19 +159,20 @@ export function usePathwaySVG({
             }
           : undefined,
       });
-
+      if (!isCurrentRequest()) return;
       learningPath = playablePathState.learningPath;
       if (playablePathState.updated) {
         const pathString = JSON.stringify(learningPath);
-
         if (rewardLearningPath) {
           sessionStorage.setItem(REWARD_LEARNING_PATH, pathString);
         } else {
           await api.updateLearningPath(currentStudent, pathString);
+          if (!isCurrentRequest()) return;
           await Util.setCurrentStudent({
             ...currentStudent,
             learning_path: pathString,
           });
+          if (!isCurrentRequest()) return;
           window.dispatchEvent(new CustomEvent(COURSE_CHANGED));
         }
       }
@@ -218,24 +220,33 @@ export function usePathwaySVG({
         courseData = { id: course.course_id, name: 'Course' };
         chapterData = { id: pathItem.chapter_id, name: 'Chapter' };
       }
+      if (!isCurrentRequest()) return;
 
       let overrideParsed: any = null;
       let completionOverrideParsed: any = null;
       let pendingStickerRewardParsed: PendingStickerReward | null = null;
       if (isStickerBookPreviewOn) {
         const raw = sessionStorage.getItem(AUTO_OPEN_STICKER_PREVIEW_KEY);
-        if (raw) {
-          try {
-            const parsed = JSON.parse(raw);
-            if (parsed?.studentId && parsed.studentId === currentStudent.id) {
-              overrideParsed = parsed;
-            }
-          } catch (e) {}
+        const parsed = parsePathwayStickerSession(raw, 'learning_pathway');
+        if (parsed?.studentId === currentStudent.id) {
+          overrideParsed = parsed;
         }
       } else {
         // Preview disabled: clear pending auto-open state and refresh to new path.
-        sessionStorage.removeItem(AUTO_OPEN_STICKER_PREVIEW_KEY);
-        sessionStorage.removeItem(PENDING_PATHWAY_STICKER_REWARD_KEY);
+        const learningPreview = parsePathwayStickerSession(
+          sessionStorage.getItem(AUTO_OPEN_STICKER_PREVIEW_KEY),
+          'learning_pathway',
+        );
+        if (learningPreview) {
+          sessionStorage.removeItem(AUTO_OPEN_STICKER_PREVIEW_KEY);
+        }
+        const learningReward = parsePathwayStickerSession(
+          sessionStorage.getItem(PENDING_PATHWAY_STICKER_REWARD_KEY),
+          'learning_pathway',
+        );
+        if (learningReward) {
+          sessionStorage.removeItem(PENDING_PATHWAY_STICKER_REWARD_KEY);
+        }
         if (sessionStorage.getItem(REWARD_LEARNING_PATH)) {
           sessionStorage.removeItem(REWARD_LEARNING_PATH);
           setTimeout(() => {
@@ -251,7 +262,13 @@ export function usePathwaySVG({
 
       if (overrideParsed && !shouldOpenCelebrationPopup) {
         sessionStorage.removeItem(AUTO_OPEN_STICKER_PREVIEW_KEY);
-        sessionStorage.removeItem(PENDING_PATHWAY_STICKER_REWARD_KEY);
+        const learningReward = parsePathwayStickerSession(
+          sessionStorage.getItem(PENDING_PATHWAY_STICKER_REWARD_KEY),
+          'learning_pathway',
+        );
+        if (learningReward) {
+          sessionStorage.removeItem(PENDING_PATHWAY_STICKER_REWARD_KEY);
+        }
         if (sessionStorage.getItem(REWARD_LEARNING_PATH)) {
           sessionStorage.removeItem(REWARD_LEARNING_PATH);
           setTimeout(() => {
@@ -263,25 +280,24 @@ export function usePathwaySVG({
       const rawCompletionPopup = sessionStorage.getItem(
         AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
       );
-      if (rawCompletionPopup) {
-        try {
-          const parsed = JSON.parse(rawCompletionPopup);
-          if (parsed?.studentId && parsed.studentId === currentStudent.id) {
-            completionOverrideParsed = parsed;
-          }
-        } catch (e) {}
+      const parsedCompletion = parsePathwayStickerSession(
+        rawCompletionPopup,
+        'learning_pathway',
+      );
+      if (parsedCompletion?.studentId === currentStudent.id) {
+        completionOverrideParsed = parsedCompletion;
       }
 
       const rawPendingStickerReward = sessionStorage.getItem(
         PENDING_PATHWAY_STICKER_REWARD_KEY,
       );
-      if (rawPendingStickerReward) {
-        try {
-          const parsed = JSON.parse(rawPendingStickerReward);
-          if (parsed?.studentId && parsed.studentId === currentStudent.id) {
-            pendingStickerRewardParsed = parsed;
-          }
-        } catch (e) {}
+      const parsedPendingReward =
+        parsePathwayStickerSession<PendingStickerReward>(
+          rawPendingStickerReward,
+          'learning_pathway',
+        );
+      if (parsedPendingReward?.studentId === currentStudent.id) {
+        pendingStickerRewardParsed = parsedPendingReward;
       }
 
       const isRewardFeatureEnabled =
@@ -392,28 +408,19 @@ export function usePathwaySVG({
         typeof newRewardIdFromCheck === 'string' && isRewardFeatureEnabled;
 
       let didScheduleStickerCompletionPopup = false;
-      if (rawCompletionPopup) {
-        try {
-          const parsed = JSON.parse(rawCompletionPopup);
-          const shouldOpenForStudent =
-            parsed?.studentId && parsed.studentId === currentStudent.id;
-          if (
-            shouldOpenForStudent &&
-            !shouldOpenCelebrationPopup &&
-            isStickerBookCompletionPopupOn &&
-            stickerCompletionPayload
-          ) {
-            sessionStorage.removeItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY);
-            didScheduleStickerCompletionPopup = true;
-            if (!shouldWaitForRewardAnimationBeforeSticker) {
-              setTimeout(
-                () => onStickerCompletionReady(stickerCompletionPayload),
-                0,
-              );
-            }
-          }
-        } catch {
-          sessionStorage.removeItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY);
+      if (
+        completionOverrideParsed?.studentId === currentStudent.id &&
+        !shouldOpenCelebrationPopup &&
+        isStickerBookCompletionPopupOn &&
+        stickerCompletionPayload
+      ) {
+        sessionStorage.removeItem(AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY);
+        didScheduleStickerCompletionPopup = true;
+        if (!shouldWaitForRewardAnimationBeforeSticker) {
+          setTimeout(
+            () => onStickerCompletionReady(stickerCompletionPayload),
+            0,
+          );
         }
       }
 
@@ -444,8 +451,9 @@ export function usePathwaySVG({
             : null,
         ]);
 
-      // Build SVG in next frame to keep main thread responsive
+      if (!isCurrentRequest()) return;
       renderPathwaySvgScene({
+        isCurrentRequest,
         activeIndex,
         assessmentId,
         containerRef,
@@ -467,6 +475,14 @@ export function usePathwaySVG({
         newRewardIdFromCheck,
         onStickerCompletionReady,
         onStickerPreviewReady,
+        onSceneRendered: () => {
+          if (
+            isCurrentRequest() &&
+            pendingCourseIdRef.current === course.course_id
+          ) {
+            pendingCourseIdRef.current = null;
+          }
+        },
         pathEndIndex,
         pathItem,
         pathwaySVG,
@@ -555,32 +571,28 @@ export function usePathwaySVG({
   ]);
 
   useEffect(() => {
+    const cancelPendingLoad = (event: Event) => {
+      loadRequestRef.current += 1;
+      pendingCourseIdRef.current =
+        (event as CustomEvent<{ courseId?: string }>).detail?.courseId ?? null;
+    };
+    window.addEventListener(PATHWAY_COURSE_CHANGE_STARTED, cancelPendingLoad);
     (window as any).__triggerPathwayReload__ = loadSVG;
     loadSVG();
 
     return () => {
+      window.removeEventListener(
+        PATHWAY_COURSE_CHANGE_STARTED,
+        cancelPendingLoad,
+      );
       delete (window as any).__triggerPathwayReload__;
     };
   }, [loadSVG]);
 
-  function handleLessonClick(
-    lesson: any,
-    course: any,
-    skillId?: string,
-    is_assessment?: boolean,
-    assessmentId?: string,
-    source: SOURCE = SOURCE.LEARNING_PATHWAY_HOME_NO_PAL,
-  ) {
-    navigateToPathwayLesson({
-      assessmentId,
-      course,
-      history,
-      isAssessment: is_assessment,
-      lesson,
-      skillId,
-      source,
-    });
-  }
+  const handleLessonClick = createPathwayLessonClickHandler(
+    history,
+    containerRef,
+  );
 
   return {};
 }

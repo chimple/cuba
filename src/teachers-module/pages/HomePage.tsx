@@ -15,6 +15,7 @@ const HomePage = () => {
     Header,
     PAGES,
     autoStartScan,
+    canViewLeaderboard,
     classSummaryDateRangeLabel,
     currentClass,
     currentSchool,
@@ -155,7 +156,7 @@ const HomePage = () => {
             />
           )}
           <BottomNavigationAction
-            id={TRACKABLE_IDS.TEACHER_REPORTS_TAB}
+            id="teacher_reports_tab"
             {...getTrackableProps(TRACKABLE_IDS.TEACHER_REPORTS_TAB)}
             value={3}
             label={t('Reports')}
@@ -176,25 +177,27 @@ const HomePage = () => {
             }
             className="bottom-nav-action teacher_reports_tab"
           />
-          <BottomNavigationAction
-            id={TRACKABLE_IDS.TEACHER_LEADERBOARD_TAB}
-            {...getTrackableProps(TRACKABLE_IDS.TEACHER_LEADERBOARD_TAB)}
-            value={4}
-            label={t('Leaderboard')}
-            icon={
-              // Keep selected and unselected leaderboard states consistent with other tabs.
-              <img
-                className="footerIcons"
-                src={
-                  footerTabValue === 4
-                    ? '/assets/icons/leaderboard-selected.svg'
-                    : '/assets/icons/leaderboard.svg'
-                }
-                alt=""
-              />
-            }
-            className="bottom-nav-action teacher_leaderboard_tab"
-          />
+          {canViewLeaderboard && (
+            <BottomNavigationAction
+              id="teacher_leaderboard_tab"
+              {...getTrackableProps(TRACKABLE_IDS.TEACHER_LEADERBOARD_TAB)}
+              value={4}
+              label={t('Leaderboard')}
+              icon={
+                // Keep selected and unselected leaderboard states consistent with other tabs.
+                <img
+                  className="footerIcons"
+                  src={
+                    footerTabValue === 4
+                      ? '/assets/icons/leaderboard-selected.svg'
+                      : '/assets/icons/leaderboard.svg'
+                  }
+                  alt=""
+                />
+              }
+              className="bottom-nav-action teacher_leaderboard_tab"
+            />
+          )}
         </BottomNavigation>
       </footer>
     </div>

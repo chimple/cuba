@@ -54,14 +54,8 @@ export async function initializeLidoPlayer(ctx: any) {
     push();
     return;
   }
-  // Refresh the imported catalogue at launch as well as at app startup. This
-  // covers an archive imported while the app was already open.
-  await Util.syncImportedLessonIds();
   // Check for the lesson ZIP packaged by build-open-apk.ts as a local fallback.
-  const hasPackagedZipForLesson = async (
-    id: string,
-    signal?: AbortSignal,
-  ) => {
+  const hasPackagedZipForLesson = async (id: string, signal?: AbortSignal) => {
     try {
       return (
         await fetch(
@@ -100,12 +94,11 @@ export async function initializeLidoPlayer(ctx: any) {
     }
   }
 
-  // Reuse an already extracted bundle immediately. Otherwise, online devices
-  // try the network first and only fall back to the imported OBB if needed.
+  // Online devices must still run the version check when an extracted bundle
+  // already exists. Otherwise an older external copy would always win and the
+  // lesson would never be refreshed after its database version changes.
   let dow = false;
-  if (downloadedLessonPath) {
-    dow = true;
-  } else if (Capacitor.isNativePlatform() && reportedOnline !== false) {
+  if (Capacitor.isNativePlatform() && reportedOnline !== false) {
     dow = await Util.downloadZipBundle(
       [lessonToDownload],
       undefined,
@@ -126,6 +119,12 @@ export async function initializeLidoPlayer(ctx: any) {
     }
   }
 
+  // Offline devices, or online devices whose update failed, may continue with
+  // the existing extracted copy.
+  if (!dow && downloadedLessonPath) {
+    dow = true;
+  }
+
   // Offline devices, or online devices whose network download failed, use the
   // imported OBB and lazily extract only the requested lesson.
   if (!dow && Capacitor.isNativePlatform()) {
@@ -134,10 +133,6 @@ export async function initializeLidoPlayer(ctx: any) {
       lessonId: playableLessonId,
     });
     if (downloadedLessonPath) dow = true;
-  }
-
-  if (!dow && downloadedLessonPath) {
-    dow = true;
   }
 
   if (!dow && hasPackagedZip) {

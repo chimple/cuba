@@ -30,6 +30,7 @@ export class SqliteApiSchoolCreation extends SqliteApiSchoolCourses {
     onlySchoolUser?: boolean,
     language?: string | null,
     studentLoginType?: EnumType<'login_type'> | null,
+    whatsappBotNumber?: string | null,
   ): Promise<TableTypes<'school'>> {
     const oSchool = onlySchool ?? true;
     const oSchoolUser = onlySchoolUser ?? true;
@@ -71,13 +72,13 @@ export class SqliteApiSchoolCreation extends SqliteApiSchoolCourses {
       key_contacts: null,
       country: country,
       location_link: null,
-      whatsapp_bot_number: null,
+      whatsapp_bot_number: whatsappBotNumber ?? null,
     };
     if (oSchool) {
       await this.executeQuery(
         `
-      INSERT INTO school (id, name, group1, group2, group3, image, created_at, updated_at, is_deleted, status, country, academic_year, language, student_login_type)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+      INSERT INTO school (id, name, group1, group2, group3, image, created_at, updated_at, is_deleted, status, country, academic_year, language, student_login_type, whatsapp_bot_number)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
       `,
         [
           newSchool.id,
@@ -94,6 +95,7 @@ export class SqliteApiSchoolCreation extends SqliteApiSchoolCourses {
           newSchool.academic_year,
           newSchool.language,
           newSchool.student_login_type,
+          newSchool.whatsapp_bot_number,
         ],
       );
 

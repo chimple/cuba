@@ -14,7 +14,10 @@ import { GUIDRef } from '../interface/modelInterfaces';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { SqliteApi } from '../services/api/SqliteApi';
 import { REMOTE_CONFIG_KEYS } from '../services/RemoteConfig';
+import { StorageManager } from './storageManager';
+import { LessonBundleTaskQueue } from './lessonBundleTaskQueue';
 import logger from './logger';
+import { getAndroidBundlePath } from './androidBundlePath';
 
 type OfflineContentPlugin = {
   extractLesson(options: { bundleId: string }): Promise<{ extracted: boolean }>;
@@ -55,7 +58,6 @@ export class UtilLessonDownloads {
 
   static LAST_MODAL_SHOWN_KEY = 'lastModalShown';
 
-  protected static lessonBundleDownloadQueue: Promise<void> = Promise.resolve();
   // Normalize GrowthBook attributes that may come as a scalar or array into a consistent array.
 
   public static normalizeGrowthbookArrayAttribute<T>(
@@ -285,7 +287,7 @@ export class UtilLessonDownloads {
           return nativeIds;
         }
       }
-      const base = await this.getAndroidBundlePath();
+      const base = await getAndroidBundlePath();
       const response = await fetch(`${base}offline-content-manifest.json`, {
         cache: 'no-store',
       });
@@ -381,20 +383,26 @@ export class UtilLessonDownloads {
         return false;
       }
     };
-    const androidBase = await this.getAndroidBundlePath();
-    if (androidBase && (await exists(`${androidBase}${lessonId}/index.xml`))) {
+    const existsLessonEntry = async (basePath: string) =>
+      (await exists(`${basePath}index.xml`)) ||
+      (await exists(`${basePath}config.json`));
+    const androidBase = await getAndroidBundlePath();
+    if (
+      androidBase &&
+      (await existsLessonEntry(`${androidBase}${lessonId}/`))
+    ) {
       return `${androidBase}${lessonId}/`;
     }
 
     const extractedLessonPath = `/assets/lessonBundles/${lessonId}/`;
-    const extractedIndexPath = `${extractedLessonPath}index.xml`;
 
-    // Both branches check the same file; use else to avoid a duplicate fetch.
-    // Prefer an extracted/downloaded copy over the APK-bundled ZIP. The
-    // downloaded copy may contain newer content for the same lesson ID.
+    // Prefer an extracted/downloaded copy over the APK-bundled ZIP. Support
+    // both standard Lido lessons (index.xml) and Live Quiz bundles
+    // (config.json).
     if (gameUrl?.startsWith(LOCAL_BUNDLES_PATH)) {
-      if (await exists(extractedIndexPath)) return extractedLessonPath;
-    } else if (await exists(extractedIndexPath)) {
+      if (await existsLessonEntry(extractedLessonPath))
+        return extractedLessonPath;
+    } else if (await existsLessonEntry(extractedLessonPath)) {
       return extractedLessonPath;
     }
 
@@ -429,32 +437,53 @@ export class UtilLessonDownloads {
     bundleZipUrlsKey: REMOTE_CONFIG_KEYS = REMOTE_CONFIG_KEYS.BUNDLE_ZIP_URLS,
     zipUrl?: string,
   ): Promise<boolean> {
-    return this.enqueueLessonBundleDownload(() =>
-      this.runDownloadZipBundle(lessons, chapterId, bundleZipUrlsKey, zipUrl),
-    );
+    if (Capacitor.isNativePlatform()) {
+      const changedLessonIds = lessons
+        .map((lesson) => this.getLessonBundleId(lesson))
+        .filter((lessonId): lessonId is string => Boolean(lessonId));
+      StorageManager.cancelScheduledStorageLimitCheck(changedLessonIds);
+    }
+    try {
+      return await LessonBundleTaskQueue.enqueueDownload(
+        () =>
+          this.runDownloadZipBundle(
+            lessons,
+            chapterId,
+            bundleZipUrlsKey,
+            zipUrl,
+          ),
+        'requested',
+      );
+    } finally {
+      if (Capacitor.isNativePlatform()) {
+        StorageManager.scheduleStorageLimitCheck();
+      }
+    }
   }
 
-  protected static async enqueueLessonBundleDownload(
-    downloadTask: () => Promise<boolean>,
+  public static downloadPredictiveLessonBundle(
+    lesson: TableTypes<'lesson'>,
+    zipUrls: string[],
   ): Promise<boolean> {
-    const previousDownload = this.lessonBundleDownloadQueue;
-    let releaseQueue: () => void = () => {};
-
-    this.lessonBundleDownloadQueue = new Promise<void>((resolve) => {
-      releaseQueue = resolve;
-    });
-
-    try {
-      await previousDownload.catch(() => undefined);
-      return await downloadTask();
-    } finally {
-      releaseQueue();
-    }
+    return this.runDownloadZipBundle(
+      [lesson],
+      undefined,
+      REMOTE_CONFIG_KEYS.BUNDLE_ZIP_URLS,
+      undefined,
+      'predictive',
+      zipUrls,
+    );
   }
 
   public static enqueueLessonBundleTask(
     downloadTask: () => Promise<boolean>,
+    lessonId?: string,
   ): Promise<boolean> {
-    return this.enqueueLessonBundleDownload(downloadTask);
+    if (Capacitor.isNativePlatform()) {
+      StorageManager.cancelScheduledStorageLimitCheck(
+        lessonId ? [lessonId] : [],
+      );
+    }
+    return LessonBundleTaskQueue.enqueueDownload(downloadTask, 'predictive');
   }
 }

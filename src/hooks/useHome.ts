@@ -6,9 +6,9 @@ import { IonPage, IonHeader, useIonViewWillEnter } from '@ionic/react';
 import { FC, useCallback, useEffect, useRef, useState } from 'react';
 import {
   HOMEHEADERLIST,
+  HOME_SUBJECT_BUTTON_ENABLED,
   PAGES,
   PREVIOUS_SELECTED_COURSE,
-  HeaderIconConfig,
   DEFAULT_HEADER_ICON_CONFIGS,
   CONTINUE,
   LIVE_QUIZ,
@@ -23,13 +23,8 @@ import {
 } from '../common/constants';
 import HomeHeader from '../components/HomeHeader';
 import { useHistory, useLocation } from 'react-router';
-// Default theme
-import '@splidejs/react-splide/css';
-// or only core styles
-import '@splidejs/react-splide/css/core';
 import { Util } from '../utility/util';
 import { ServiceConfig } from '../services/ServiceConfig';
-import { Timestamp } from 'firebase/firestore';
 import { App } from '@capacitor/app';
 import SkeltonLoading from '../components/SkeltonLoading';
 import { AvatarObj } from '../components/animation/Avatar';
@@ -45,9 +40,23 @@ import {
   fetchLessonsById,
   HomeworkPathwayLesson,
 } from '../components/assignment/homeworkPathwayHelpers';
+import { markHomeworkAssignmentsCacheStale } from '../components/assignment/homeworkPathwayLocalCache';
+import { cacheHomeHomeworkPaths } from './cacheHomeHomeworkPaths';
+import { summarizeHomeAssignments } from './homeAssignmentSummary';
 import { replaceWithNavigationTarget } from '../helper/navigation/NavigationHandler';
 import { getAppSearchParams } from '../utility/routerLocation';
 import { PopupConfig } from '../components/GenericPopUp/GenericPopUpType';
+import { Capacitor } from '@capacitor/core';
+import { EVENTS } from '../common/constants';
+import {
+  SCHOOL_ENROLLMENT_NOTIFICATION_LANDING_STATUS,
+  SCHOOL_ENROLLMENT_NOTIFICATION_LANDING_TIMEOUT_MS,
+  SCHOOL_ENROLLMENT_NOTIFICATION_PENDING_INTERACTION_EVENT,
+} from '../services/notifications/schoolEnrollmentHomeworkNotificationsConfig';
+import {
+  getPendingSchoolEnrollmentInteractions,
+  removePendingSchoolEnrollmentInteraction,
+} from '../services/notifications/schoolEnrollmentHomeworkAnalytics';
 const localData: any = {};
 export const useHome = () => {
   const initialStudentId = Util.getCurrentStudent()?.id ?? null;
@@ -57,6 +66,8 @@ export const useHome = () => {
   const [dataCourse, setDataCourse] = useState<HomeworkPathwayLesson[]>([]);
   const [isStudentLinked, setIsStudentLinked] = useState<boolean>();
   const [refreshKey, setRefreshKey] = useState(0);
+  const homeworkAssignmentsRefreshTimer = useRef<number | null>(null);
+  const latestHomeworkAssignmentsRequestRef = useRef(0);
   const [lessonCourseMap, setLessonCourseMap] = useState<{
     [lessonId: string]: { course_id: string };
   }>({});
@@ -77,6 +88,10 @@ export const useHome = () => {
   const history = useHistory();
   const { setGbUpdated } = useGbContext();
   const isRewardFeatureOn = useFeatureIsOn(IS_REWARD_FEATURE_ON);
+  const showHomeSubjectButton = useFeatureValue<boolean>(
+    HOME_SUBJECT_BUTTON_ENABLED,
+    true,
+  );
   const location = useLocation<Record<string, boolean | undefined>>();
   const urlParams = new URLSearchParams(location.search);
   const isReturnFromSwitchProfileReturn =
@@ -100,7 +115,6 @@ export const useHome = () => {
   } else if (isRewardFeatureOn === false) {
     localStorage.setItem(IS_REWARD_FEATURE_ON, 'false');
   }
-  let tempPageNumber = 1;
   const getCanShowAvatar = async () => {
     setCanShowAvatar(true);
   };
@@ -157,6 +171,61 @@ export const useHome = () => {
       });
     }
   }, [currentHeader, history, location.pathname, location.search]);
+  useEffect(() => {
+    if (showHomeSubjectButton || currentHeader !== HOMEHEADERLIST.SUBJECTS) {
+      return;
+    }
+    setCurrentHeader(HOMEHEADERLIST.HOME);
+    localStorage.setItem(CURRENT_HEADER, HOMEHEADERLIST.HOME);
+    history.replace({
+      pathname: PAGES.HOME,
+      search: `?tab=${HOMEHEADERLIST.HOME}`,
+    });
+  }, [currentHeader, history, showHomeSubjectButton]);
+  useEffect(() => {
+    const recordPendingInteractions = () => {
+      if (currentHeader !== HOMEHEADERLIST.ASSIGNMENT) return;
+      for (const {
+        storageKey,
+        interaction,
+      } of getPendingSchoolEnrollmentInteractions()) {
+        const elapsed = Date.now() - new Date(interaction.clicked_at).getTime();
+        const homeworkPageLanded =
+          Number.isFinite(elapsed) &&
+          elapsed <= SCHOOL_ENROLLMENT_NOTIFICATION_LANDING_TIMEOUT_MS;
+        removePendingSchoolEnrollmentInteraction(storageKey);
+        void Util.logEvent(EVENTS.SCHOOL_ENROLLMENT_NOTIFICATION_INTERACTION, {
+          click_id: interaction.click_id,
+          notification_id: interaction.notification_id,
+          parent_user_id: interaction.parent_user_id,
+          target_student_id: interaction.target_student_id,
+          template_id: interaction.template_id,
+          campaign_id: interaction.campaign_id,
+          language: interaction.language,
+          scheduled_at: interaction.scheduled_at,
+          clicked_at: interaction.clicked_at,
+          landed_at: homeworkPageLanded ? new Date().toISOString() : '',
+          notification_clicked: true,
+          homework_page_landed: homeworkPageLanded,
+          landing_status: homeworkPageLanded
+            ? SCHOOL_ENROLLMENT_NOTIFICATION_LANDING_STATUS.LANDED
+            : SCHOOL_ENROLLMENT_NOTIFICATION_LANDING_STATUS.NOT_LANDED,
+          platform: Capacitor.getPlatform(),
+        });
+      }
+    };
+    recordPendingInteractions();
+    window.addEventListener(
+      SCHOOL_ENROLLMENT_NOTIFICATION_PENDING_INTERACTION_EVENT,
+      recordPendingInteractions,
+    );
+    return () => {
+      window.removeEventListener(
+        SCHOOL_ENROLLMENT_NOTIFICATION_PENDING_INTERACTION_EVENT,
+        recordPendingInteractions,
+      );
+    };
+  }, [currentHeader, location.key, location.search]);
   const popupConfig = useFeatureValue<PopupConfig | null>(GENERIC_POP_UP, null);
   useEffect(() => {
     if (!popupConfig) return;
@@ -179,6 +248,10 @@ export const useHome = () => {
       void resolveActivationEligibility(student);
       // Keep reward data current without delaying the lesson-return screen.
       void fetchData();
+      // Refresh the Homework badge without delaying the returned pathway.
+      void getAssignments(true).catch((error) => {
+        logger.warn('Could not refresh Homework badge after return', error);
+      });
       setIsLoading(false);
       return;
     }
@@ -310,20 +383,6 @@ export const useHome = () => {
     }
   };
 
-  function sortPlayedLessonDocByDate(playedLessonData: TableTypes<'result'>[]) {
-    const lessonArray: { lessonDoc: string; combinedTime: number }[] = [];
-    for (const lessonDoc of playedLessonData) {
-      const lessonDate = Timestamp.fromDate(
-        new Date(lessonDoc?.updated_at ?? ''),
-      );
-      const combinedTime =
-        lessonDate.seconds * 1000000000 + lessonDate.nanoseconds;
-      lessonArray.push({ lessonDoc: lessonDoc.lesson_id ?? '', combinedTime });
-    }
-    lessonArray.sort((a, b) => b.combinedTime - a.combinedTime);
-    return lessonArray.map((item) => item.lessonDoc);
-  }
-
   const fetchData = async () => {
     // Refresh rewards without covering the existing tab after a lesson return.
     if (!isReturnFromLidoOrSwitchProfile) setIsLoading(true);
@@ -366,11 +425,29 @@ export const useHome = () => {
 
   const api = ServiceConfig.getI().apiHandler;
 
+  useEffect(
+    () => () => {
+      if (homeworkAssignmentsRefreshTimer.current !== null) {
+        window.clearTimeout(homeworkAssignmentsRefreshTimer.current);
+      }
+    },
+    [],
+  );
+
+  const scheduleHomeworkAssignmentsRefresh = () => {
+    if (homeworkAssignmentsRefreshTimer.current !== null) {
+      window.clearTimeout(homeworkAssignmentsRefreshTimer.current);
+    }
+    homeworkAssignmentsRefreshTimer.current = window.setTimeout(() => {
+      homeworkAssignmentsRefreshTimer.current = null;
+      void getAssignments(false);
+    }, 250);
+  };
+
   async function getAssignments(
     withListeners: boolean = true,
   ): Promise<HomeworkPathwayLesson[]> {
-    let reqLes: HomeworkPathwayLesson[] = [];
-    // setIsLoading(true);
+    const requestId = ++latestHomeworkAssignmentsRequestRef.current;
     const student = Util.getCurrentStudent();
     const linkedData =
       student != null
@@ -380,12 +457,20 @@ export const useHome = () => {
     if (withListeners) {
       if (classDoc?.id) {
         await api.assignmentListner(classDoc.id, () => {
+          if (student) {
+            markHomeworkAssignmentsCacheStale(student.id, classDoc.id);
+          }
           setRefreshKey((oldKey) => oldKey + 1);
+          scheduleHomeworkAssignmentsRefresh();
         });
       }
       if (student) {
         await api.assignmentUserListner(student.id, () => {
+          linkedData?.classes.forEach((_class) => {
+            markHomeworkAssignmentsCacheStale(student.id, _class.id);
+          });
           setRefreshKey((oldKey) => oldKey + 1);
+          scheduleHomeworkAssignmentsRefresh();
         });
       }
     }
@@ -397,18 +482,15 @@ export const useHome = () => {
       linkedData.classes.length > 0
     ) {
       const allAssignments: TableTypes<'assignment'>[] = [];
+      const assignmentsByClass = new Map<string, TableTypes<'assignment'>[]>();
 
       await Promise.all(
         linkedData.classes.map(async (_class) => {
           const res = await api.getPendingAssignments(_class.id, student.id);
+          assignmentsByClass.set(_class.id, res);
           allAssignments.push(...res);
         }),
       );
-      let assignmentCount = 0;
-      let liveQuizCount = 0;
-      const validHomeworkAssignments: TableTypes<'assignment'>[] = [];
-
-      const counts: Record<string, number> = {};
       const homeworkAssignments = allAssignments.filter(
         (assignment) => assignment.type !== LIVE_QUIZ,
       );
@@ -416,69 +498,28 @@ export const useHome = () => {
         homeworkAssignments.map((assignment) => assignment.lesson_id),
         api.getLessonsBylessonIds.bind(api),
       );
+      if (requestId !== latestHomeworkAssignmentsRequestRef.current) return [];
 
-      allAssignments.forEach((_assignment) => {
-        const res = _assignment.lesson_id
-          ? lessonById.get(_assignment.lesson_id)
-          : null;
-        const now = new Date().toISOString();
-        if (_assignment.type !== LIVE_QUIZ) {
-          if (!res) {
-            logger.warn(
-              '[Home] Skipping stale pending homework assignment with missing lesson metadata',
-              {
-                assignmentId: _assignment.id ?? null,
-                lessonId: _assignment.lesson_id ?? null,
-              },
-            );
-            return;
-          }
-          assignmentCount++;
-          validHomeworkAssignments.push(_assignment);
-          const subject_id = res?.subject_id;
-          if (!subject_id) return;
-          const key = `count_of_subject_${subject_id}_pending`;
-          counts[key] = (counts[key] || 0) + 1;
-        } else {
-          if (_assignment.ends_at && _assignment.starts_at) {
-            if (_assignment.starts_at <= now && _assignment.ends_at > now) {
-              liveQuizCount++;
-            }
-          }
-        }
-        if (!!res) {
-          reqLes.push({
-            ...res,
-            course_id: _assignment.course_id || null,
-          });
-        }
-      });
+      cacheHomeHomeworkPaths(
+        student.id,
+        linkedData.classes,
+        assignmentsByClass,
+        lessonById,
+        api,
+      );
 
+      const {
+        assignmentCount,
+        liveQuizCount,
+        validHomeworkAssignments,
+        counts,
+        lessons,
+        pendingCourseCounts,
+      } = summarizeHomeAssignments(allAssignments, lessonById);
       setPendingLiveQuizCount(liveQuizCount);
       setPendingAssignmentCount(assignmentCount);
       setPendingAssignments(validHomeworkAssignments);
 
-      const courseCount = validHomeworkAssignments.reduce<
-        Record<string, number>
-      >((accumulator, current: TableTypes<'assignment'>) => {
-        const courseId = current.course_id;
-        if (!courseId) {
-          return accumulator;
-        }
-        if (accumulator[courseId]) {
-          accumulator[courseId] += 1;
-        } else {
-          accumulator[courseId] = 1;
-        }
-        return accumulator;
-      }, {});
-      const result = Object.keys(courseCount).reduce<Record<string, number>>(
-        (acc, courseId) => {
-          acc[`count_of_course_${courseId}_pending`] = courseCount[courseId];
-          return acc;
-        },
-        {},
-      );
       const device = await Util.logDeviceInfo();
       const attributeParams = {
         studentDetails: student,
@@ -491,14 +532,14 @@ export const useHome = () => {
         classes: linkedData.classes.map((item: any) => item.id),
         liveQuizCount: liveQuizCount,
         assignmentCount: assignmentCount,
-        pending_course_counts: result,
+        pending_course_counts: pendingCourseCounts,
         pending_subject_counts: counts,
         ...device,
       };
       updateLocalAttributes(attributeParams);
       setGbUpdated(true);
-      setDataCourse(reqLes);
-      return reqLes;
+      setDataCourse(lessons);
+      return lessons;
     } else {
       return [];
     }
@@ -515,47 +556,10 @@ export const useHome = () => {
     setSubTab(SUBTAB.SUGGESTIONS);
   };
 
-  const getHistory = async () => {
-    const currentStudent = Util.getCurrentStudent();
-    if (!currentStudent) {
-      return;
-    }
-    const studentResult = await api.getStudentResult(currentStudent.id, false);
-    const courseCounts: any = {};
-
-    if (studentResult) {
-      const playedLessonData = studentResult;
-      const sortedLessonDocIds = sortPlayedLessonDocByDate(playedLessonData);
-      const allValidPlayedLessonDocIds = sortedLessonDocIds.filter(
-        (lessonDoc) => lessonDoc !== undefined,
-      );
-      for (const course of studentResult) {
-        const courseId = course.course_id;
-        if (!courseId) {
-          continue;
-        }
-        const key = `${courseId}_course_completed`;
-        courseCounts[key] = (courseCounts[key] || 0) + 1;
-      }
-      updateLocalAttributes({
-        courseCounts,
-        total_assignments_played: allValidPlayedLessonDocIds.length,
-      });
-      setGbUpdated(true);
-      return allValidPlayedLessonDocIds;
-    }
-  };
-
   async function onHeaderIconClick(selectedHeader: any) {
-    let reqLes: TableTypes<'lesson'>[] = [];
-    var headerIconList: HeaderIconConfig[] = [];
-    DEFAULT_HEADER_ICON_CONFIGS.forEach((element) => {
-      headerIconList.push(element);
-    });
     setCurrentHeader(selectedHeader);
     localStorage.setItem(CURRENT_HEADER, selectedHeader);
     localStorage.setItem(PREVIOUS_SELECTED_COURSE(), selectedHeader);
-    DEFAULT_HEADER_ICON_CONFIGS.get(selectedHeader);
     switch (selectedHeader) {
       case HOMEHEADERLIST.HOME:
         handleHomeIconClick();
