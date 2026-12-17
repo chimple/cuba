@@ -68,7 +68,7 @@ const mergeLeaderboardInfo = (
 });
 
 export function useLeaderboardPage() {
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [currentStudent, setCurrentStudent] = useState<TableTypes<'user'>>();
   const [leaderboardDataInfo, setLeaderboardDataInfo] =
     useState<LeaderboardInfo>({
@@ -224,19 +224,25 @@ export function useLeaderboardPage() {
     leaderboardDataArray.push(dummyData);
     setCurrentUserDataContent(currentUserDataContent);
     setLeaderboardData(leaderboardDataArray);
-    setIsLoading(false);
     const hasCachedLeaderboardData = hasLeaderboardDataForType(
       leaderboardDataInfo,
       leaderboardDropdownType,
     );
-    const [leaderboardResult, b2cData] = await Promise.all([
-      hasCachedLeaderboardData
-        ? Promise.resolve(leaderboardDataInfo)
-        : api.getLeaderboardResults(classId, leaderboardDropdownType),
-      !classId
-        ? api.getLeaderboardStudentResultFromB2CCollection(currentStudent.id)
-        : Promise.resolve(undefined),
-    ]);
+    let leaderboardResult: LeaderboardInfo | undefined;
+    let b2cData: LeaderboardInfo | undefined;
+    try {
+      [leaderboardResult, b2cData] = await Promise.all([
+        hasCachedLeaderboardData
+          ? Promise.resolve(leaderboardDataInfo)
+          : api.getLeaderboardResults(classId, leaderboardDropdownType),
+        !classId
+          ? api.getLeaderboardStudentResultFromB2CCollection(currentStudent.id)
+          : Promise.resolve(undefined),
+      ]);
+    } catch (error) {
+      setIsLoading(false);
+      throw error;
+    }
     const tempLeaderboardData: LeaderboardInfo = hasCachedLeaderboardData
       ? leaderboardDataInfo
       : mergeLeaderboardInfo(

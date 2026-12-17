@@ -20,7 +20,8 @@ const Leaderboard: React.FC = () => {
 
   return (
     <IonPage>
-      {!leaderboard.isLoading ? (
+      {!leaderboard.isLoading ||
+      leaderboard.tabIndex === LEADERBOARDHEADERLIST.LEADERBOARD ? (
         <Box>
           <div
             className={
@@ -144,6 +145,7 @@ const Leaderboard: React.FC = () => {
                     currentStudent={leaderboard.currentStudent}
                     currentUserDataContent={leaderboard.currentUserDataContent}
                     fetchLeaderBoardData={leaderboard.fetchLeaderBoardData}
+                    isLoading={leaderboard.isLoading}
                     leaderboardData={leaderboard.leaderboardData}
                     setWeeklySelectedValue={leaderboard.setWeeklySelectedValue}
                     studentMode={leaderboard.studentMode}
@@ -163,7 +165,10 @@ const Leaderboard: React.FC = () => {
         </Box>
       ) : null}
       <SkeltonLoading
-        isLoading={leaderboard.isLoading}
+        isLoading={
+          leaderboard.isLoading &&
+          leaderboard.tabIndex !== LEADERBOARDHEADERLIST.LEADERBOARD
+        }
         header={LEADERBOARDHEADERLIST.LEADERBOARD}
       />
     </IonPage>

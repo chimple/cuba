@@ -158,6 +158,9 @@ jest.mock('@ionic/react', () => ({
   IonPage: ({ children }: any) => <div>{children}</div>,
   IonRow: ({ children, ...props }: any) => <div {...props}>{children}</div>,
   IonCol: ({ children, ...props }: any) => <div {...props}>{children}</div>,
+  IonSkeletonText: ({ className }: { className?: string }) => (
+    <span className={className} data-testid="leaderboard-row-skeleton-cell" />
+  ),
   IonButton: ({ children, onClick }: any) => (
     <button onClick={onClick}>{children}</button>
   ),
@@ -316,6 +319,40 @@ describe('Leaderboard', () => {
       apiHandler: mockApiHandler,
       authHandler: mockAuthHandler,
     } as any);
+  });
+
+  it('keeps the leaderboard headers visible while row data is loading', async () => {
+    let resolveLeaderboard!: (response: typeof leaderboardResponse) => void;
+    const pendingLeaderboard = new Promise<typeof leaderboardResponse>(
+      (resolve) => {
+        resolveLeaderboard = resolve;
+      },
+    );
+    mockApiHandler.getLeaderboardResults.mockReturnValueOnce(
+      pendingLeaderboard,
+    );
+
+    const view = render(<Leaderboard />);
+
+    await view.findByText('Name');
+    const headerRow = view.container.querySelector('.leaderboard-row-header');
+    if (!headerRow) throw new Error('Leaderboard header row is missing');
+    expect(headerRow).toHaveTextContent('Name');
+    expect(headerRow).toHaveTextContent('Lessons Played');
+    expect(headerRow).toHaveTextContent('Score');
+    expect(headerRow).toHaveTextContent('Time Spent');
+    expect(
+      view.getByRole('status', { name: 'Loading leaderboard rows' }),
+    ).toBeInTheDocument();
+    expect(view.getAllByTestId('leaderboard-row-skeleton-cell')).toHaveLength(
+      40,
+    );
+    expect(
+      view.container.querySelectorAll('.leaderboard-row-skeleton-column--time'),
+    ).toHaveLength(8);
+
+    resolveLeaderboard(leaderboardResponse);
+    expect(await view.findByText('Weekly Topper')).toBeInTheDocument();
   });
 
   // 1) Initialize page, fetch weekly leaderboard, and set Growthbook positions.
@@ -1495,6 +1532,7 @@ describe('Leaderboard', () => {
   it('shows all core leaderboard ui content consistently on screen', async () => {
     const view = render(<Leaderboard />);
 
+    expect(await view.findByText('Weekly Topper')).toBeInTheDocument();
     expect(await view.findByText('Switch Profile')).toBeInTheDocument();
     expect(
       view.getByRole('button', { name: LEADERBOARDHEADERLIST.LEADERBOARD }),
@@ -1511,7 +1549,6 @@ describe('Leaderboard', () => {
     expect(view.getAllByText('Lessons Played').length).toBeGreaterThan(0);
     expect(view.getAllByText('Score').length).toBeGreaterThan(0);
     expect(view.getAllByText('Time Spent').length).toBeGreaterThan(0);
-    expect(view.getByText('Weekly Topper')).toBeInTheDocument();
   });
 
   // 9b) 200+ rows should render for weekly/monthly/all-time and stay scrollable.
