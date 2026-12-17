@@ -6,6 +6,7 @@ import { IonPage, IonHeader, useIonViewWillEnter } from '@ionic/react';
 import { FC, useCallback, useEffect, useRef, useState } from 'react';
 import {
   HOMEHEADERLIST,
+  HOME_SUBJECT_BUTTON_ENABLED,
   PAGES,
   PREVIOUS_SELECTED_COURSE,
   HeaderIconConfig,
@@ -84,6 +85,10 @@ export const useHome = () => {
   const history = useHistory();
   const { setGbUpdated } = useGbContext();
   const isRewardFeatureOn = useFeatureIsOn(IS_REWARD_FEATURE_ON);
+  const showHomeSubjectButton = useFeatureValue<boolean>(
+    HOME_SUBJECT_BUTTON_ENABLED,
+    true,
+  );
   const location = useLocation<Record<string, boolean | undefined>>();
   const urlParams = new URLSearchParams(location.search);
   const isReturnFromSwitchProfileReturn =
@@ -164,6 +169,20 @@ export const useHome = () => {
       });
     }
   }, [currentHeader, history, location.pathname, location.search]);
+  useEffect(() => {
+    if (
+      showHomeSubjectButton ||
+      currentHeader !== HOMEHEADERLIST.SUBJECTS
+    ) {
+      return;
+    }
+    setCurrentHeader(HOMEHEADERLIST.HOME);
+    localStorage.setItem(CURRENT_HEADER, HOMEHEADERLIST.HOME);
+    history.replace({
+      pathname: PAGES.HOME,
+      search: `?tab=${HOMEHEADERLIST.HOME}`,
+    });
+  }, [currentHeader, history, showHomeSubjectButton]);
   useEffect(() => {
     const recordPendingInteractions = () => {
       if (currentHeader !== HOMEHEADERLIST.ASSIGNMENT) return;

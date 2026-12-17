@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef } from 'react';
-import { Route, Switch, useHistory } from 'react-router-dom';
-import { PAGES } from '../common/constants';
+import { Redirect, Route, Switch, useHistory } from 'react-router-dom';
+import { HOME_SUBJECT_BUTTON_ENABLED, PAGES } from '../common/constants';
+import { useFeatureValue } from '@growthbook/growthbook-react';
 import ProtectedRoute from '../ProtectedRoute';
 import HotUpdate from '../pages/HotUpdate';
 import * as LazyPages from './AppRouteComponents';
@@ -12,6 +13,18 @@ import RouteLoadErrorBoundary from './RouteLoadErrorBoundary';
 // The shared dropdown stylesheet must load with the app shell. When it arrives
 // with a lazy route, its legacy font rules can override MUI's injected styles.
 import '../components/DropDown.css';
+
+const DisplaySubjectsRoute = () => {
+  const showHomeSubjectButton = useFeatureValue<boolean>(
+    HOME_SUBJECT_BUTTON_ENABLED,
+    true,
+  );
+  return showHomeSubjectButton ? (
+    <LazyPages.DisplaySubjects />
+  ) : (
+    <Redirect to={PAGES.HOME} />
+  );
+};
 
 const RouteSwitch = () => (
   <Switch>
@@ -55,7 +68,7 @@ const RouteSwitch = () => (
       <LazyPages.DisplayStudents />
     </ProtectedRoute>
     <ProtectedRoute path={PAGES.DISPLAY_SUBJECTS} exact={true}>
-      <LazyPages.DisplaySubjects />
+      <DisplaySubjectsRoute />
     </ProtectedRoute>
     <ProtectedRoute path={PAGES.ADD_SUBJECTS} exact={true}>
       <LazyPages.AddCourses />

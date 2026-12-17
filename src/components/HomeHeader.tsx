@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useFeatureIsOn } from '@growthbook/growthbook-react';
+import { useFeatureIsOn, useFeatureValue } from '@growthbook/growthbook-react';
 import {
   HOMEHEADERLIST,
   AVATARS,
@@ -12,6 +12,7 @@ import {
   TableTypes,
   CURRENT_STUDENT_CHANGED_EVENT,
   HOME_HEADER_SPECIALS_ENABLED,
+  HOME_SUBJECT_BUTTON_ENABLED,
 } from '../common/constants';
 import './HomeHeader.css';
 import HeaderIcon from './HeaderIcon';
@@ -103,6 +104,10 @@ const HomeHeader: React.FC<{
   });
   const isHomeHeaderSpecialsEnabled = useFeatureIsOn(
     HOME_HEADER_SPECIALS_ENABLED,
+  );
+  const showHomeSubjectButton = useFeatureValue<boolean>(
+    HOME_SUBJECT_BUTTON_ENABLED,
+    true,
   );
   const api = ServiceConfig.getI().apiHandler;
   // 🔹 helper to always read the latest local-first stars
@@ -235,6 +240,12 @@ const HomeHeader: React.FC<{
       <div id="home-header-middle-icons">
         {!!currentHeaderIconList &&
           currentHeaderIconList.map((element, index) => {
+            if (
+              element.headerList === HOMEHEADERLIST.SUBJECTS &&
+              !showHomeSubjectButton
+            ) {
+              return null;
+            }
             if (
               element.headerList === HOMEHEADERLIST.LIVEQUIZ &&
               (!isLinked || !isHomeHeaderSpecialsEnabled)
