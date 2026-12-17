@@ -47,7 +47,7 @@
   display: flex;
   align-items: center;
   font-size: var(--text-size);
-  color: black;
+  color: var(--text-color);
   height: 85vh;
   padding-bottom: 5vh;
   flex-wrap: wrap;
@@ -60,6 +60,10 @@
   height: 100%;
 }
 
+#leaderboard-left-UI ion-col {
+  padding: 0;
+}
+
 #leaderboard-left-UI-content {
   text-align: left;
   white-space: nowrap;
@@ -68,7 +72,7 @@
   font-weight: bolder;
   font-size: 1.5vw;
   margin: 0;
-  line-height: 1.1;
+  line-height: normal;
 }
 
 #leaderboard-right-UI {
@@ -81,11 +85,30 @@
   text-align: center;
 }
 
+#leaderboard-right-UI ion-col {
+  padding: 0;
+}
+
+#leaderboard-right-UI > ion-row:first-child #leaderboard-right-UI-content {
+  line-height: normal;
+}
+
+#leaderboard-right-UI > ion-row:first-child #leaderboard-profile-name {
+  line-height: normal;
+}
+
+#leaderboard-right-UI > ion-row:not(:first-child) #leaderboard-right-UI-content,
+#leaderboard-right-UI > ion-row:not(:first-child) #leaderboard-profile-name {
+  line-height: normal;
+}
+
 #leaderboard-left-note-message {
   max-width: 27vw;
-  margin: auto 1vw 5vh;
+  margin: 0 1vw;
   font-size: 10px;
-  line-height: 1.2;
+  position: absolute;
+  top: 92vh;
+  text-align: center;
 }
 
 #leaderboard-right-UI::-webkit-scrollbar {
@@ -145,6 +168,7 @@
   height: clamp(30px, 12vh, 44px);
 }
 .leaderboard-switch-text {
+  margin: 0;
   font-size: 11px;
   white-space: nowrap;
   display: block;
