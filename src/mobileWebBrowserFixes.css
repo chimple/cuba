@@ -115,28 +115,28 @@ body.mobile-web-browser *::after {
   }
 
   body.mobile-web-browser #leaderboard-UI {
-    height: calc(100dvh - 80px);
+    --text-size: clamp(15px, 4vh, 18px);
+    height: 85vh;
     min-height: 0;
-    padding: 0 12px 16px;
+    padding: 0 0 5vh;
     flex-direction: column;
     flex-wrap: wrap;
     gap: 10px;
   }
 
+  body.mobile-web-browser #leaderboard-left-UI {
+    height: auto;
+  }
+
   body.mobile-web-browser #leaderboard-right-UI {
     max-width: calc(100vw - 32vw);
-    height: calc(100dvh - 115px);
+    height: 75vh;
     overflow: auto;
     border-radius: 14px;
   }
 
-  body.mobile-web-browser #leaderboard-right-UI-content,
-  body.mobile-web-browser #leaderboard-left-UI-content {
-    font-size: clamp(11px, 2.2vmin, 14px) !important;
-  }
-
   body.mobile-web-browser #leaderboard-left-note-message {
-    display: none;
+    display: block;
   }
 
   body.mobile-web-browser #parent-page-profile {

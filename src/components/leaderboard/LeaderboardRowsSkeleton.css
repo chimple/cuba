@@ -4,7 +4,7 @@
 
 .leaderboard-row-skeleton {
   align-items: center;
-  min-height: 6vh;
+  min-height: 0;
   padding: 1vh 2vh;
   border-bottom: 1px solid rgb(0 0 0 / 5%);
 }
