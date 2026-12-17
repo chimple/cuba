@@ -215,7 +215,7 @@ export class UtilLessonProgress extends UtilAnalytics {
   public static async logEvent(
     eventName: EVENTS | typeof PROBLEM_END,
     params: {},
-  ) {
+  ): Promise<boolean> {
     try {
       const launchContext = getCachedXapiLaunchAnalyticsContext();
       const baseContext = buildGlobalEventBaseContext();
@@ -269,12 +269,13 @@ export class UtilLessonProgress extends UtilAnalytics {
         (eventName === EVENTS.GOAL_PROGRESS ||
           eventName === EVENTS.POST_LESSON_GOALS_VIEWED)
       ) {
-        return;
+        return false;
       }
       await FirebaseAnalytics.logEvent({
         name: eventName,
         params: normalizedParams,
       });
+      return true;
     } catch (error) {
       logger.error(
         'Error logging event to firebase analytics ',
@@ -282,6 +283,7 @@ export class UtilLessonProgress extends UtilAnalytics {
         ':',
         error,
       );
+      return false;
     }
   }
 

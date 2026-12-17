@@ -26,6 +26,34 @@ public class OfflineContentPlugin extends Plugin {
             result.put("success", true);
             notifyListeners("offlineImportCompleted", result);
         });
+        OfflineContentImporter.setImportProgressListener(new OfflineContentImporter.ImportProgressListener() {
+            @Override
+            public void onProgress(int percent, String stage) {
+                JSObject result = new JSObject();
+                result.put("percent", percent);
+                result.put("stage", stage);
+                notifyListeners("offlineImportProgress", result);
+            }
+
+            @Override
+            public void onFailed(String message) {
+                JSObject result = new JSObject();
+                result.put("message", message);
+                notifyListeners("offlineImportFailed", result);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void getImportStatus(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("active", OfflineContentImporter.isImportActive());
+        result.put("completed", OfflineContentImporter.wasImportCompleted());
+        result.put("failed", OfflineContentImporter.getImportFailure() != null);
+        result.put("message", OfflineContentImporter.getImportFailure());
+        result.put("percent", OfflineContentImporter.getImportPercent());
+        result.put("stage", OfflineContentImporter.getImportStage());
+        call.resolve(result);
     }
 
     @PluginMethod

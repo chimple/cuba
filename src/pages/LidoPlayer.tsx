@@ -6,9 +6,11 @@ import Loading from '../components/Loading';
 import ScoreCard from '../components/scorecards/ScoreCard';
 import { useLidoPlayerController } from './useLidoPlayerController';
 import { StorageManager } from '../utility/storageManager';
+import JoinClass from '../components/assignment/JoinClass';
+import { usePostLessonClassEnrollmentPrompt } from '../hooks/usePostLessonClassEnrollmentPrompt';
+import './LidoPlayerEnrollment.css';
 
 const LIDO_HOME_TAG = 'lido-home';
-
 interface LidoPlayerViewProps {
   basePath?: string;
   courseDetail?: TableTypes<'course'>;
@@ -72,6 +74,18 @@ const LidoPlayer: FC = () => {
   const onFirstActivityPresentedRef = useRef(onFirstActivityPresented);
   onFirstActivityPresentedRef.current = onFirstActivityPresented;
   const [isPlayerLoaded, setIsPlayerLoaded] = useState(false);
+  const {
+    enrollmentScale,
+    finishEnrollmentPrompt,
+    handleGoalsContinue,
+    showEnrollmentPrompt,
+  } = usePostLessonClassEnrollmentPrompt({
+    isRespectLidoLaunch,
+    scoreCardProgressState,
+    push,
+    setIsLoading,
+    setShowDialogBox,
+  });
 
   // Storage cleanup may run in the background while a child is playing.
   // Keep this lesson's extracted folder intact until the player unmounts.
@@ -81,7 +95,7 @@ const LidoPlayer: FC = () => {
   }, [lessonId]);
 
   useEffect(() => {
-    if (!isReady || showDialogBox) {
+    if (!isReady || showDialogBox || showEnrollmentPrompt) {
       setIsPlayerLoaded(false);
       return;
     }
@@ -129,7 +143,7 @@ const LidoPlayer: FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [isReady, showDialogBox, xmlPath, basePath, zipUrl]);
+  }, [isReady, showDialogBox, showEnrollmentPrompt, xmlPath, basePath, zipUrl]);
 
   return (
     <IonPage>
@@ -149,11 +163,7 @@ const LidoPlayer: FC = () => {
           noText={t(isRespectLidoLaunch ? 'Exit' : 'Continue Playing')}
           handleClose={() => setShowDialogBox(false)}
           onContinueButtonClicked={() => {
-            setIsLoading(true);
-            push(
-              !scoreCardProgressState.isAborted &&
-                !scoreCardProgressState.isFullPathwayTerminated,
-            );
+            void handleGoalsContinue();
           }}
           progressContext={{
             completedCourseId: courseDetail?.id ?? courseDocId,
@@ -188,7 +198,26 @@ const LidoPlayer: FC = () => {
           variant="progress"
         />
       )}
-      {isReady && (xmlPath || basePath || zipUrl) && !showDialogBox
+      {showEnrollmentPrompt && (
+        <div
+          className="lido-enrollment-overlay"
+          style={
+            {
+              '--class-enrollment-scale': enrollmentScale,
+            } as React.CSSProperties
+          }
+        >
+          <JoinClass
+            prompt
+            onClose={() => finishEnrollmentPrompt('dismissed')}
+            onClassJoin={() => finishEnrollmentPrompt('joined')}
+          />
+        </div>
+      )}
+      {isReady &&
+      (xmlPath || basePath || zipUrl) &&
+      !showDialogBox &&
+      !showEnrollmentPrompt
         ? React.createElement('lido-standalone', {
             ref: playerRef,
             'xml-path': xmlPath,

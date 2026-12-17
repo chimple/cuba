@@ -105,7 +105,7 @@ const SchoolSection: React.FC<SchoolSectionProps> = ({
             color=""
             onClick={handleManageSchoolClick}
             className="teacher_manage_school_button"
-            style={{ textTransform: 'none' }}
+            style={{ textTransform: 'none', margin: '0px', padding: '0px' }}
           >
             <IonLabel style={{ color: '#707070', fontSize: '18px' }}>
               {t('Manage School')}

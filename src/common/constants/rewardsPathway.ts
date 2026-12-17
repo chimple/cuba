@@ -48,6 +48,9 @@ export const LESSON_DOWNLOAD_SUCCESS_EVENT = 'lesson_download_success';
 export const ALL_LESSON_DOWNLOAD_SUCCESS_EVENT = 'all_lesson_download_success';
 export const OFFLINE_LESSON_INDEX_UPDATED_EVENT =
   'offline_lesson_index_updated';
+export const OFFLINE_IMPORT_PROGRESS_EVENT = 'offline_import_progress';
+export const OFFLINE_IMPORT_COMPLETED_EVENT = 'offline_import_completed';
+export const OFFLINE_IMPORT_FAILED_EVENT = 'offline_import_failed';
 export const CLASS_OR_SCHOOL_CHANGE_EVENT = 'class_or_school_change_event';
 export const CLASS_JOINED_EVENT = 'JoinClassListner';
 export const DOWNLOAD_BUTTON_LOADING_STATUS = 'download_button_loading_status';
@@ -136,6 +139,24 @@ export const SHOULD_SHOW_HOMEWORK_REMOTE_ASSETS =
   'shouldShowHomeworkRemoteAssets';
 export const HOMEWORK_PATHWAY_DROPDOWN = 'homework_pathway_dropdown';
 export const HOMEWORK_PATHWAY = 'homework_pathway';
+/** GrowthBook gate for the post-lesson school/class enrollment prompt. */
+export const POST_LESSON_CLASS_ENROLLMENT_PROMPT =
+  'post_lesson_class_enrollment_prompt_v2';
+
+export const CLASS_ENROLLMENT_ANALYTICS_SOURCE = {
+  POST_LESSON_GOALS: 'post_lesson_goals',
+} as const;
+
+export const CLASS_ENROLLMENT_ANALYTICS_REASON = {
+  FEATURE_DISABLED: 'feature_disabled',
+  NOT_ELIGIBLE: 'not_eligible',
+  DISPLAY_LIMIT_OR_FREQUENCY_LIMIT: 'display_limit_or_frequency_limit',
+  ALREADY_ASSOCIATED_WITH_SCHOOL: 'already_associated_with_school',
+  INVALID_CODE: 'invalid_code',
+  LOOKUP_ERROR: 'lookup_error',
+  REQUIRED_FIELDS_MISSING: 'required_fields_missing',
+  ENROLLMENT_ERROR: 'enrollment_error',
+} as const;
 export const HOMEWORK_REWARD_COMPLETED_INDEX_KEY =
   'homework_reward_completed_index';
 export const PENDING_HOMEWORK_REWARD_TRANSITION_KEY =

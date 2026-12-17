@@ -10,6 +10,7 @@ import { t } from 'i18next';
 import GenericPopup from '../components/GenericPopUp/GenericPopUp';
 import { PopupConfig } from '../components/GenericPopUp/GenericPopUpType';
 import Loading from '../components/Loading';
+import OfflineImportSnackbar from '../components/OfflineImportSnackbar';
 
 type PopupLocalizedContent = PopupConfig['content'][string];
 
@@ -96,6 +97,7 @@ const AppOverlays = ({
       />
     )}
     <Loading isLoading={isGlobalLoading} />
+    <OfflineImportSnackbar />
   </>
 );
 

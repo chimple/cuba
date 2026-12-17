@@ -17,6 +17,8 @@
 
 import * as serviceWorkerRegistration from './serviceWorkerRegistration';
 import './index.css';
+import '@splidejs/react-splide/css';
+import '@splidejs/react-splide/css/core';
 import './mobileWebBrowserFixes.css';
 import 'leaflet/dist/leaflet.css';
 import './i18n';

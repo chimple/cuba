@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { Device } from '@capacitor/device';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { CURRENT_CLASS, TableTypes } from '../common/constants';
@@ -168,6 +169,34 @@ export class Util extends UtilHomeworkAudio {
         `[Version] No .version file for ${lessonId}, defaulting to 1`,
       );
       return 1;
+    }
+  }
+
+  /**
+   * Returns true only when a lesson bundle is actually extracted in the
+   * device's external lesson storage. Packaged APK assets are intentionally
+   * not considered downloaded lessons here.
+   */
+  public static async hasExternalLessonBundle(
+    lessonId: string | null | undefined,
+  ): Promise<boolean> {
+    if (!lessonId || !Capacitor.isNativePlatform()) return false;
+
+    try {
+      try {
+        await Filesystem.stat({
+          path: `${lessonId}/config.json`,
+          directory: Directory.External,
+        });
+      } catch {
+        await Filesystem.stat({
+          path: `${lessonId}/index.xml`,
+          directory: Directory.External,
+        });
+      }
+      return true;
+    } catch {
+      return false;
     }
   }
 }

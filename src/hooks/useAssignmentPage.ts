@@ -526,8 +526,8 @@ export const useAssignmentPage = ({
 
       const val = (growthbook.getFeatureValue?.(
         'homework-learning-pathway',
-        false,
-      ) ?? false) as boolean;
+        true,
+      ) ?? true) as boolean;
 
       setIsHomeworkPathwayOnLocal(Boolean(val));
       homeworkPathwayModeByStudent.set(studentId, Boolean(val));
