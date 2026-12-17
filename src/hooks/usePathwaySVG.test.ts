@@ -75,7 +75,7 @@ describe('usePathwaySVG stale lesson cleanup', () => {
     expect(result.course.path).toEqual([assignedAssessment]);
   });
 
-  test('removes a course from the Home pathway when only its unassigned assessment remains', async () => {
+  test('keeps a course when only its unassigned assessment remains', async () => {
     const invalidAssessment: LessonNode = {
       lesson_id: 'invalid-assessment',
       chapter_id: 'chapter-1',
@@ -112,15 +112,16 @@ describe('usePathwaySVG stale lesson cleanup', () => {
     });
 
     expect(result.updated).toBe(true);
-    expect(result.learningPath.courses.courseList).toHaveLength(1);
+    expect(result.learningPath.courses.courseList).toHaveLength(2);
     expect(result.learningPath.courses.courseList[0].course_id).toBe(
-      'valid-course',
+      'course-without-framework',
     );
+    expect(result.learningPath.courses.courseList[0].path).toEqual([]);
     expect(result.learningPath.courses.currentCourseIndex).toBe(0);
-    expect(result.currentCourse?.course_id).toBe('valid-course');
+    expect(result.currentCourse?.course_id).toBe('course-without-framework');
   });
 
-  test('removes an already-empty NULL-framework course from the Home pathway', async () => {
+  test('keeps an already-empty NULL-framework course in the Home pathway', async () => {
     const result = await ensurePlayableLearningPath({
       learningPath: buildLearningPath([
         buildCourse({
@@ -144,12 +145,14 @@ describe('usePathwaySVG stale lesson cleanup', () => {
       resolveNextLesson: jest.fn().mockResolvedValue(null),
     });
 
-    expect(result.updated).toBe(true);
-    expect(result.learningPath.courses.courseList).toHaveLength(1);
+    expect(result.updated).toBe(false);
+    expect(result.learningPath.courses.courseList).toHaveLength(2);
     expect(result.learningPath.courses.courseList[0].course_id).toBe(
-      'valid-course',
+      'empty-course-without-framework',
     );
-    expect(result.currentCourse?.course_id).toBe('valid-course');
+    expect(result.currentCourse?.course_id).toBe(
+      'empty-course-without-framework',
+    );
   });
 
   test('rebuilds a course after removing stale active lessons', async () => {
