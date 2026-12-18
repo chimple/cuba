@@ -114,7 +114,7 @@ export const CampaignDetailsSection: React.FC<CampaignDetailsSectionProps> = ({
           </Typography>
           <Typography className="campaign-setup-section-copy">
             {t(
-              'Add a heading and optional subheading for the selected language.',
+              'Campaign Name is used as the certificate heading for the selected language. Add a heading and optional subheading for the selected language.',
             )}
           </Typography>
           <Box className="campaign-setup-grid campaign-details-section-grid">
