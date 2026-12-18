@@ -11,7 +11,7 @@ import {
 import SelectIconImage from '../components/displaySubjects/SelectIconImage';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { Util } from '../utility/util';
-import { LessonNode } from './useLearningPath';
+import { CoursePath, LessonNode } from './useLearningPath';
 import logger from '../utility/logger';
 import { downloadMissingCourseIcons } from '../utility/courseIconDeviceCache';
 import { getCachedImageSrc } from '../utility/imageCache';
@@ -318,7 +318,9 @@ export const useDropdownMenu = ({
       }
       let learningPath = pathToParse ? JSON.parse(pathToParse) : null;
       if (!learningPath) return;
-      const { courseList } = learningPath.courses;
+      const { courseList } = learningPath.courses as {
+        courseList: CoursePath[];
+      };
       const currentIndex = learningPath.courses.currentCourseIndex ?? 0;
 
       const coursePromises: Promise<CourseDetails | null>[] = [];
@@ -426,12 +428,15 @@ export const useDropdownMenu = ({
       const pathToParse = Util.getLatestLearningPathByUpdatedAt(currentStudent);
       let learningPath = pathToParse ? JSON.parse(pathToParse) : null;
       if (!learningPath) return;
-      const { courseList, currentCourseIndex } = learningPath.courses;
-      const selectedCourseIndex = courseList.findIndex(
-        (course: { course_id?: string }) =>
-          String(course.course_id) === String(subject.course.id),
+      const { courseList, currentCourseIndex } = learningPath.courses as {
+        courseList: CoursePath[];
+        currentCourseIndex: number;
+      };
+       const selectedCourseIndex = courseList.findIndex(
+        (entry) => String(entry.course_id) === String(subject.course.id),
       );
-      if (selectedCourseIndex < 0) return;
+
+      if (selectedCourseIndex < 0) return;  
 
       const prevCourse = courseList[currentCourseIndex];
       const prevPathItem = prevCourse?.path?.find(
