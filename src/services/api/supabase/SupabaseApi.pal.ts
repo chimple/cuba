@@ -50,16 +50,17 @@ export class SupabaseApiPal extends SupabaseApiWhatsApp {
 
   async getDomainsBySubjectAndFramework(
     subjectId: string,
-    frameworkId: string,
+    frameworkId?: string,
   ): Promise<TableTypes<'domain'>[]> {
     if (!this.supabase) return [];
 
-    const { data, error } = await this.supabase
+    let query = this.supabase
       .from('domain')
       .select('*')
       .eq('subject_id', subjectId)
-      .eq('framework_id', frameworkId)
       .or('is_deleted.eq.false');
+    if (frameworkId) query = query.eq('framework_id', frameworkId);
+    const { data, error } = await query;
 
     if (error) {
       logger.error('Error fetching domains:', error);

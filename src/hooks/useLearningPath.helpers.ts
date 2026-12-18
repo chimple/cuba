@@ -1,18 +1,13 @@
 import { ServiceConfig } from '../services/ServiceConfig';
-import { Util } from '../utility/util';
 import { schoolUtil } from '../utility/schoolUtil';
 import { palUtil } from '../utility/palUtil';
 import { v4 as uuidv4 } from 'uuid';
 import {
-  EVENTS,
   RECOMMENDATION_TYPE,
   LEARNING_PATHWAY_MODE,
   TableTypes,
-  LANGUAGE,
-  COURSES,
   SOURCE,
 } from '../common/constants';
-import { updateLocalAttributes, useGbContext } from '../growthbook/Growthbook';
 import logger from '../utility/logger';
 
 export type LearningPath = {
@@ -201,16 +196,20 @@ export const shouldUseAssessment = (mode: string) =>
   mode === LEARNING_PATHWAY_MODE.FULL_ADAPTIVE;
 
 export const shouldUsePAL = (mode: string) =>
-  mode === LEARNING_PATHWAY_MODE.FULL_ADAPTIVE;
+  mode === LEARNING_PATHWAY_MODE.FULL_ADAPTIVE ||
+  mode === LEARNING_PATHWAY_MODE.PAL_ONLY;
 
-export const isPalEnabledCourse = (course?: TableTypes<'course'> | null) =>
-  !!course?.subject_id && !!course?.framework_id;
+export const isPalEnabledCourse = (
+  course?: Partial<
+    Pick<TableTypes<'course'>, 'subject_id' | 'framework_id'>
+  > | null,
+) => !!course?.subject_id && !!course?.framework_id;
 
 export const consolidatePalEnabledCourses = async (
   courses: TableTypes<'course'>[],
   mode: string,
 ): Promise<LearningPathCourse[]> => {
-  if (mode !== LEARNING_PATHWAY_MODE.FULL_ADAPTIVE) return courses;
+  if (!shouldUsePAL(mode)) return courses;
 
   const api = ServiceConfig.getI().apiHandler;
   const palSubjectsAdded = new Set<string>();
@@ -398,10 +397,60 @@ export async function recommendNextLesson({
     }
   }
 
-  /* ------------------------------------------------------
-   * 3️⃣ PAL (FULL_ADAPTIVE) + completed/aborted assessment
-   * ------------------------------------------------------ */
-  if (shouldUsePAL(mode)) {
+  // PAL_ONLY starts at the student's grade, or the subject baseline when
+  // there is no class. A course result is the hand-off point to PAL.
+  if (mode === LEARNING_PATHWAY_MODE.PAL_ONLY) {
+    const results = await api.getStudentResult(student.id);
+    const validResults = results.filter((result) => !result.is_deleted);
+    let hasCourseHistory = validResults.some(
+      (result) => result.course_id === course.id,
+    );
+    if (!hasCourseHistory && course.is_pal_consolidated && course.subject_id) {
+      hasCourseHistory = validResults.some(
+        (result) => result.subject_id === course.subject_id,
+      );
+      if (!hasCourseHistory) {
+        const previousCourseIds = Array.from(
+          new Set(
+            validResults
+              .map((result) => result.course_id)
+              .filter((id): id is string => !!id),
+          ),
+        );
+        const previousCourses = await Promise.allSettled(
+          previousCourseIds.map((id) => api.getCourse(id)),
+        );
+        hasCourseHistory = previousCourses.some(
+          (entry) =>
+            entry.status === 'fulfilled' &&
+            entry.value?.subject_id === course.subject_id,
+        );
+      }
+    }
+    if (!hasCourseHistory && isPalEnabledCourse(course)) {
+      const firstLesson = await palUtil.getInitialLessonForCourse(
+        student.id,
+        course.id,
+        classId,
+      );
+      return firstLesson
+        ? {
+            lesson_id: firstLesson.lesson_id,
+            chapter_id: firstLesson.chapter_id,
+            skill_id: firstLesson.skill_id,
+            source: SOURCE.LEARNING_PATHWAY_HOME_PAL,
+            is_assessment: false,
+            isPlayed: false,
+          }
+        : null;
+    }
+  }
+
+  /* PAL recommendation after the assessment or first curriculum lesson. */
+  if (
+    shouldUsePAL(mode) &&
+    (mode !== LEARNING_PATHWAY_MODE.PAL_ONLY || isPalEnabledCourse(course))
+  ) {
     const palLesson = await palUtil.getPalLessonPathForCourse(
       course.id,
       student.id,
@@ -417,6 +466,8 @@ export async function recommendNextLesson({
         isPlayed: false,
       };
     }
+    // PAL_ONLY must not substitute a linear lesson when no PAL candidate exists.
+    if (mode === LEARNING_PATHWAY_MODE.PAL_ONLY) return null;
   }
 
   /* -----------------------------------

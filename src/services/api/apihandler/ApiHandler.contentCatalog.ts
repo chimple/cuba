@@ -207,7 +207,7 @@ export class ApiHandlerContentCatalog extends ApiHandlerSchoolManagement {
 
   async getDomainsBySubjectAndFramework(
     subjectId: string,
-    frameworkId: string,
+    frameworkId?: string,
   ): Promise<TableTypes<'domain'>[]> {
     return this.s.getDomainsBySubjectAndFramework(subjectId, frameworkId);
   }

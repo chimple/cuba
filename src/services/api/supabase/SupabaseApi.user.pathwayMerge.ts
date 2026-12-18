@@ -155,7 +155,7 @@ export class SupabaseApiUserPathwayMerge extends SupabaseApiUserStudentMerge {
        * -----------------------------
        *
        * Priority:
-       * PAL > AssessmentOnly > Disabled
+       * Full adaptive > PAL only > Assessment only > Disabled
        */
 
       const mergedPathMode = (() => {
@@ -164,6 +164,13 @@ export class SupabaseApiUserPathwayMerge extends SupabaseApiUserStudentMerge {
           newPathMode === LEARNING_PATHWAY_MODE.FULL_ADAPTIVE
         ) {
           return LEARNING_PATHWAY_MODE.FULL_ADAPTIVE;
+        }
+
+        if (
+          oldPathMode === LEARNING_PATHWAY_MODE.PAL_ONLY ||
+          newPathMode === LEARNING_PATHWAY_MODE.PAL_ONLY
+        ) {
+          return LEARNING_PATHWAY_MODE.PAL_ONLY;
         }
 
         if (
@@ -265,7 +272,10 @@ export class SupabaseApiUserPathwayMerge extends SupabaseApiUserStudentMerge {
         /**
          * PAL
          */
-        if (mergedPathMode === LEARNING_PATHWAY_MODE.FULL_ADAPTIVE) {
+        if (
+          mergedPathMode === LEARNING_PATHWAY_MODE.FULL_ADAPTIVE ||
+          mergedPathMode === LEARNING_PATHWAY_MODE.PAL_ONLY
+        ) {
           return newCourse ?? oldCourse;
         }
 

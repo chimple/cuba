@@ -1,6 +1,7 @@
 import {
   CHIMPLE_DIGITAL_SKILLS,
   CURRENT_SELECTED_COURSE,
+  CURRENT_PATHWAY_MODE,
   LEARNING_PATHWAY_MODE,
   TableTypes,
 } from '../../common/constants';
@@ -34,6 +35,8 @@ export class PredictiveDownloadServiceNotJoined {
     dependencies: PredictiveDownloadDependencies,
   ): Promise<void> {
     const learningPath = parseLearningPath(student.learning_path);
+    const pathMode =
+      localStorage.getItem(CURRENT_PATHWAY_MODE) ?? learningPath?.pathMode;
     const courses = await this.getCourses(student.id, learningPath);
     if (!courses.length) {
       logger.info('[***] No courses found', {
@@ -66,9 +69,10 @@ export class PredictiveDownloadServiceNotJoined {
       const assessmentIsClosed = dependencies.completedAssessmentCourses.has(
         `${student.id}:${course.id}`,
       );
-      const assessments = assessmentIsClosed
-        ? []
-        : await this.getIndependentAssessmentIds(course, student);
+      const assessments =
+        assessmentIsClosed || pathMode === LEARNING_PATHWAY_MODE.PAL_ONLY
+          ? []
+          : await this.getIndependentAssessmentIds(course, student);
       this.addCourseLessons(queue, course, assessments, 'assessment');
 
       // Completed or terminated assessments resolve to no pending lessons;
@@ -77,8 +81,22 @@ export class PredictiveDownloadServiceNotJoined {
         dependencies.bufferSize - assessments.length,
         0,
       );
+      if (pathMode === LEARNING_PATHWAY_MODE.PAL_ONLY) {
+        const activeLesson = learningPath?.courses?.courseList
+          ?.find((path) => path.course_id === course.id)
+          ?.path?.find((node) => !node.isPlayed);
+        if (activeLesson?.lesson_id && !activeLesson.is_assessment) {
+          this.addCourseLessons(
+            queue,
+            course,
+            [activeLesson.lesson_id],
+            'normal',
+          );
+        }
+        continue;
+      }
       const isNonPalCourse =
-        learningPath?.pathMode !== LEARNING_PATHWAY_MODE.FULL_ADAPTIVE ||
+        pathMode !== LEARNING_PATHWAY_MODE.FULL_ADAPTIVE ||
         !course.framework_id;
       if (!isNonPalCourse || remainingSlots === 0) continue;
 
