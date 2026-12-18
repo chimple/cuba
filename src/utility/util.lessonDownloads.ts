@@ -54,6 +54,8 @@ export class UtilLessonDownloads {
   static [key: string]: any;
   public static port: PortPlugin;
 
+  protected static inFlightBundleLessonIds = new Set<string>();
+
   static TIME_LIMIT = 25 * 60;
 
   static LAST_MODAL_SHOWN_KEY = 'lastModalShown';
@@ -444,6 +446,22 @@ export class UtilLessonDownloads {
       StorageManager.cancelScheduledStorageLimitCheck(changedLessonIds);
     }
     try {
+      const singleLessonId =
+        lessons.length === 1 && !chapterId
+          ? this.getLessonBundleId(lessons[0])
+          : null;
+      if (
+        singleLessonId &&
+        LessonBundleTaskQueue.isBusy() &&
+        !this.inFlightBundleLessonIds.has(singleLessonId)
+      ) {
+        return await this.runDownloadZipBundle(
+          lessons,
+          chapterId,
+          bundleZipUrlsKey,
+          zipUrl,
+        );
+      }
       return await LessonBundleTaskQueue.enqueueDownload(
         () =>
           this.runDownloadZipBundle(

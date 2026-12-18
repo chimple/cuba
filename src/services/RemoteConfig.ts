@@ -17,6 +17,7 @@ const APP_ENVIRONMENT: AppEnvironment = getAppEnvironment();
 
 const BUNDLE_ZIP_URLS_BY_ENV = {
   dev: [
+    'https://pub-9d27d46558f64e93a979827424d3e766.r2.dev/',
     'https://pub-ea1c3bce75704acdadd2eb5e79dbdd04.r2.dev/',
     'https://cuba-zip-bundle-dev.web.app/',
     'https://cdn.jsdelivr.net/gh/chimple/chimple-zips@main/',
