@@ -100,6 +100,7 @@ export type ProgramListingProgramRow = {
   activated_teachers_pct?: number | null;
   active_teachers?: number | null;
   active_teachers_pct?: number | null;
+  students_count?: number | null;
 };
 
 export type OpsStudentPerformanceBandsParams = {

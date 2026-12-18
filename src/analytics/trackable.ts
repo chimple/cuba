@@ -206,6 +206,8 @@ export const TRACKABLE_IDS = {
   TEACHER_HIDE_ASSIGNED_BUTTON: 'hide-assigned-button',
   TEACHER_CHAPTER_SELECT_ALL: 'chaptercontainer-chapter-select-all',
   OPS_CREATE_CAMPAIGN: 'btn_ops_create_campaign',
+  OPS_PROGRAM_DETAILS_CARD: 'ops-program-details-card',
+  OPS_PROGRAM_DETAILS_EDIT_CARD: 'ops-program-details-edit-card',
 } as const;
 
 export type TrackableId = string;

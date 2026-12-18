@@ -156,6 +156,13 @@ export class ApiHandlerPrograms extends ApiHandlerSchoolOperations {
     return await this.s.getProgramData(programId);
   }
 
+  async updateProgramStudentsCount(
+    programId: string,
+    studentsCount: number,
+  ): Promise<boolean> {
+    return await this.s.updateProgramStudentsCount(programId, studentsCount);
+  }
+
   async getSchoolFilterOptionsForSchoolListing(): Promise<
     Record<string, unknown[]>
   > {

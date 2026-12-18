@@ -2,6 +2,8 @@ import { OPS_ROLES } from '../../../common/constants';
 import { RoleType } from '../../../interface/modelInterfaces';
 import logger from '../../../utility/logger';
 import { Json } from '../../database';
+import { ServiceConfig } from '../../ServiceConfig';
+import { store } from '../../../redux/store';
 import { SupabaseApiProgramFoundation } from './SupabaseApi.program.foundation';
 
 export interface SupabaseApiProgramCatalog {
@@ -84,6 +86,11 @@ export class SupabaseApiProgramCatalog extends SupabaseApiProgramFoundation {
           label: 'Program Date',
           value: `${program.start_date ?? ''}  ${program.end_date ?? ''}`,
         },
+        {
+          id: 'students_count',
+          label: 'Enrolled Student Count',
+          value: program.students_count ?? '',
+        },
       ];
 
       const locationDetails = [
@@ -129,6 +136,40 @@ export class SupabaseApiProgramCatalog extends SupabaseApiProgramFoundation {
       logger.error('Unexpected error in getProgramData:', err);
       return null;
     }
+  }
+
+  async updateProgramStudentsCount(
+    programId: string,
+    studentsCount: number,
+  ): Promise<boolean> {
+    if (!this.supabase || !programId) return false;
+    if (!Number.isSafeInteger(studentsCount) || studentsCount < 0) return false;
+
+    const currentUser = await ServiceConfig.getI().authHandler.getCurrentUser();
+    if (!currentUser) return false;
+
+    const roles = store.getState().auth.roles ?? [];
+    const canEdit = roles.some((role) =>
+      [RoleType.SUPER_ADMIN, RoleType.OPERATIONAL_DIRECTOR].includes(
+        role as RoleType,
+      ),
+    );
+    if (!canEdit) return false;
+
+    const { error } = await this.supabase
+      .from('program')
+      .update({
+        students_count: String(studentsCount),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', programId)
+      .eq('is_deleted', false);
+
+    if (error) {
+      logger.error('Error updating enrolled student count:', error);
+      return false;
+    }
+    return true;
   }
   async getSchoolFilterOptionsForSchoolListing(): Promise<
     Record<string, unknown[]>
