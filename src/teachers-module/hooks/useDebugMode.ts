@@ -198,7 +198,7 @@ export const useDebugMode = () => {
     setSyncLogs('');
 
     try {
-      await api.syncDB(Object.values(TABLES), [TABLES.Lesson]);
+      await api.syncDB();
       await fetchData();
       await init();
     } catch (err: any) {
@@ -234,7 +234,7 @@ export const useDebugMode = () => {
     setIsUpdatingLessons(true);
     setSyncLogs(null);
     try {
-      await api.syncDB(Object.values(TABLES), [TABLES.Lesson]);
+      await api.syncDB([TABLES.Lesson]);
       const currentStudent = Util.getCurrentStudent();
       if (!currentStudent) {
         throw new Error('No active student profile is selected.');
