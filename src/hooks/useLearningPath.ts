@@ -7,6 +7,7 @@ import {
   FRESH_ASSESSMENT_AFTER_JOIN,
   FAIL_STREAK_KEY,
   RECOMMENDATION_TYPE,
+  LEARNING_PATHWAY_MODE,
   TableTypes,
 } from '../common/constants';
 import { updateLocalAttributes, useGbContext } from '../growthbook/Growthbook';
@@ -29,9 +30,33 @@ import {
   recommendNextLesson,
 } from './useLearningPath.helpers';
 import { normalizeCourseToken } from './useLearningPath.courseSorting';
+import { preservePalOnlyCourseState } from './pathwayPalModeTransition';
 
 export * from './useLearningPath.helpers';
 export * from './useLearningPath.courseSorting';
+
+async function logCreatedPath(student: TableTypes<'user'>, path: LearningPath) {
+  const currentCourse =
+    path.courses.courseList[path.courses.currentCourseIndex];
+  const coursePath = currentCourse?.path ?? [];
+  if (!currentCourse || !coursePath.length) return false;
+
+  const activeLesson = coursePath.find((lesson) => !lesson.isPlayed);
+  const lastPlayedLesson = [...coursePath]
+    .reverse()
+    .find((lesson) => lesson.isPlayed);
+  await Util.logEvent(EVENTS.PATHWAY_CREATED, {
+    user_id: student.id,
+    path_id: currentCourse.path_id,
+    current_course_id: currentCourse.course_id,
+    current_lesson_id: activeLesson?.lesson_id ?? null,
+    current_chapter_id: activeLesson?.chapter_id ?? null,
+    last_played_lesson_id: lastPlayedLesson?.lesson_id ?? null,
+    last_played_chapter_id: lastPlayedLesson?.chapter_id ?? null,
+    is_assessment_active: activeLesson?.is_assessment ?? false,
+  });
+  return true;
+}
 
 export const useLearningPath = (opts?: {
   student?: LearningPathStudent;
@@ -90,37 +115,7 @@ export const useLearningPath = (opts?: {
         );
       }
       await saveLearningPath(currentStudent, learningPath);
-
-      const currentCourse =
-        learningPath.courses.courseList[
-          learningPath.courses.currentCourseIndex
-        ];
-
-      if (!currentCourse) {
-        return;
-      }
-      const coursePath = currentCourse.path ?? [];
-      if (!coursePath.length) {
-        return;
-      }
-
-      const activeLesson = coursePath.find((l) => l.isPlayed === false);
-      const lastPlayedLesson = [...coursePath]
-        .reverse()
-        .find((l) => l.isPlayed === true);
-
-      const eventData = {
-        user_id: currentStudent?.id,
-        path_id: currentCourse.path_id,
-        current_course_id: currentCourse.course_id,
-        current_lesson_id: activeLesson?.lesson_id ?? null,
-        current_chapter_id: activeLesson?.chapter_id ?? null,
-        last_played_lesson_id: lastPlayedLesson?.lesson_id ?? null,
-        last_played_chapter_id: lastPlayedLesson?.chapter_id ?? null,
-        is_assessment_active: activeLesson?.is_assessment ?? false,
-      };
-
-      await Util.logEvent(EVENTS.PATHWAY_CREATED, eventData);
+      if (!(await logCreatedPath(currentStudent, learningPath))) return;
       return learningPath;
     }
     // check if learning path mode is different from current mode, if so rebuild it
@@ -148,7 +143,7 @@ export const useLearningPath = (opts?: {
       }
       return learningPath;
     }
-    if (mode != pathMode) {
+    if (mode !== pathMode) {
       if (shouldUseAssessment(pathMode) && shouldUseAssessment(mode)) {
         learningPath.pathMode = mode;
         const res = await updateLearningPathIfNeeded(
@@ -165,41 +160,17 @@ export const useLearningPath = (opts?: {
         return learningPath;
       }
 
+      const previousPath = learningPath;
       learningPath = await buildPath({
         student: currentStudent,
         courses,
         mode,
       });
+      if (mode === LEARNING_PATHWAY_MODE.PAL_ONLY) {
+        preservePalOnlyCourseState(previousPath, learningPath);
+      }
       await saveLearningPath(currentStudent, learningPath);
-
-      const currentCourse =
-        learningPath.courses.courseList[
-          learningPath.courses.currentCourseIndex
-        ];
-
-      if (!currentCourse) {
-        return;
-      }
-      const coursePath = currentCourse.path ?? [];
-      if (!coursePath.length) {
-        return;
-      }
-      const activeLesson = coursePath.find((l) => l.isPlayed === false);
-      const lastPlayedLesson = [...coursePath]
-        .reverse()
-        .find((l) => l.isPlayed === true);
-      const eventData = {
-        user_id: currentStudent?.id,
-        path_id: currentCourse.path_id,
-        current_course_id: currentCourse.course_id,
-        current_lesson_id: activeLesson?.lesson_id ?? null,
-        current_chapter_id: activeLesson?.chapter_id ?? null,
-        last_played_lesson_id: lastPlayedLesson?.lesson_id ?? null,
-        last_played_chapter_id: lastPlayedLesson?.chapter_id ?? null,
-        is_assessment_active: activeLesson?.is_assessment ?? false,
-      };
-
-      await Util.logEvent(EVENTS.PATHWAY_CREATED, eventData);
+      if (!(await logCreatedPath(currentStudent, learningPath))) return;
       return learningPath;
     }
     // check if learning path has old structure, if so migrate it

@@ -1,6 +1,7 @@
 import {
   CHIMPLE_DIGITAL_SKILLS,
   CURRENT_SELECTED_COURSE,
+  CURRENT_PATHWAY_MODE,
   LEARNING_PATHWAY_MODE,
   TableTypes,
 } from '../../common/constants';
@@ -51,6 +52,8 @@ export class PredictiveDownloadServiceJoined {
     }
 
     const learningPath = parseLearningPath(student.learning_path);
+    const pathMode =
+      localStorage.getItem(CURRENT_PATHWAY_MODE) ?? learningPath?.pathMode;
     const courses = await this.getCourses(classId);
     if (!courses.length) {
       logger.info('[***] No courses found', {
@@ -131,7 +134,9 @@ export class PredictiveDownloadServiceJoined {
       const assessments = (
         assignedAssessmentIds.length
           ? assignedAssessmentIds
-          : await this.getIndependentAssessmentIds(course, student)
+          : pathMode === LEARNING_PATHWAY_MODE.PAL_ONLY
+            ? []
+            : await this.getIndependentAssessmentIds(course, student)
       ).slice(0, dependencies.bufferSize);
 
       this.addCourseLessons(queue, course, assessments, 'assessment');
@@ -147,8 +152,26 @@ export class PredictiveDownloadServiceJoined {
         dependencies.bufferSize - assignmentCount - assessmentCount,
         0,
       );
+      if (pathMode === LEARNING_PATHWAY_MODE.PAL_ONLY) {
+        const activeLesson = learningPath?.courses?.courseList
+          ?.find((path) => path.course_id === course.id)
+          ?.path?.find((node) => !node.isPlayed);
+        if (
+          activeLesson?.lesson_id &&
+          !activeLesson.is_assessment &&
+          remainingSlots > 0
+        ) {
+          this.addCourseLessons(
+            queue,
+            course,
+            [activeLesson.lesson_id],
+            'normal',
+          );
+        }
+        continue;
+      }
       const isNonPalCourse =
-        learningPath?.pathMode !== LEARNING_PATHWAY_MODE.FULL_ADAPTIVE ||
+        pathMode !== LEARNING_PATHWAY_MODE.FULL_ADAPTIVE ||
         !course.framework_id;
       if (!isNonPalCourse || remainingSlots === 0) continue;
 

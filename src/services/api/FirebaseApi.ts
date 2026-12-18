@@ -1013,7 +1013,7 @@ export class FirebaseApi implements ServiceApi {
 
   async getDomainsBySubjectAndFramework(
     subjectId: string,
-    frameworkId: string,
+    frameworkId?: string,
   ): Promise<TableTypes<'domain'>[]> {
     logger.warn(
       'getDomainsBySubjectAndFramework is not supported for FirebaseApi. Returning empty list.',
