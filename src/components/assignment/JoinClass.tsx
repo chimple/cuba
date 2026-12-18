@@ -2,6 +2,22 @@ import { useJoinClass } from '../../hooks/useJoinClass';
 import './JoinClass.css';
 import { TRACKABLE_IDS, getTrackableProps } from '../../analytics/trackable';
 
+type InputAttentionClasses = { fullName: string; inviteCode: string };
+
+const ATTENTION_CLASS = 'join-class-input--attention';
+
+export const getInputAttentionClasses = (
+  fullName: string | undefined,
+  inviteCode: string | undefined,
+): InputAttentionClasses => {
+  const nameEmpty = !fullName?.trim();
+  const codeEmpty = !inviteCode?.trim();
+  return {
+    fullName: nameEmpty ? ATTENTION_CLASS : '',
+    inviteCode: !nameEmpty && codeEmpty ? ATTENTION_CLASS : '',
+  };
+};
+
 type JoinClassProps = Parameters<typeof useJoinClass>[0] & {
   prompt?: boolean;
   onClose?: () => void;
@@ -28,6 +44,8 @@ const JoinClass = (props: JoinClassProps) => {
     setInviteCode,
     t,
   } = viewProps;
+
+  const attentionClasses = getInputAttentionClasses(fullName, inviteCode);
 
   return (
     <div
@@ -78,6 +96,7 @@ const JoinClass = (props: JoinClassProps) => {
               !(hasExistingStudentName && fullName === currentStudentName)
             }
             labelOffsetClass="with-icon-label-offset-small"
+            className={attentionClasses.fullName}
           />
 
           <InputWithIcons
@@ -115,6 +134,7 @@ const JoinClass = (props: JoinClassProps) => {
                 : inviteCode.length !== 6 || Boolean(error)
             }
             labelOffsetClass="with-icon-label-offset-small"
+            className={attentionClasses.inviteCode}
           />
         </div>
 

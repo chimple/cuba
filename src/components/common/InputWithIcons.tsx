@@ -17,6 +17,7 @@ type InputProps = {
   id?: string;
   labelOffsetClass?: string;
   highlighted?: boolean;
+  className?: string;
 };
 
 const InputWithIcons: FC<InputProps> = ({
@@ -33,6 +34,7 @@ const InputWithIcons: FC<InputProps> = ({
   id,
   labelOffsetClass = '',
   highlighted = false,
+  className,
 }) => {
   const labelRef = useRef<HTMLDivElement>(null);
   const [labelWidth, setLabelWidth] = useState(0);
@@ -45,7 +47,7 @@ const InputWithIcons: FC<InputProps> = ({
 
   return (
     <div
-      className={`with-icon-input-wrapper${highlighted ? ' with-icon-input-wrapper--highlighted' : ''}`}
+      className={`with-icon-input-wrapper${highlighted ? ' with-icon-input-wrapper--highlighted' : ''}${className ? ` ${className}` : ''}`}
       style={{ '--label-width': `${labelWidth}px` } as React.CSSProperties}
     >
       <div
