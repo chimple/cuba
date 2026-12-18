@@ -17,6 +17,7 @@ import { BsFillBellFill } from 'react-icons/bs';
 import { RoleType } from '../../interface/modelInterfaces';
 import { useAppSelector } from '../../redux/hooks';
 import EditProgramFieldCoordinatorsDialog from '../components/EditProgramFieldCoordinatorsDialog';
+import EditProgramStudentsCountDialog from '../components/EditProgramStudentsCountDialog';
 import ProgramConnectedSchoolPage from './ProgramConnectedSchoolPageOps';
 import {
   ProgramContactsColumn,
@@ -67,9 +68,15 @@ const ProgramDetailsPage: React.FC<ProgramDetailComponentProps> = ({ id }) => {
       RoleType.SUPER_ADMIN,
     ].includes(role as RoleType),
   );
+  const canEditStudentsCount = roles.some((role) =>
+    [RoleType.OPERATIONAL_DIRECTOR, RoleType.SUPER_ADMIN].includes(
+      role as RoleType,
+    ),
+  );
 
   const [isEditFieldCoordinatorsOpen, setIsEditFieldCoordinatorsOpen] =
     useState(false);
+  const [isEditStudentsCountOpen, setIsEditStudentsCountOpen] = useState(false);
   const [fieldCoordinators, setFieldCoordinators] = useState<ProgramContact[]>(
     [],
   );
@@ -195,7 +202,11 @@ const ProgramDetailsPage: React.FC<ProgramDetailComponentProps> = ({ id }) => {
         />
 
         <Grid container spacing={2}>
-          <ProgramInfoColumn data={data} />
+          <ProgramInfoColumn
+            data={data}
+            canEditStudentsCount={canEditStudentsCount}
+            onEditStudentsCount={() => setIsEditStudentsCountOpen(true)}
+          />
           <ProgramContactsColumn
             data={data}
             fieldCoordinators={fieldCoordinators}
@@ -212,6 +223,26 @@ const ProgramDetailsPage: React.FC<ProgramDetailComponentProps> = ({ id }) => {
           programId={id}
           onClose={() => setIsEditFieldCoordinatorsOpen(false)}
           onSaved={loadFieldCoordinators}
+        />
+      )}
+      {canEditStudentsCount && (
+        <EditProgramStudentsCountDialog
+          open={isEditStudentsCountOpen}
+          programId={id}
+          programDetails={data.programDetails}
+          onClose={() => setIsEditStudentsCountOpen(false)}
+          onSaved={async () => {
+            const refreshed = await api.getProgramData(id);
+            if (!refreshed) return;
+            const refreshedDetails = refreshed.programDetails.map((item) => {
+              if (item.id === 'program_model')
+                return { ...item, value: formatProgramModel(item.value) };
+              if (item.id === 'program_date')
+                return { ...item, value: formatProgramDate(item.value) };
+              return item;
+            });
+            setData({ ...refreshed, programDetails: refreshedDetails });
+          }}
         />
       )}
     </div>

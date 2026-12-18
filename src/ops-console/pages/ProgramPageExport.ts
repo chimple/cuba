@@ -168,6 +168,8 @@ const buildProgramMetricExportRow = (
 
     safeExportNumber(row.total_schools),
 
+    safeExportNumber(row.students_count),
+
     safeExportNumber(row.performing_well),
     safeExportNumber(row.needs_attention),
     safeExportNumber(row.needs_support),
@@ -194,7 +196,7 @@ const buildProgramMetricExportRow = (
   ];
 };
 
-const buildProgramMetricExportRows = (
+export const buildProgramMetricExportRows = (
   rows: ProgramListSourceRow[],
   filters: Filters,
   selectedDateRange: DateRangeValue,
@@ -204,6 +206,7 @@ const buildProgramMetricExportRows = (
   [
     toExportText(t('Program Name')),
     toExportText(t('Total Schools')),
+    toExportText(t('Enrolled Students')),
     toExportText(t('School Division')),
     '',
     '',
@@ -222,6 +225,7 @@ const buildProgramMetricExportRows = (
     '',
   ],
   [
+    '',
     '',
     '',
     toExportText(
@@ -284,7 +288,7 @@ const buildWorkbook = async (
     { length: Math.max(tableHeaderRowIndex - 1, 0) },
     (_, rowIndex) => ({
       s: { r: rowIndex, c: 1 },
-      e: { r: rowIndex, c: 17 },
+      e: { r: rowIndex, c: 18 },
     }),
   );
 
@@ -292,43 +296,45 @@ const buildWorkbook = async (
     ...metadataMergeRows,
     { s: { r: tableHeaderRowIndex, c: 0 }, e: { r: subHeaderRowIndex, c: 0 } },
     { s: { r: tableHeaderRowIndex, c: 1 }, e: { r: subHeaderRowIndex, c: 1 } },
+    { s: { r: tableHeaderRowIndex, c: 2 }, e: { r: subHeaderRowIndex, c: 2 } },
     {
-      s: { r: tableHeaderRowIndex, c: 2 },
-      e: { r: tableHeaderRowIndex, c: 4 },
+      s: { r: tableHeaderRowIndex, c: 3 },
+      e: { r: tableHeaderRowIndex, c: 5 },
     },
     {
-      s: { r: tableHeaderRowIndex, c: 5 },
-      e: { r: tableHeaderRowIndex, c: 6 },
+      s: { r: tableHeaderRowIndex, c: 6 },
+      e: { r: tableHeaderRowIndex, c: 7 },
     },
     {
-      s: { r: tableHeaderRowIndex, c: 7 },
-      e: { r: tableHeaderRowIndex, c: 8 },
+      s: { r: tableHeaderRowIndex, c: 8 },
+      e: { r: tableHeaderRowIndex, c: 9 },
     },
     {
-      s: { r: tableHeaderRowIndex, c: 9 },
-      e: { r: tableHeaderRowIndex, c: 10 },
-    },
-    {
-      s: { r: tableHeaderRowIndex, c: 11 },
-      e: { r: subHeaderRowIndex, c: 11 },
+      s: { r: tableHeaderRowIndex, c: 10 },
+      e: { r: tableHeaderRowIndex, c: 11 },
     },
     {
       s: { r: tableHeaderRowIndex, c: 12 },
-      e: { r: tableHeaderRowIndex, c: 13 },
+      e: { r: subHeaderRowIndex, c: 12 },
     },
     {
-      s: { r: tableHeaderRowIndex, c: 14 },
-      e: { r: tableHeaderRowIndex, c: 15 },
+      s: { r: tableHeaderRowIndex, c: 13 },
+      e: { r: tableHeaderRowIndex, c: 14 },
     },
     {
-      s: { r: tableHeaderRowIndex, c: 16 },
-      e: { r: tableHeaderRowIndex, c: 17 },
+      s: { r: tableHeaderRowIndex, c: 15 },
+      e: { r: tableHeaderRowIndex, c: 16 },
+    },
+    {
+      s: { r: tableHeaderRowIndex, c: 17 },
+      e: { r: tableHeaderRowIndex, c: 18 },
     },
   ];
 
   worksheet['!cols'] = [
     { wch: 58 },
     { wch: 14 },
+    { wch: 16 },
     { wch: 18 },
     { wch: 18 },
     { wch: 18 },
@@ -390,7 +396,7 @@ const buildWorkbook = async (
     fill: { fgColor: { rgb: 'F4CCCC' } },
   };
 
-  const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1:R1');
+  const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1:S1');
 
   for (let rowIndex = range.s.r; rowIndex <= range.e.r; rowIndex += 1) {
     for (let colIndex = range.s.c; colIndex <= range.e.c; colIndex += 1) {
@@ -413,11 +419,11 @@ const buildWorkbook = async (
       } else if (rowIndex === tableHeaderRowIndex) {
         worksheet[cellRef].s = headerStyle;
       } else if (rowIndex === subHeaderRowIndex) {
-        if (colIndex === 2) {
+        if (colIndex === 3) {
           worksheet[cellRef].s = subHeaderGreenStyle;
-        } else if (colIndex === 3) {
-          worksheet[cellRef].s = subHeaderYellowStyle;
         } else if (colIndex === 4) {
+          worksheet[cellRef].s = subHeaderYellowStyle;
+        } else if (colIndex === 5) {
           worksheet[cellRef].s = subHeaderRedStyle;
         } else {
           worksheet[cellRef].s = subHeaderStyle;

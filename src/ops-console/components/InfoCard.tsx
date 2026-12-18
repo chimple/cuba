@@ -14,6 +14,7 @@ interface InfoCardProps {
   onEditClick?: () => void;
   headerAction?: React.ReactNode;
   hideDivider?: boolean;
+  'data-trackable-id'?: string;
 }
 
 const InfoCard = ({

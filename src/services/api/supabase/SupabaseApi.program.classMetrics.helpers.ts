@@ -54,6 +54,7 @@ export const mapProgramMetricsRow = (
 
   return {
     ...row,
+    students_count: getProgramMetricNumber(row.program?.students_count),
     total_schools: totalSchools,
     performing_well: getProgramSchoolDivisionPercent(
       row.performing_well,

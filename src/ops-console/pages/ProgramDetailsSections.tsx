@@ -4,6 +4,7 @@ import { t } from 'i18next';
 import { PAGES } from '../../common/constants';
 import ContactCard from '../components/ContactCard';
 import InfoCard from '../components/InfoCard';
+import { getTrackableProps, TRACKABLE_IDS } from '../../analytics/trackable';
 
 type ProgramStats = {
   total_students: number;
@@ -15,9 +16,9 @@ type ProgramStats = {
 };
 
 type ProgramData = {
-  programDetails: { label: string; value: string }[];
-  locationDetails: { label: string; value: string }[];
-  partnerDetails: { label: string; value: string }[];
+  programDetails: { id: string; label: string; value: string }[];
+  locationDetails: { id: string; label: string; value: string }[];
+  partnerDetails: { id: string; label: string; value: string }[];
   programManagers: {
     name: string;
     role: string;
@@ -28,10 +29,26 @@ type ProgramData = {
 
 type ProgramContact = ProgramData['programManagers'][number] & { id?: string };
 
-export const ProgramInfoColumn = ({ data }: { data: ProgramData }) => (
+export const ProgramInfoColumn = ({
+  data,
+  canEditStudentsCount,
+  onEditStudentsCount,
+}: {
+  data: ProgramData;
+  canEditStudentsCount: boolean;
+  onEditStudentsCount: () => void;
+}) => (
   <Grid size={{ xs: 12, md: 4 }} order={{ xs: 2, md: 1 }}>
     <Box className="program-detail-page-column-container">
-      <InfoCard title={t('Program Details')} items={data.programDetails} />
+      <InfoCard
+        title={t('Program Details')}
+        id="ops-program-details-card"
+        className="ops-program-details-card"
+        {...getTrackableProps(TRACKABLE_IDS.OPS_PROGRAM_DETAILS_CARD)}
+        items={data.programDetails}
+        showEditIcon={canEditStudentsCount}
+        onEditClick={onEditStudentsCount}
+      />
       <InfoCard title={t('Partner Details')} items={data.partnerDetails} />
     </Box>
   </Grid>

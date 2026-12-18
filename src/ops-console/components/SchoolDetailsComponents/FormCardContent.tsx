@@ -20,6 +20,9 @@ type Props = {
   firstFieldError?: string;
   selectedExistingStudentId?: string | null;
   children?: React.ReactNode;
+  id?: string;
+  className?: string;
+  'data-trackable-id'?: string;
 };
 
 export const FormCardContent = ({
@@ -39,6 +42,9 @@ export const FormCardContent = ({
   firstFieldError,
   selectedExistingStudentId,
   children,
+  id,
+  className,
+  'data-trackable-id': dataTrackableId,
 }: Props) => {
   const idPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const getId = (name: string): string => `${name}-${idPrefix}`;
@@ -88,8 +94,9 @@ export const FormCardContent = ({
 
   return (
     <div
-      id={getId('formcard-modal-backdrop')}
-      className="formcard-modal-backdrop"
+      id={id ?? getId('formcard-modal-backdrop')}
+      data-trackable-id={dataTrackableId}
+      className={`formcard-modal-backdrop${className ? ` ${className}` : ''}`}
     >
       <div id={getId('formcard-modal')} className="formcard-modal">
         <div

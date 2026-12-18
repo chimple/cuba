@@ -47,6 +47,9 @@ interface EntityModalProps {
   onFieldChange?: (name: string, value: string) => void;
   selectedExistingStudentId?: string | null;
   children?: React.ReactNode;
+  id?: string;
+  className?: string;
+  'data-trackable-id'?: string;
 }
 
 const FormCard: React.FC<EntityModalProps> = ({
@@ -62,6 +65,9 @@ const FormCard: React.FC<EntityModalProps> = ({
   onFieldChange,
   selectedExistingStudentId,
   children,
+  id,
+  className,
+  'data-trackable-id': dataTrackableId,
 }) => {
   const [values, setValues] = useState<Record<string, string>>({});
   const [openSelect, setOpenSelect] = useState<string | null>(null);
@@ -178,6 +184,9 @@ const FormCard: React.FC<EntityModalProps> = ({
       values={values}
       firstFieldError={firstFieldError}
       selectedExistingStudentId={selectedExistingStudentId}
+      id={id}
+      className={className}
+      data-trackable-id={dataTrackableId}
     >
       {children}
     </FormCardContent>

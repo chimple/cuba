@@ -145,6 +145,16 @@ export class SqliteApiProgramFoundation extends SqliteApiCampaignManagement {
     return await this._serverApi.getProgramData(programId);
   }
 
+  async updateProgramStudentsCount(
+    programId: string,
+    studentsCount: number,
+  ): Promise<boolean> {
+    return await this._serverApi.updateProgramStudentsCount(
+      programId,
+      studentsCount,
+    );
+  }
+
   async getProgramMetricsForProgram(programId: string, date_range?: string) {
     return await this._serverApi.getProgramMetricsForProgram(
       programId,

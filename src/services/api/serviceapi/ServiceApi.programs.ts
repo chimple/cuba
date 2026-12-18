@@ -104,6 +104,11 @@ export interface ServiceApiPrograms {
     }[];
   } | null>;
 
+  updateProgramStudentsCount(
+    programId: string,
+    studentsCount: number,
+  ): Promise<boolean>;
+
   getSchoolFilterOptionsForSchoolListing(): Promise<Record<string, unknown[]>>;
 
   getSchoolFilterOptionsForProgram(
