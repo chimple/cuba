@@ -23,17 +23,12 @@ import { requiredLabel } from './constants';
 import { CampaignDetailsSectionProps } from './types';
 import './CampaignDetailsSection.css';
 
-const certificateLanguages = [
-  ['en', 'English'],
-  ['hi', 'Hindi'],
-  ['kn', 'Kannada'],
-  ['mr', 'Marathi'],
-  ['pt', 'Portuguese'],
-] as const;
-
 export const CampaignDetailsSection: React.FC<CampaignDetailsSectionProps> = ({
   form,
   managers,
+  languages,
+  loadingLanguages,
+  languageLoadError,
   onTextChange,
   onCertificateTitleTranslationChange,
   onSelectChange,
@@ -49,6 +44,14 @@ export const CampaignDetailsSection: React.FC<CampaignDetailsSectionProps> = ({
     () => new Map(managers.map((manager) => [manager.id, manager.name])),
     [managers],
   );
+  const selectedLanguage = form.campaignNameLanguage ?? 'en';
+  const selectedLanguageName =
+    languages.find((language) => language.id === selectedLanguage)?.name ??
+    selectedLanguage;
+  const { heading = '', subheading = '' } =
+    form.titleTranslations?.[selectedLanguage] ?? {};
+  const error = (field: 'heading' | 'subheading') =>
+    fieldError(`titleTranslations.${selectedLanguage}.${field}`);
   return (
     <Box className="campaign-setup-section">
       <Typography variant="h6" className="campaign-setup-section-title">
@@ -83,13 +86,25 @@ export const CampaignDetailsSection: React.FC<CampaignDetailsSectionProps> = ({
               value={form.campaignNameLanguage ?? 'en'}
               onChange={onSelectChange('campaignNameLanguage')}
               size="small"
+              displayEmpty
+              disabled={loadingLanguages || languages.length === 0}
               inputProps={{ 'aria-label': 'Campaign Name Language' }}
             >
-              <MenuItem value="en">English</MenuItem>
-              <MenuItem value="hi">Hindi</MenuItem>
-              <MenuItem value="kn">Kannada</MenuItem>
-              <MenuItem value="mr">Marathi</MenuItem>
-              <MenuItem value="pt">Portuguese</MenuItem>
+              {loadingLanguages && (
+                <MenuItem value="" disabled>
+                  Loading languages...
+                </MenuItem>
+              )}
+              {!loadingLanguages && languages.length === 0 && (
+                <MenuItem value="" disabled>
+                  {languageLoadError || 'No languages available'}
+                </MenuItem>
+              )}
+              {languages.map((language) => (
+                <MenuItem key={language.id} value={language.id}>
+                  {language.name}
+                </MenuItem>
+              ))}
             </Select>
           </FormControl>
         </Box>
@@ -99,66 +114,52 @@ export const CampaignDetailsSection: React.FC<CampaignDetailsSectionProps> = ({
           </Typography>
           <Typography className="campaign-setup-section-copy">
             {t(
-              'Campaign Name is used as the certificate heading for the selected language. Add optional headings and subheadings for the remaining languages.',
+              'Add a heading and optional subheading for the selected language.',
             )}
           </Typography>
-          {certificateLanguages.map(([language, languageLabel]) => (
-            <Box
-              key={language}
-              className="campaign-setup-grid campaign-details-section-grid"
-            >
-              {language !== (form.campaignNameLanguage ?? 'en') && (
-                <Box className="campaign-setup-field">
-                  <Typography className="campaign-setup-label">
-                    {language === 'en'
-                      ? t('English Heading')
-                      : `${languageLabel} ${t('Heading')}`}
-                  </Typography>
-                  <TextField
-                    value={form.titleTranslations?.[language]?.heading ?? ''}
-                    onChange={onCertificateTitleTranslationChange(
-                      language,
-                      'heading',
-                    )}
-                    error={
-                      !!fieldError(`titleTranslations.${language}.heading`)
-                    }
-                    inputProps={{
-                      'aria-label': `${languageLabel} certificate heading`,
-                    }}
-                    helperText={
-                      fieldError(`titleTranslations.${language}.heading`) ??
-                      `${countCampaignCharacters(form.titleTranslations?.[language]?.heading ?? '')}/31`
-                    }
-                    size="small"
-                  />
-                </Box>
-              )}
-              <Box className="campaign-setup-field">
-                <Typography className="campaign-setup-label">
-                  {`${languageLabel} ${t('Subheading')} (${t('Optional')})`}
-                </Typography>
-                <TextField
-                  value={form.titleTranslations?.[language]?.subheading ?? ''}
-                  onChange={onCertificateTitleTranslationChange(
-                    language,
-                    'subheading',
-                  )}
-                  error={
-                    !!fieldError(`titleTranslations.${language}.subheading`)
-                  }
-                  inputProps={{
-                    'aria-label': `${languageLabel} certificate subheading`,
-                  }}
-                  helperText={
-                    fieldError(`titleTranslations.${language}.subheading`) ??
-                    `${countCampaignCharacters(form.titleTranslations?.[language]?.subheading ?? '')}/27`
-                  }
-                  size="small"
-                />
-              </Box>
+          <Box className="campaign-setup-grid campaign-details-section-grid">
+            <Box className="campaign-setup-field">
+              <Typography className="campaign-setup-label">
+                {`${selectedLanguageName} ${t('Heading')}`}
+              </Typography>
+              <TextField
+                value={heading}
+                onChange={onCertificateTitleTranslationChange(
+                  selectedLanguage,
+                  'heading',
+                )}
+                error={!!error('heading')}
+                inputProps={{
+                  'aria-label': `${selectedLanguageName} certificate heading`,
+                }}
+                helperText={
+                  error('heading') ?? `${countCampaignCharacters(heading)}/31`
+                }
+                size="small"
+              />
             </Box>
-          ))}
+            <Box className="campaign-setup-field">
+              <Typography className="campaign-setup-label">
+                {`${selectedLanguageName} ${t('Subheading')} (${t('Optional')})`}
+              </Typography>
+              <TextField
+                value={subheading}
+                onChange={onCertificateTitleTranslationChange(
+                  selectedLanguage,
+                  'subheading',
+                )}
+                error={!!error('subheading')}
+                inputProps={{
+                  'aria-label': `${selectedLanguageName} certificate subheading`,
+                }}
+                helperText={
+                  error('subheading') ??
+                  `${countCampaignCharacters(subheading)}/27`
+                }
+                size="small"
+              />
+            </Box>
+          </Box>
         </Box>
         <Box className="campaign-setup-field campaign-details-section-half-width">
           <Typography className="campaign-setup-label">

@@ -19,13 +19,7 @@ export const initialCampaignSetupForm: CampaignSetupFormState = {
   learningPathCount: '',
   campaignName: '',
   campaignNameLanguage: 'en',
-  titleTranslations: {
-    en: { heading: '', subheading: '' },
-    hi: { heading: '', subheading: '' },
-    kn: { heading: '', subheading: '' },
-    mr: { heading: '', subheading: '' },
-    pt: { heading: '', subheading: '' },
-  },
+  titleTranslations: {},
   managerId: '',
   startDate: '',
   endDate: '',
@@ -148,14 +142,13 @@ export const getCampaignSetupValidationErrors = (
       [string, { heading: string; subheading: string }]
     >
   ).forEach(([language, title]) => {
-    if (
-      language !== (form.campaignNameLanguage ?? 'en') &&
-      countCampaignCharacters(title.heading) > 31
-    ) {
+    const heading = title.heading ?? '';
+    const subheading = title.subheading ?? '';
+    if (countCampaignCharacters(heading) > 31) {
       errors[`titleTranslations.${language}.heading`] =
         'Heading cannot exceed 31 characters.';
     }
-    if (countCampaignCharacters(title.subheading) > 27) {
+    if (countCampaignCharacters(subheading) > 27) {
       errors[`titleTranslations.${language}.subheading`] =
         'Subheading cannot exceed 27 characters.';
     }

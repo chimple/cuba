@@ -93,6 +93,9 @@ const CampaignSetupPage: React.FC = () => {
               <CampaignDetailsSection
                 form={campaignSetup.form}
                 managers={campaignSetup.managers}
+                languages={campaignSetup.languages}
+                loadingLanguages={campaignSetup.loadingLanguages}
+                languageLoadError={campaignSetup.languageLoadError}
                 onTextChange={campaignSetup.updateForm}
                 onCertificateTitleTranslationChange={
                   campaignSetup.updateCertificateTitleTranslation
