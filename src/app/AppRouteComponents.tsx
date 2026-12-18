@@ -1,4 +1,13 @@
-import { lazy } from 'react';
+import { lazy as reactLazy } from 'react';
+import { recoverRouteChunkFailure } from '../startup/webChunkRecovery';
+
+const lazy: typeof reactLazy = (load) =>
+  reactLazy(() =>
+    load().catch((error) => {
+      recoverRouteChunkFailure();
+      throw error;
+    }),
+  );
 
 export const Home = lazy(() => import('../pages/Home'));
 export const End = lazy(() =>
