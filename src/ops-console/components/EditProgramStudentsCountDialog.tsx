@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { t } from 'i18next';
 import FormCard, {
   type FieldConfig,
@@ -34,6 +34,7 @@ const EditProgramStudentsCountDialog = ({
   const api = ServiceConfig.getI().apiHandler;
   const [message, setMessage] = useState<MessageConfig>();
   const [isSaving, setIsSaving] = useState(false);
+  const [isCountValid, setIsCountValid] = useState(false);
 
   const fields = useMemo<FieldConfig[]>(
     () => [
@@ -86,15 +87,13 @@ const EditProgramStudentsCountDialog = ({
     [programDetails],
   );
 
+  useEffect(() => {
+    if (open) setIsCountValid(isValidCount(initialValues.students_count));
+  }, [initialValues, open]);
+
   const handleSubmit = async (values: Record<string, string>) => {
     const value = values.students_count ?? '';
-    if (!isValidCount(value)) {
-      setMessage({
-        text: 'Enter a non-negative whole number',
-        type: 'error',
-      });
-      return;
-    }
+    if (!isValidCount(value)) return;
 
     setIsSaving(true);
     setMessage(undefined);
@@ -136,9 +135,12 @@ const EditProgramStudentsCountDialog = ({
       onClose={onClose}
       onSubmit={handleSubmit}
       message={message}
-      disabled={isSaving}
-      onFieldChange={(name) => {
-        if (name === 'students_count') setMessage(undefined);
+      disabled={isSaving || !isCountValid}
+      onFieldChange={(name, value) => {
+        if (name === 'students_count') {
+          setIsCountValid(isValidCount(value));
+          setMessage(undefined);
+        }
       }}
     />
   );

@@ -57,7 +57,7 @@ describe('EditProgramStudentsCountDialog', () => {
     ).toBe('12');
   });
 
-  it('rejects invalid values and saves zero', async () => {
+  it('disables Save for invalid values and enables it for zero', async () => {
     const user = userEvent.setup();
     render(
       <EditProgramStudentsCountDialog
@@ -70,17 +70,17 @@ describe('EditProgramStudentsCountDialog', () => {
     );
 
     const countInput = screen.getByLabelText('Enrolled Student Count');
-    await user.clear(countInput);
-    await user.type(countInput, '-1');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-
-    expect(
-      screen.getByText('Enter a non-negative whole number'),
-    ).toBeInTheDocument();
-    expect(mockUpdateProgramStudentsCount).not.toHaveBeenCalled();
+    const saveButton = screen.getByRole('button', { name: 'Save' });
+    for (const value of ['', '-1', '1.5', 'abc']) {
+      fireEvent.change(countInput, { target: { value } });
+      expect(saveButton).toBeDisabled();
+    }
 
     fireEvent.change(countInput, { target: { value: '0' } });
-    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(saveButton).toBeEnabled();
+    expect(mockUpdateProgramStudentsCount).not.toHaveBeenCalled();
+
+    await user.click(saveButton);
 
     await waitFor(() =>
       expect(mockUpdateProgramStudentsCount).toHaveBeenCalledWith(
