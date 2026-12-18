@@ -106,18 +106,13 @@ const OfflineImportSnackbar = () => {
       <span className="offline-import-snackbar__title">
         <span>
           {failed
-            ? 'Lessons import failed'
+            ? 'Lessons download failed.'
             : completed
-              ? 'Lessons imported successfully.'
-              : 'Transferring lessons'}
+              ? 'Lessons downloaded successfully.'
+              : 'Lessons are downloading…'}
         </span>
         {!completed && !failed && <span>{progress.percent}%</span>}
       </span>
-      {!completed && (
-        <span className="offline-import-snackbar__stage">
-          {failed ? progress.stage : `${progress.stage}…`}
-        </span>
-      )}
       {!failed && (
         <span className="offline-import-snackbar__track" aria-hidden="true">
           <span
