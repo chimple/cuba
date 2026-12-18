@@ -323,13 +323,18 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
                 return false;
               }
 
-              const nativeBundleResult =
-                await lessonBundlePlugin.downloadAndExtract({
+              let nativeBundleResult;
+              this.inFlightBundleLessonIds.add(lessonId);
+              try {
+                nativeBundleResult = await lessonBundlePlugin.downloadAndExtract({
                   lessonId,
                   ...(zipUrl ? { zipUrl } : { zipUrls: bundleZipUrls }),
                   dbVersion,
                   allowParallel,
                 });
+              } finally {
+                this.inFlightBundleLessonIds.delete(lessonId);
+              }
 
               if (!nativeBundleResult?.byteLength) {
                 return false;
