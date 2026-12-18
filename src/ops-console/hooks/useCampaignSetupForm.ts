@@ -67,6 +67,9 @@ export const useCampaignSetupForm = () => {
   );
   const [programs, setPrograms] = useState<CampaignOption[]>([]);
   const [managers, setManagers] = useState<CampaignOption[]>([]);
+  const [languages, setLanguages] = useState<CampaignOption[]>([]);
+  const [loadingLanguages, setLoadingLanguages] = useState(true);
+  const [languageLoadError, setLanguageLoadError] = useState('');
   const [savedGroups, setSavedGroups] = useState<CampaignSavedAudienceGroup[]>(
     [],
   );
@@ -216,6 +219,54 @@ export const useCampaignSetupForm = () => {
   useEffect(() => {
     let isMounted = true;
 
+    const loadLanguages = async () => {
+      setLoadingLanguages(true);
+      setLanguageLoadError('');
+      try {
+        const fetchedLanguages = await api.getAllLanguages();
+        const options = fetchedLanguages
+          .filter(
+            (language) =>
+              Boolean(language.id) &&
+              Boolean(language.code?.trim()) &&
+              Boolean(language.name?.trim()),
+          )
+          .map((language) => ({
+            id: language.code!.trim().toLowerCase(),
+            name: language.name!.trim(),
+          }))
+          .sort((left, right) => left.name.localeCompare(right.name));
+
+        if (!isMounted) return;
+        setLanguages(options);
+        setForm((current) => ({
+          ...current,
+          campaignNameLanguage: (options.find(
+            (option) => option.id === current.campaignNameLanguage,
+          )?.id ??
+            options[0]?.id ??
+            current.campaignNameLanguage ??
+            'en') as CampaignSetupFormState['campaignNameLanguage'],
+        }));
+      } catch (error) {
+        logger.error('Failed to load campaign languages:', error);
+        if (!isMounted) return;
+        setLanguageLoadError(String(t('Unable to load languages.')));
+        setLanguages([]);
+      } finally {
+        if (isMounted) setLoadingLanguages(false);
+      }
+    };
+
+    void loadLanguages();
+    return () => {
+      isMounted = false;
+    };
+  }, [api, t]);
+
+  useEffect(() => {
+    let isMounted = true;
+
     const loadAssignmentOptions = async () => {
       if (
         activeStep !== 1 ||
@@ -272,22 +323,19 @@ export const useCampaignSetupForm = () => {
     };
 
   const updateCertificateTitleTranslation =
-    (
-      language: 'en' | 'hi' | 'kn' | 'mr' | 'pt',
-      field: 'heading' | 'subheading',
-    ) =>
+    (language: string, field: 'heading' | 'subheading') =>
     (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       const value = event.target.value;
       setForm((current) => {
-        const translations =
-          current.titleTranslations ??
-          initialCampaignSetupForm.titleTranslations!;
+        const translations = current.titleTranslations ?? {};
         return {
           ...current,
           titleTranslations: {
             ...translations,
             [language]: {
               ...translations[language],
+              heading: translations[language]?.heading ?? '',
+              subheading: translations[language]?.subheading ?? '',
               [field]: value,
             },
           },
@@ -492,6 +540,9 @@ export const useCampaignSetupForm = () => {
     handleSubmit,
     isFormValid,
     loadingInitial,
+    loadingLanguages,
+    languageLoadError,
+    languages,
     loadingAssignmentOptions,
     managers,
     message,
