@@ -120,6 +120,10 @@ export class ApiHandlerContentCatalog extends ApiHandlerSchoolManagement {
     return await this.s.getSubject(id);
   }
 
+  async getSubjectsByIds(ids: string[]): Promise<TableTypes<'subject'>[]> {
+    return await this.s.getSubjectsByIds(ids);
+  }
+
   async getCourse(id: string): Promise<TableTypes<'course'> | undefined> {
     return await this.s.getCourse(id);
   }

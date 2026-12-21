@@ -24,6 +24,14 @@ export const useSchoolCourseSelection = ({
   const [grades, setGrades] = useState<TableTypes<'grade'>[]>([]);
   const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>([]);
   const [selectedGradeIds, setSelectedGradeIds] = useState<string[]>([]);
+  const [curriculums, setCurriculums] = useState<
+    { id: string; name: string }[]
+  >([]);
+  const [subjects, setSubjects] = useState<{ id: string; name: string }[]>([]);
+  const [selectedCurriculumIds, setSelectedCurriculumIds] = useState<string[]>(
+    [],
+  );
+  const [selectedSubjectIds, setSelectedSubjectIds] = useState<string[]>([]);
   const [isCoursesLoading, setCoursesLoading] = useState(true);
   const [courseLoadError, setCourseLoadError] = useState(false);
   const [courseRemovalError, setCourseRemovalError] = useState('');
@@ -71,16 +79,30 @@ export const useSchoolCourseSelection = ({
           ),
         );
         const classes = schoolClasses.filter((row) => !row.is_deleted);
-        const [curriculums, linksByClass] = await Promise.all([
+        const [curriculumRows, subjectRows, linksByClass] = await Promise.all([
           api.getCurriculumsByIds(curriculumIds),
+          typeof api.getSubjectsByIds === 'function'
+            ? api.getSubjectsByIds(
+                Array.from(
+                  new Set(
+                    availableCourses
+                      .map((course) => course.subject_id)
+                      .filter((id): id is string => Boolean(id)),
+                  ),
+                ),
+              )
+            : Promise.resolve([]),
           Promise.all(classes.map((row) => api.getCoursesByClassId(row.id))),
         ]);
         const links = linksByClass.flat();
         const curriculumNames = new Map(
-          curriculums.map((curriculum) => [
+          curriculumRows.map((curriculum) => [
             curriculum.id,
             curriculum.name ?? '',
           ]),
+        );
+        const subjectNames = new Map(
+          subjectRows.map((subject) => [subject.id, subject.name ?? '']),
         );
         const gradeNames = new Map(
           allGrades.map((grade) => [grade.id, grade.name ?? '']),
@@ -104,9 +126,22 @@ export const useSchoolCourseSelection = ({
               grade_name: gradeNames.get(course.grade_id ?? '') ?? '',
               curriculum_name:
                 curriculumNames.get(course.curriculum_id ?? '') ?? '',
+              subject_name: subjectNames.get(course.subject_id ?? '') ?? '',
             })),
           );
           setGrades(allGrades ?? []);
+          setCurriculums(
+            curriculumRows.map((curriculum) => ({
+              id: curriculum.id,
+              name: curriculum.name ?? '',
+            })),
+          );
+          setSubjects(
+            subjectRows.map((subject) => ({
+              id: subject.id,
+              name: subject.name ?? '',
+            })),
+          );
           const selectedGrades = [
             ...new Set(
               availableCourses
@@ -117,6 +152,24 @@ export const useSchoolCourseSelection = ({
           ];
           selectedGradeIdsRef.current = selectedGrades;
           setSelectedGradeIds(selectedGrades);
+          const selectedCurriculums = [
+            ...new Set(
+              availableCourses
+                .filter((course) => selectedIds.includes(course.id))
+                .map((course) => course.curriculum_id)
+                .filter((id): id is string => Boolean(id)),
+            ),
+          ];
+          const selectedSubjects = [
+            ...new Set(
+              availableCourses
+                .filter((course) => selectedIds.includes(course.id))
+                .map((course) => course.subject_id)
+                .filter((id): id is string => Boolean(id)),
+            ),
+          ];
+          setSelectedCurriculumIds(selectedCurriculums);
+          setSelectedSubjectIds(selectedSubjects);
           rememberedCourseIds.current = [...selectedIds];
           selectedCourseIdsRef.current = selectedIds;
           setInitialSelectedCourseIds(
@@ -133,6 +186,10 @@ export const useSchoolCourseSelection = ({
           setCourseLoadError(true);
           setCourses([]);
           setGrades([]);
+          setCurriculums([]);
+          setSubjects([]);
+          setSelectedCurriculumIds([]);
+          setSelectedSubjectIds([]);
         }
       } finally {
         if (!cancelled) setCoursesLoading(false);
@@ -175,6 +232,42 @@ export const useSchoolCourseSelection = ({
     isCoursesLoading,
     selectedCourseIds,
     selectedGradeIds,
+    curriculums,
+    subjects,
+    selectedCurriculumIds,
+    selectedSubjectIds,
+    setSelectedCurriculumIds: (curriculumIds: string[]) => {
+      if (isCoursesLoading || courseLoadError) return;
+      const nextCurriculumIds = [...new Set(curriculumIds)].filter((id) =>
+        curriculums.some((curriculum) => curriculum.id === id),
+      );
+      const validSubjectIds = new Set(
+        courses
+          .filter((course) =>
+            nextCurriculumIds.includes(course.curriculum_id ?? ''),
+          )
+          .map((course) => course.subject_id)
+          .filter((id): id is string => Boolean(id)),
+      );
+      setSelectedCurriculumIds(nextCurriculumIds);
+      setSelectedSubjectIds((current) =>
+        current.filter((id) => validSubjectIds.has(id)),
+      );
+    },
+    setSelectedSubjectIds: (subjectIds: string[]) => {
+      if (isCoursesLoading || courseLoadError) return;
+      const validSubjectIds = new Set(
+        courses
+          .filter((course) =>
+            selectedCurriculumIds.includes(course.curriculum_id ?? ''),
+          )
+          .map((course) => course.subject_id)
+          .filter((id): id is string => Boolean(id)),
+      );
+      setSelectedSubjectIds(
+        [...new Set(subjectIds)].filter((id) => validSubjectIds.has(id)),
+      );
+    },
     setSelectedGradeIds: (gradeIds: string[]) => {
       if (isCoursesLoading || courseLoadError) return;
       const nextGrades = [...new Set(gradeIds)].filter((id) =>
