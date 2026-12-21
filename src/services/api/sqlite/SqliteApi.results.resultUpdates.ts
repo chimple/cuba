@@ -267,6 +267,7 @@ export class SqliteApiResultsResultUpdates extends SqliteApiCourseMedia {
   }
 
   private async insertResultRow(result: TableTypes<'result'>): Promise<void> {
+    await this.ensureInitialized();
     await this.createSyncTables();
     const ownerAuthId = await this.getOwnerAuthId();
     const inserted = await this.executeQuery(

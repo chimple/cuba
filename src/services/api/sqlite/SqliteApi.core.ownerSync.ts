@@ -5,7 +5,19 @@ import { ServiceConfig } from '../../ServiceConfig';
 import { SqliteApiCoreSync } from './SqliteApi.core.sync';
 
 export class SqliteApiCoreOwnerSync extends SqliteApiCoreSync {
-  protected async createSyncTables() {
+  private _syncTablesPromise: Promise<void> | null = null;
+
+  protected createSyncTables(): Promise<void> {
+    if (!this._syncTablesPromise) {
+      this._syncTablesPromise = this.createSyncTablesOnce().catch((error) => {
+        this._syncTablesPromise = null;
+        throw error;
+      });
+    }
+    return this._syncTablesPromise;
+  }
+
+  private async createSyncTablesOnce(): Promise<void> {
     const createPullSyncInfoTable = `CREATE TABLE IF NOT EXISTS pull_sync_info (
         table_name TEXT NOT NULL PRIMARY KEY,
         last_pulled TIMESTAMP NOT NULL
@@ -152,6 +164,7 @@ export class SqliteApiCoreOwnerSync extends SqliteApiCoreSync {
     mutateType: MUTATE_TYPES,
     data: object,
   ) {
+    await this.ensureInitialized();
     if (!this._db) return;
     if (tableName === TABLES.Result) {
       // Results are tracked directly by result.is_synced and must not enter the
@@ -167,7 +180,9 @@ export class SqliteApiCoreOwnerSync extends SqliteApiCoreSync {
     mutateType: MUTATE_TYPES,
     data: object,
   ) {
+    await this.ensureInitialized();
     if (!this._db || tableName === TABLES.Result) return;
+    await this.createSyncTables();
     const payload = { ...data, updated_at: new Date().toISOString() };
     const currentAuthId = await this.getOwnerAuthId();
     const stmt = `
