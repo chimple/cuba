@@ -46,6 +46,10 @@ export class LessonBundleTaskQueue {
     this.cleanup = null;
   }
 
+  public static isBusy(): boolean {
+    return this.running || this.downloads.length > 0;
+  }
+
   public static hasPendingDownloads(): boolean {
     return this.downloads.length > 0;
   }

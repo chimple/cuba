@@ -43,6 +43,7 @@ jest.mock('react-router-dom', () => ({
 
 const mockApiHandler = {
   getCampaignSetupOptions: jest.fn(),
+  getAllLanguages: jest.fn(),
   getCampaignAudienceOptions: jest.fn(),
   getCampaignGradesForSchools: jest.fn(),
   getCampaignAudienceSummary: jest.fn(),
@@ -113,6 +114,10 @@ jest.mock('../components/CampaignSetupSections', () => {
 });
 
 const setupApiMocks = () => {
+  mockApiHandler.getAllLanguages.mockResolvedValue([
+    { id: 'lang-en', code: 'en', name: 'English', sort_index: 1 },
+    { id: 'lang-ta', code: 'ta', name: 'Tamil', sort_index: 2 },
+  ]);
   mockApiHandler.getCampaignSetupOptions.mockResolvedValue({
     programs: [{ id: 'program-1', name: 'Early Learning' }],
     managers: [{ id: 'manager-1', name: 'Raj Patel' }],
@@ -247,6 +252,70 @@ describe('CampaignSetupPage', () => {
       within(getCampaignStepper()).getByText('Assignments'),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+  });
+
+  it('loads campaign name languages from the language API and uses language codes', async () => {
+    render(<CampaignSetupPage />);
+
+    await screen.findByRole('heading', { name: 'New Campaign' });
+    const languageSelect = await screen.findByText('English');
+    fireEvent.mouseDown(languageSelect);
+    expect(
+      await screen.findByRole('option', { name: 'Tamil' }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('option', { name: 'Tamil' }));
+    expect(
+      screen.getByRole('combobox', { name: 'Campaign Name Language' }),
+    ).toHaveTextContent('Tamil');
+    expect(
+      screen.queryByRole('option', { name: 'Portuguese' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', { name: 'No languages available' }),
+    ).not.toBeInTheDocument();
+    expect(mockApiHandler.getAllLanguages).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows one translation pair and preserves values when switching languages', async () => {
+    render(<CampaignSetupPage />);
+
+    await screen.findByRole('heading', { name: 'New Campaign' });
+    const languageSelect = screen.getByRole('combobox', {
+      name: 'Campaign Name Language',
+    });
+    const englishHeading = await screen.findByLabelText(
+      'English certificate heading',
+    );
+    const englishSubheading = screen.getByLabelText(
+      'English certificate subheading',
+    );
+
+    expect(screen.getAllByLabelText(/certificate heading/)).toHaveLength(1);
+    expect(screen.getAllByLabelText(/certificate subheading/)).toHaveLength(1);
+    fireEvent.change(englishHeading, { target: { value: 'English heading' } });
+    fireEvent.change(englishSubheading, {
+      target: { value: 'English subheading' },
+    });
+
+    fireEvent.mouseDown(languageSelect);
+    fireEvent.click(await screen.findByRole('option', { name: 'Tamil' }));
+    expect(screen.getByLabelText('Tamil certificate heading')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Tamil certificate heading'), {
+      target: { value: 'Tamil heading' },
+    });
+    fireEvent.change(screen.getByLabelText('Tamil certificate subheading'), {
+      target: { value: 'Tamil subheading' },
+    });
+
+    fireEvent.mouseDown(languageSelect);
+    fireEvent.click(await screen.findByRole('option', { name: 'English' }));
+    expect(screen.getByLabelText('English certificate heading')).toHaveValue(
+      'English heading',
+    );
+    expect(screen.getByLabelText('English certificate subheading')).toHaveValue(
+      'English subheading',
+    );
   });
 
   it('blocks campaign setup when selected target audience has no students', async () => {

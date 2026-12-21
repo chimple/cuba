@@ -23,7 +23,7 @@ export type CertificateTitleTranslation = {
 };
 
 export type CertificateTitleTranslations = Record<
-  'en' | 'hi' | 'kn' | 'mr' | 'pt',
+  string,
   CertificateTitleTranslation
 >;
 
@@ -33,7 +33,7 @@ export type CampaignSetupFormState = {
   targetValue: string;
   learningPathCount: string;
   campaignName: string;
-  campaignNameLanguage?: keyof CertificateTitleTranslations;
+  campaignNameLanguage?: string;
   titleTranslations?: CertificateTitleTranslations;
   managerId: string;
   startDate: string;
@@ -72,11 +72,14 @@ export type ObjectiveGoalSectionProps = {
 export type CampaignDetailsSectionProps = {
   form: CampaignSetupFormState;
   managers: CampaignOption[];
+  languages: CampaignOption[];
+  loadingLanguages: boolean;
+  languageLoadError?: string;
   onTextChange: (
     field: CampaignSetupFormField,
   ) => CampaignSetupTextChangeHandler;
   onCertificateTitleTranslationChange: (
-    language: keyof CertificateTitleTranslations,
+    language: string,
     field: keyof CertificateTitleTranslation,
   ) => CampaignSetupTextChangeHandler;
   onSelectChange: CampaignSetupSelectChange;

@@ -15,7 +15,15 @@ import {
 const RESULT_BATCH_SIZE = 50;
 const RESULT_SYNC_LOG = '[RESULT_SYNC]';
 
-type PushResponse = PushMutationResponse;
+type PushResponse = {
+  error?: {
+    code?: string;
+    details?: string;
+    hint?: string;
+    message?: string;
+  } | null;
+  status?: number;
+};
 
 const formatResultSyncError = (error: unknown): string => {
   if (error instanceof Error) {
@@ -55,42 +63,19 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
       query: tablePushSync,
     });
     let res: any[] = [];
-    logSyncPush('queue_rows_initialized', res);
-    logSyncPush('queue_read_started');
     try {
       const queuedRows =
         (await this._db.query(tablePushSync, [currentAuthId])).values ?? [];
       res = queuedRows.filter((row) => row.table_name !== TABLES.Result);
-      if (res.length > 0) {
-        // Keep queued student payloads out of logs; table/action/time are enough to trace order.
-        logPushQueueRows(
-          'queue_query_result',
-          res,
-          tablePushSync,
-          queuedRows.length,
-        );
-      }
+      logger.info('🚀 ~ syncDB ~ tablePushSync:', res);
 
       this.updateDebugInfo(res.length, 0, 0); //update debug info
     } catch (error) {
-      logSyncPush('queue_query_failed', {
-        error: error instanceof Error ? error.message : String(error),
-      });
+      logger.error('🚀 ~ Api ~ syncDB ~ error:', error);
       await this.createSyncTables();
     }
     if (res && res.length) {
-      let queuePosition = 0;
       for (const data of res) {
-        queuePosition += 1;
-        // Queue payloads contain student data; diagnostics only include queue metadata.
-        const pushContext = {
-          queue_position: queuePosition,
-          queue_size: res.length,
-          table_name: data.table_name,
-          change_type: data.change_type,
-          queued_at: data.created_at,
-        };
-        logSyncPush('attempt_started', pushContext);
         const newData = JSON.parse(data.data);
         const mutate = await this._serverApi.mutate(
           data.change_type,
@@ -129,58 +114,19 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
             mutateMessage.includes('failed to fetch');
 
           if (networkError) {
-            logPushErrorMessage(
+            logger.warn(
               '🔁 Network error during push, will retry in next sync',
-              _currentUser?.id,
-              mutateStatus,
-              mutate?.error,
-            );
-            logPushResponse(
-              'request_failed',
-              pushContext,
-              _currentUser?.id,
-              mutate,
-              'network',
-              'retain_and_stop',
+              {
+                user_id: _currentUser?.id,
+                ...mutate?.error,
+              },
             );
             return false;
           }
           if (isDuplicateConflict || !isPermissionDenied) {
-            logSyncPush('duplicate_key_ignored');
-            if (isDuplicateConflict) {
-              logPushResponse(
-                'duplicate_conflict',
-                pushContext,
-                _currentUser?.id,
-                mutate,
-                'duplicate',
-                'remove_and_continue',
-              );
-            } else {
-              logPushResponse(
-                'response_discarded',
-                pushContext,
-                _currentUser?.id,
-                mutate,
-                'non_permission_api_error',
-                'remove_and_continue',
-              );
-            }
+            logger.info('🟢 Duplicate key ignored (already exists on server)');
           } else {
-            logPushErrorMessage(
-              '🔴 Real push error:',
-              _currentUser?.id,
-              mutateStatus,
-              mutate?.error,
-            );
-            logPushResponse(
-              'request_blocked',
-              pushContext,
-              _currentUser?.id,
-              mutate,
-              'permission',
-              'retain_and_stop',
-            );
+            logger.info('🔴 Real push error:', mutate?.error);
             return false;
           }
         }
@@ -188,7 +134,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
           `DELETE FROM push_sync_info WHERE id = ? AND table_name = ?`,
           [data.id, data.table_name],
         );
-        logSyncPush('queue_item_acknowledged', pushContext);
         if (mutate?.error && isPermissionDenied) {
           continue;
         }
@@ -197,9 +142,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
           [data.table_name, new Date().toISOString()],
         );
       }
-      logSyncPush('queue_complete', {
-        processed_count: res.length,
-      });
     }
     return true;
   }
