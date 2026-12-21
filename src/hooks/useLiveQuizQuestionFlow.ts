@@ -33,6 +33,8 @@ let audiosMap: { [key: string]: HTMLAudioElement } = {};
 let totalLessonScore = 0;
 let totalLessonTimeSpent = 0;
 let lessonCorrectMoves = 0;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type LiveQuizQuestionProps = {
   roomDoc?: TableTypes<'live_quiz_room'>;
@@ -568,13 +570,16 @@ export function useLiveQuizQuestionFlow({
       liveQuizConfig.data.length,
       LIVE_QUIZ_QUESTION_TIME - remainingTime,
     );
-    await api.updateLiveQuiz(
-      lessonId ?? roomDoc?.id ?? '',
-      student?.id!,
-      liveQuizConfig.data[currentQuestionIndex].question.id,
-      LIVE_QUIZ_QUESTION_TIME - remainingTime,
-      score,
-    );
+    const roomId = roomDoc?.id;
+    if (roomId && UUID_PATTERN.test(roomId)) {
+      await api.updateLiveQuiz(
+        roomId,
+        student?.id!,
+        liveQuizConfig.data[currentQuestionIndex].question.id,
+        LIVE_QUIZ_QUESTION_TIME - remainingTime,
+        score,
+      );
+    }
   };
 
   return {
