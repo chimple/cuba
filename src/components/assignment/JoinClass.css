@@ -102,6 +102,7 @@
 }
 
 .join-class-parent-container--prompt h2 {
+  margin: 0 0 6px;
   font-size: 20px;
   line-height: 22px;
   white-space: nowrap;
@@ -111,7 +112,7 @@
   overflow: visible;
 }
 .join-class-parent-container--prompt .join-class-container {
-  width: min(100%, 342px);
+  width: min(100%, 340px);
 }
 .join-class-parent-container--prompt .with-icon-input-wrapper {
   margin: 26px auto;
@@ -121,8 +122,11 @@
 }
 .join-class-parent-container--prompt .with-icon-input-box {
   box-sizing: border-box;
-  height: 47px;
+  height: 44px;
+  border: 0.5px solid #182a4f;
+  border-radius: 9px;
   padding: 5px 15px;
+  background: #fff;
 }
 .join-class-parent-container--prompt .with-icon-input-box:hover,
 .join-class-parent-container--prompt .with-icon-input-box:focus-within {
@@ -131,7 +135,7 @@
 .join-class-parent-container--prompt
   .with-icon-input-wrapper:not(.with-icon-input-wrapper--highlighted)
   .with-icon-input-box {
-  border-color: #94a3b8;
+  border-color: #182a4f;
 }
 .join-class-parent-container--prompt .with-icon-input-label {
   left: 15px;
@@ -167,10 +171,17 @@
   line-height: 50px;
 }
 
+@media (min-width: 800px) and (max-width: 1280px) and (min-height: 480px) and (max-aspect-ratio: 2/1) {
+  .join-class-parent-container--prompt .assignment-join-class-container-scroll {
+    transform: scale(1.08);
+    transform-origin: center;
+  }
+}
+
 .join-class-close-button {
   position: absolute;
-  right: 22px;
-  top: 19px;
+  right: 24px;
+  top: var(--class-enrollment-close-top, 16px);
   z-index: 3;
   display: grid;
   place-items: center;

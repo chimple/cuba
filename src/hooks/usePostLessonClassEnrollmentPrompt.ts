@@ -18,11 +18,22 @@ import { Util } from '../utility/util';
 
 const VIEWPORT_MARGIN = 16;
 
-const getEnrollmentScale = () =>
-  Math.min(
-    Math.max(window.innerWidth - VIEWPORT_MARGIN, 1) / 800,
-    Math.max(window.innerHeight - VIEWPORT_MARGIN, 1) / 360,
-  );
+const getEnrollmentLayout = () => {
+  const viewportWidth = Math.max(window.innerWidth, 1);
+  const viewportHeight = Math.max(window.innerHeight, 1);
+  const viewportScale = Math.min(viewportWidth / 800, viewportHeight / 360);
+  const scale =
+    viewportScale <= 1
+      ? viewportScale
+      : Math.min(
+          (viewportWidth - VIEWPORT_MARGIN) / 800,
+          (viewportHeight - VIEWPORT_MARGIN) / 360,
+        );
+
+  // Keep the close button near the viewport top while the form stays centered.
+  const closeTop = 16 - (viewportHeight / scale - 360) / 2;
+  return { scale, closeTop };
+};
 
 type UsePostLessonClassEnrollmentPromptOptions = {
   isRespectLidoLaunch: boolean;
@@ -43,7 +54,7 @@ export const usePostLessonClassEnrollmentPrompt = ({
   setShowDialogBox,
 }: UsePostLessonClassEnrollmentPromptOptions) => {
   const [showEnrollmentPrompt, setShowEnrollmentPrompt] = useState(false);
-  const [enrollmentScale, setEnrollmentScale] = useState(getEnrollmentScale);
+  const [enrollmentLayout, setEnrollmentLayout] = useState(getEnrollmentLayout);
   const dispatch = useAppDispatch();
   const promptState = useAppSelector((state) => state.classEnrollmentPrompt);
   const classEnrollmentPromptConfig =
@@ -54,9 +65,9 @@ export const usePostLessonClassEnrollmentPrompt = ({
   const continuingRef = useRef(false);
 
   useEffect(() => {
-    const updateScale = () => setEnrollmentScale(getEnrollmentScale());
-    window.addEventListener('resize', updateScale);
-    return () => window.removeEventListener('resize', updateScale);
+    const updateLayout = () => setEnrollmentLayout(getEnrollmentLayout());
+    window.addEventListener('resize', updateLayout);
+    return () => window.removeEventListener('resize', updateLayout);
   }, []);
 
   const continueAfterLesson = () => {
@@ -150,7 +161,8 @@ export const usePostLessonClassEnrollmentPrompt = ({
   };
 
   return {
-    enrollmentScale,
+    enrollmentCloseTop: enrollmentLayout.closeTop,
+    enrollmentScale: enrollmentLayout.scale,
     finishEnrollmentPrompt,
     handleGoalsContinue,
     showEnrollmentPrompt,
