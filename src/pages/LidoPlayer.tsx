@@ -75,6 +75,7 @@ const LidoPlayer: FC = () => {
   onFirstActivityPresentedRef.current = onFirstActivityPresented;
   const [isPlayerLoaded, setIsPlayerLoaded] = useState(false);
   const {
+    enrollmentCloseTop,
     enrollmentScale,
     finishEnrollmentPrompt,
     handleGoalsContinue,
@@ -204,6 +205,7 @@ const LidoPlayer: FC = () => {
           style={
             {
               '--class-enrollment-scale': enrollmentScale,
+              '--class-enrollment-close-top': `${enrollmentCloseTop}px`,
             } as React.CSSProperties
           }
         >
