@@ -9,7 +9,9 @@ const ATTENTION_CLASS = 'join-class-input--attention';
 export const getInputAttentionClasses = (
   fullName: string | undefined,
   inviteCode: string | undefined,
+  hasError = false,
 ): InputAttentionClasses => {
+  if (hasError) return { fullName: '', inviteCode: '' };
   const nameEmpty = !fullName?.trim();
   const codeEmpty = !inviteCode?.trim();
   return {
@@ -45,7 +47,16 @@ const JoinClass = (props: JoinClassProps) => {
     t,
   } = viewProps;
 
-  const attentionClasses = getInputAttentionClasses(fullName, inviteCode);
+  const trimmedName = fullName.trim();
+  const hasNameError =
+    trimmedName.length > 0 &&
+    trimmedName.length < 3 &&
+    fullName !== currentStudentName;
+  const attentionClasses = getInputAttentionClasses(
+    fullName,
+    inviteCode,
+    hasNameError || Boolean(error),
+  );
 
   return (
     <div
