@@ -562,6 +562,7 @@ export const useLidoPlayerController = () => {
     lessonId,
     onFirstActivityPresented,
     playerLanguage,
+    presentToast,
     push,
     scoreCardProgressState,
     setIsLoading,
