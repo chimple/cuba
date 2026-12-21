@@ -104,9 +104,10 @@ export interface ServiceApiContentCatalog {
     localeId?: string | null,
   ): Promise<{ lido_common_audio_url: string | null } | null>;
 
+  // Omit frameworkId only when PAL_ONLY needs every grade in the subject.
   getDomainsBySubjectAndFramework(
     subjectId: string,
-    frameworkId: string,
+    frameworkId?: string,
   ): Promise<TableTypes<'domain'>[]>;
 
   getCompetenciesByDomainIds(

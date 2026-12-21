@@ -32,6 +32,129 @@ const buildLearningPath = (
 });
 
 describe('usePathwaySVG stale lesson cleanup', () => {
+  test('removes an unassigned lido assessment from a course without a framework', async () => {
+    const assessmentLesson: LessonNode = {
+      lesson_id: 'lido-assessment-lesson',
+      chapter_id: 'chapter-1',
+      is_assessment: true,
+      isPlayed: false,
+    };
+
+    const result = await sanitizeLearningPathCourse({
+      course: buildCourse({ path: [assessmentLesson] }),
+      getCachedLesson: jest.fn().mockResolvedValue({
+        id: assessmentLesson.lesson_id,
+        plugin_type: 'lido_assessment',
+      }),
+      resolveNextLesson: jest.fn().mockResolvedValue(null),
+    });
+
+    expect(result.updated).toBe(true);
+    expect(result.course.path).toEqual([]);
+  });
+
+  test('keeps an assigned lido assessment even without a framework', async () => {
+    const assignedAssessment: LessonNode = {
+      lesson_id: 'assigned-lido-assessment',
+      assignment_id: 'assignment-1',
+      chapter_id: 'chapter-1',
+      is_assessment: true,
+      isPlayed: false,
+    };
+
+    const result = await sanitizeLearningPathCourse({
+      course: buildCourse({ path: [assignedAssessment] }),
+      getCachedLesson: jest.fn().mockResolvedValue({
+        id: assignedAssessment.lesson_id,
+        plugin_type: 'lido_assessment',
+      }),
+      resolveNextLesson: jest.fn().mockResolvedValue(null),
+    });
+
+    expect(result.updated).toBe(false);
+    expect(result.course.path).toEqual([assignedAssessment]);
+  });
+
+  test('keeps a course when only its unassigned assessment remains', async () => {
+    const invalidAssessment: LessonNode = {
+      lesson_id: 'invalid-assessment',
+      chapter_id: 'chapter-1',
+      is_assessment: true,
+      isPlayed: false,
+    };
+    const validLesson: LessonNode = {
+      lesson_id: 'valid-lesson',
+      chapter_id: 'chapter-2',
+      is_assessment: false,
+      isPlayed: false,
+    };
+
+    const result = await ensurePlayableLearningPath({
+      learningPath: buildLearningPath([
+        buildCourse({
+          course_id: 'course-without-framework',
+          path: [invalidAssessment],
+        }),
+        buildCourse({
+          course_id: 'valid-course',
+          framework_id: 'framework-valid',
+          path: [validLesson],
+        }),
+      ]),
+      getCachedLesson: jest
+        .fn()
+        .mockImplementation(async (lessonId: string) =>
+          lessonId === invalidAssessment.lesson_id
+            ? { id: lessonId, plugin_type: 'lido_assessment' }
+            : { id: lessonId, plugin_type: 'lido' },
+        ),
+      resolveNextLesson: jest.fn().mockResolvedValue(null),
+    });
+
+    expect(result.updated).toBe(true);
+    expect(result.learningPath.courses.courseList).toHaveLength(2);
+    expect(result.learningPath.courses.courseList[0].course_id).toBe(
+      'course-without-framework',
+    );
+    expect(result.learningPath.courses.courseList[0].path).toEqual([]);
+    expect(result.learningPath.courses.currentCourseIndex).toBe(0);
+    expect(result.currentCourse?.course_id).toBe('course-without-framework');
+  });
+
+  test('keeps an already-empty NULL-framework course in the Home pathway', async () => {
+    const result = await ensurePlayableLearningPath({
+      learningPath: buildLearningPath([
+        buildCourse({
+          course_id: 'empty-course-without-framework',
+          path: [],
+        }),
+        buildCourse({
+          course_id: 'valid-course',
+          framework_id: 'framework-valid',
+          path: [
+            {
+              lesson_id: 'valid-lesson',
+              chapter_id: 'chapter-2',
+              is_assessment: false,
+              isPlayed: false,
+            },
+          ],
+        }),
+      ]),
+      getCachedLesson: jest.fn().mockResolvedValue(null),
+      resolveNextLesson: jest.fn().mockResolvedValue(null),
+    });
+
+    expect(result.updated).toBe(false);
+    expect(result.learningPath.courses.courseList).toHaveLength(2);
+    expect(result.learningPath.courses.courseList[0].course_id).toBe(
+      'empty-course-without-framework',
+    );
+    expect(result.currentCourse?.course_id).toBe(
+      'empty-course-without-framework',
+    );
+  });
+
   test('rebuilds a course after removing stale active lessons', async () => {
     const staleLessonNode: LessonNode = {
       lesson_id: 'deleted-lesson',
@@ -61,6 +184,7 @@ describe('usePathwaySVG stale lesson cleanup', () => {
       [
         buildCourse({
           course_id: 'course-stale',
+          framework_id: 'framework-stale',
           path: [
             {
               lesson_id: 'deleted-lesson',

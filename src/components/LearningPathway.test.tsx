@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import LearningPathway from './LearningPathway';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { Util } from '../utility/util';
@@ -246,6 +246,60 @@ describe('LearningPathway', () => {
         expect.objectContaining({ mode: LEARNING_PATHWAY_MODE.FULL_ADAPTIVE }),
       );
     });
+  });
+
+  test('uses learning-pathway-mode when it selects PAL only', async () => {
+    const getFeatureValue = jest.fn(() => LEARNING_PATHWAY_MODE.PAL_ONLY);
+    (useGrowthBook as jest.Mock).mockReturnValue({
+      ready: true,
+      getAttributes: () => ({}),
+      setAttributes: jest.fn(),
+      getFeatureValue,
+    });
+    render(<LearningPathway />);
+
+    await waitFor(() => {
+      expect(getFeatureValue).toHaveBeenCalledWith(
+        'learning-pathway-mode',
+        LEARNING_PATHWAY_MODE.DISABLED,
+      );
+      expect(getPath).toHaveBeenCalledWith(
+        expect.objectContaining({ mode: LEARNING_PATHWAY_MODE.PAL_ONLY }),
+      );
+      expect(localStorage.getItem(CURRENT_PATHWAY_MODE)).toBe(
+        LEARNING_PATHWAY_MODE.PAL_ONLY,
+      );
+    });
+  });
+
+  test('updates the pathway when GrowthBook changes the mode while open', async () => {
+    let selectedMode: string = LEARNING_PATHWAY_MODE.DISABLED;
+    let notifyChange: (() => void) | undefined;
+    (useGrowthBook as jest.Mock).mockReturnValue({
+      ready: true,
+      getAttributes: () => ({}),
+      setAttributes: jest.fn(),
+      getFeatureValue: jest.fn(() => selectedMode),
+      subscribe: jest.fn((callback: () => void) => {
+        notifyChange = callback;
+        return jest.fn();
+      }),
+    });
+    render(<LearningPathway />);
+    await waitFor(() =>
+      expect(getPath).toHaveBeenCalledWith(
+        expect.objectContaining({ mode: LEARNING_PATHWAY_MODE.DISABLED }),
+      ),
+    );
+
+    selectedMode = LEARNING_PATHWAY_MODE.PAL_ONLY;
+    act(() => notifyChange?.());
+
+    await waitFor(() =>
+      expect(getPath).toHaveBeenCalledWith(
+        expect.objectContaining({ mode: LEARNING_PATHWAY_MODE.PAL_ONLY }),
+      ),
+    );
   });
 
   test('does not call getPath when growthbook is not ready', async () => {

@@ -2,10 +2,12 @@ import { act, renderHook } from '@testing-library/react';
 import {
   getLastPlayedLesson,
   getNextFromList,
+  consolidatePalEnabledCourses,
   recommendNextLesson,
   sortCoursesByStudentLanguage,
   useLearningPath,
 } from './useLearningPath';
+import type { LearningPath } from './useLearningPath';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { Util } from '../utility/util';
 import { schoolUtil } from '../utility/schoolUtil';
@@ -23,6 +25,7 @@ jest.mock('../utility/schoolUtil');
 jest.mock('../utility/palUtil', () => ({
   palUtil: {
     getPalLessonPathForCourse: jest.fn(),
+    getInitialLessonForCourse: jest.fn(),
   },
 }));
 jest.mock('../growthbook/Growthbook', () => ({
@@ -40,6 +43,9 @@ const mockApi = {
   getSubjectLessonsBySubjectId: jest.fn(),
   getChaptersForCourse: jest.fn(),
   getLessonsForChapter: jest.fn(),
+  getStudentResult: jest.fn(),
+  getCourse: jest.fn(),
+  getSubject: jest.fn(),
   updateLearningPath: jest.fn(),
   getLanguageWithId: jest.fn(),
 };
@@ -68,9 +74,41 @@ describe('useLearningPath features used by Home tab', () => {
     mockApi.getSubjectLessonsBySubjectId.mockResolvedValue(null);
     mockApi.getChaptersForCourse.mockResolvedValue([]);
     mockApi.getLessonsForChapter.mockResolvedValue([]);
+    mockApi.getStudentResult.mockResolvedValue([]);
+    mockApi.getCourse.mockResolvedValue(undefined);
+    mockApi.getSubject.mockResolvedValue({ name: 'English' });
+    (palUtil.getInitialLessonForCourse as jest.Mock).mockResolvedValue(
+      undefined,
+    );
     mockApi.updateLearningPath.mockResolvedValue(undefined);
     mockApi.getLanguageWithId.mockResolvedValue(undefined);
     localStorage.clear();
+  });
+
+  test('skips unassigned assessment for a course without a framework and uses a regular lesson', async () => {
+    mockApi.getSubjectLessonsBySubjectId.mockResolvedValue({
+      id: 'asmt-doc-without-framework',
+      lesson_id: 'assessment-lesson-without-framework',
+    });
+    mockApi.getChaptersForCourse.mockResolvedValue([{ id: 'chapter-1' }]);
+    mockApi.getLessonsForChapter.mockResolvedValue([
+      { id: 'regular-lesson-1' },
+    ]);
+
+    const next = await recommendNextLesson({
+      student: { id: 'stu-1' },
+      course: { id: 'c1', subject_id: 's1', framework_id: null },
+      mode: LEARNING_PATHWAY_MODE.ASSESSMENT_ONLY,
+    });
+
+    expect(next).toEqual({
+      lesson_id: 'regular-lesson-1',
+      chapter_id: 'chapter-1',
+      source: SOURCE.LEARNING_PATHWAY_HOME_NO_PAL,
+      is_assessment: false,
+      isPlayed: false,
+    });
+    expect(mockApi.getSubjectLessonsBySubjectId).not.toHaveBeenCalled();
   });
 
   test('prefers the student-language math course when old English math is still attached', async () => {
@@ -163,6 +201,149 @@ describe('useLearningPath features used by Home tab', () => {
       'c1',
     ]);
     expect(parsed.courses.currentCourseIndex).toBe(1);
+  });
+
+  test('switching an existing student to PAL only keeps their selected course and uses PAL history', async () => {
+    const existingPath = {
+      courses: {
+        currentCourseIndex: 1,
+        courseList: [
+          { course_id: 'c1', path: [], completedPath: 0 },
+          { course_id: 'c2', path: [], completedPath: 1 },
+        ],
+      },
+      pathMode: LEARNING_PATHWAY_MODE.ASSESSMENT_ONLY,
+    };
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'stu-1',
+      learning_path: JSON.stringify(existingPath),
+    });
+    mockApi.getStudentResult.mockResolvedValue([
+      { course_id: 'c1', lesson_id: 'old-1' },
+      { course_id: 'c2', lesson_id: 'old-2' },
+    ]);
+    (palUtil.getPalLessonPathForCourse as jest.Mock).mockResolvedValue({
+      lesson_id: 'pal-lesson',
+      skill_id: 'pal-skill',
+    });
+
+    const { result } = renderHook(() => useLearningPath());
+    let path: LearningPath | undefined;
+    await act(async () => {
+      path = await result.current.getPath({
+        courses: [
+          { id: 'c1', subject_id: 's1', framework_id: 'f1' },
+          { id: 'c2', subject_id: 's2', framework_id: 'f2' },
+        ],
+        mode: LEARNING_PATHWAY_MODE.PAL_ONLY,
+      });
+    });
+
+    expect(path?.courses.currentCourseIndex).toBe(1);
+    expect(path?.courses.courseList[1].completedPath).toBe(1);
+    expect(path?.courses.courseList[1].path[0].lesson_id).toBe('pal-lesson');
+    expect(mockApi.getSubjectLessonsBySubjectId).not.toHaveBeenCalled();
+  });
+
+  test('switching from full adaptive preserves an existing active PAL node', async () => {
+    const activeLesson = {
+      lesson_id: 'current-pal-lesson',
+      skill_id: 'current-skill',
+      source: SOURCE.LEARNING_PATHWAY_HOME_PAL,
+      is_assessment: false,
+      isPlayed: false,
+    };
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'stu-1',
+      learning_path: JSON.stringify({
+        courses: {
+          currentCourseIndex: 0,
+          courseList: [
+            {
+              path_id: 'existing-path',
+              course_id: 'c1',
+              path: [activeLesson],
+              completedPath: 4,
+            },
+          ],
+        },
+        pathMode: LEARNING_PATHWAY_MODE.FULL_ADAPTIVE,
+      }),
+    });
+    mockApi.getStudentResult.mockResolvedValue([{ course_id: 'c1' }]);
+    (palUtil.getPalLessonPathForCourse as jest.Mock).mockResolvedValue({
+      lesson_id: 'different-recommendation',
+    });
+
+    const { result } = renderHook(() => useLearningPath());
+    let path: LearningPath | undefined;
+    await act(async () => {
+      path = await result.current.getPath({
+        courses: [{ id: 'c1', subject_id: 's1', framework_id: 'f1' }],
+        mode: LEARNING_PATHWAY_MODE.PAL_ONLY,
+      });
+    });
+
+    expect(path?.courses.courseList[0].path_id).toBe('existing-path');
+    expect(path?.courses.courseList[0].path).toEqual([activeLesson]);
+    expect(path?.courses.courseList[0].completedPath).toBe(4);
+  });
+
+  test('preserves the selected PAL node when grade consolidation changes the course ID', async () => {
+    const activeLesson = {
+      lesson_id: 'grade-2-pal-lesson',
+      skill_id: 'grade-2-skill',
+      source: SOURCE.LEARNING_PATHWAY_HOME_PAL,
+      is_assessment: false,
+      isPlayed: false,
+    };
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'stu-1',
+      learning_path: JSON.stringify({
+        courses: {
+          currentCourseIndex: 1,
+          courseList: [
+            {
+              path_id: 'other-path',
+              course_id: 'other',
+              subject_id: 'other-subject',
+              path: [],
+              completedPath: 0,
+            },
+            {
+              path_id: 'grade-2-path',
+              course_id: 'english-g2',
+              subject_id: 'english',
+              path: [activeLesson],
+              completedPath: 4,
+            },
+          ],
+        },
+        pathMode: LEARNING_PATHWAY_MODE.FULL_ADAPTIVE,
+      }),
+    });
+
+    const { result } = renderHook(() => useLearningPath());
+    let path: LearningPath | undefined;
+    await act(async () => {
+      path = await result.current.getPath({
+        courses: [
+          { id: 'other', subject_id: 'other-subject' },
+          {
+            id: 'english-g1',
+            subject_id: 'english',
+            framework_id: 'f1',
+            is_pal_consolidated: true,
+          },
+        ],
+        mode: LEARNING_PATHWAY_MODE.PAL_ONLY,
+      });
+    });
+
+    expect(path?.courses.currentCourseIndex).toBe(1);
+    expect(path?.courses.courseList[1].path_id).toBe('grade-2-path');
+    expect(path?.courses.courseList[1].path).toEqual([activeLesson]);
+    expect(path?.courses.courseList[1].completedPath).toBe(4);
   });
 
   test('continues pending assessment after class join in full adaptive mode', async () => {
@@ -402,6 +583,159 @@ describe('useLearningPath features used by Home tab', () => {
       is_assessment: false,
       isPlayed: false,
     });
+  });
+
+  test('PAL only starts at the grade-aware entry lesson without querying assessments or PAL', async () => {
+    (palUtil.getInitialLessonForCourse as jest.Mock).mockResolvedValue({
+      lesson_id: 'grade-lesson',
+      skill_id: 'grade-skill',
+      chapter_id: 'grade-chapter',
+    });
+
+    const next = await recommendNextLesson({
+      student: { id: 'stu-1' },
+      course: { id: 'c1', subject_id: 's1', framework_id: 'f1' },
+      mode: LEARNING_PATHWAY_MODE.PAL_ONLY,
+    });
+
+    expect(next).toEqual({
+      lesson_id: 'grade-lesson',
+      chapter_id: 'grade-chapter',
+      skill_id: 'grade-skill',
+      source: SOURCE.LEARNING_PATHWAY_HOME_PAL,
+      is_assessment: false,
+      isPlayed: false,
+    });
+    expect(palUtil.getInitialLessonForCourse).toHaveBeenCalledWith(
+      'stu-1',
+      'c1',
+      undefined,
+    );
+    expect(mockApi.getSubjectLessonsBySubjectId).not.toHaveBeenCalled();
+    expect(palUtil.getPalLessonPathForCourse).not.toHaveBeenCalled();
+  });
+
+  test('PAL only recommends from course history, including for existing students', async () => {
+    mockApi.getStudentResult.mockResolvedValue([
+      { course_id: 'other-course' },
+      { course_id: 'c1', lesson_id: 'lesson-1' },
+    ]);
+    (palUtil.getPalLessonPathForCourse as jest.Mock).mockResolvedValue({
+      lesson_id: 'adaptive-lesson',
+      chapter_id: 'adaptive-chapter',
+      skill_id: 'skill-2',
+    });
+
+    const next = await recommendNextLesson({
+      student: { id: 'stu-1' },
+      course: { id: 'c1', subject_id: 's1', framework_id: 'f1' },
+      mode: LEARNING_PATHWAY_MODE.PAL_ONLY,
+    });
+
+    expect(next?.lesson_id).toBe('adaptive-lesson');
+    expect(next?.skill_id).toBe('skill-2');
+    expect(mockApi.getChaptersForCourse).not.toHaveBeenCalled();
+    expect(mockApi.getSubjectLessonsBySubjectId).not.toHaveBeenCalled();
+    expect(palUtil.getPalLessonPathForCourse).toHaveBeenCalledWith(
+      'c1',
+      'stu-1',
+    );
+  });
+
+  test('consolidated PAL course recognizes results from another grade of the subject', async () => {
+    mockApi.getStudentResult.mockResolvedValue([
+      { course_id: 'english-g2', lesson_id: 'played-grade-2-lesson' },
+    ]);
+    mockApi.getCourse.mockResolvedValue({
+      id: 'english-g2',
+      subject_id: 'english',
+    });
+    (palUtil.getPalLessonPathForCourse as jest.Mock).mockResolvedValue({
+      lesson_id: 'next-pal-lesson',
+      skill_id: 'next-skill',
+    });
+
+    const next = await recommendNextLesson({
+      student: { id: 'stu-1' },
+      course: {
+        id: 'english-g1',
+        subject_id: 'english',
+        framework_id: 'f1',
+        is_pal_consolidated: true,
+      },
+      mode: LEARNING_PATHWAY_MODE.PAL_ONLY,
+    });
+
+    expect(next?.lesson_id).toBe('next-pal-lesson');
+    expect(palUtil.getInitialLessonForCourse).not.toHaveBeenCalled();
+    expect(mockApi.getCourse).toHaveBeenCalledWith('english-g2');
+  });
+
+  test('PAL only does not fall back to a linear lesson when PAL has no candidate', async () => {
+    mockApi.getStudentResult.mockResolvedValue([{ course_id: 'c1' }]);
+    (palUtil.getPalLessonPathForCourse as jest.Mock).mockResolvedValue(
+      undefined,
+    );
+
+    const next = await recommendNextLesson({
+      student: { id: 'stu-1' },
+      course: { id: 'c1', subject_id: 's1', framework_id: 'f1' },
+      mode: LEARNING_PATHWAY_MODE.PAL_ONLY,
+    });
+
+    expect(next).toBeNull();
+    expect(mockApi.getChaptersForCourse).not.toHaveBeenCalled();
+    expect(mockApi.getSubjectLessonsBySubjectId).not.toHaveBeenCalled();
+  });
+
+  test('PAL only keeps teacher assessments ahead of its first lesson', async () => {
+    mockApi.getLatestAssessmentGroup.mockResolvedValue([
+      { id: 'assignment-1', lesson_id: 'assigned-lesson' },
+    ]);
+
+    const next = await recommendNextLesson({
+      student: { id: 'stu-1' },
+      course: { id: 'c1', subject_id: 's1', framework_id: 'f1' },
+      mode: LEARNING_PATHWAY_MODE.PAL_ONLY,
+      classId: 'class-1',
+    });
+
+    expect(next?.assignment_id).toBe('assignment-1');
+    expect(mockApi.getStudentResult).not.toHaveBeenCalled();
+    expect(mockApi.getSubjectLessonsBySubjectId).not.toHaveBeenCalled();
+  });
+
+  test('PAL only consolidates supported grades and leaves other courses separate', async () => {
+    const courses = [
+      {
+        id: 'g1',
+        name: 'English G1',
+        subject_id: 'english',
+        framework_id: 'f1',
+      },
+      {
+        id: 'g2',
+        name: 'English G2',
+        subject_id: 'english',
+        framework_id: 'f2',
+      },
+      {
+        id: 'other',
+        name: 'Other G1',
+        subject_id: 'other',
+        framework_id: null,
+      },
+    ] as TableTypes<'course'>[];
+
+    const consolidated = await consolidatePalEnabledCourses(
+      courses,
+      LEARNING_PATHWAY_MODE.PAL_ONLY,
+    );
+
+    expect(consolidated.map((course) => course.id)).toEqual(['g1', 'other']);
+    expect(consolidated[0].pathway_display_name).toBe('English');
+    expect(consolidated[0].is_pal_consolidated).toBe(true);
+    expect(consolidated[1].is_pal_consolidated).toBeUndefined();
   });
 
   test('skips assessment recommendation when rebuilding after assessment termination', async () => {
@@ -827,7 +1161,7 @@ describe('useLearningPath features used by Home tab', () => {
     ]);
   });
 
-  test('preserves played assessment nodes when syncing an assessment-only course without a pending node', async () => {
+  test('does not add an unassigned assessment when syncing a framework-less course', async () => {
     const existingPath = {
       courses: {
         currentCourseIndex: 0,
@@ -901,20 +1235,8 @@ describe('useLearningPath features used by Home tab', () => {
       (course) => course.course_id === 'class-math-course',
     );
 
-    expect(classMathPath?.path).toEqual([
-      {
-        lesson_id: 'math-assessment-1',
-        is_assessment: true,
-        isPlayed: true,
-      },
-      {
-        lesson_id: 'math-assessment-2',
-        chapter_id: undefined,
-        source: SOURCE.INITIAL_ASSESSMENT,
-        is_assessment: true,
-        isPlayed: false,
-      },
-    ]);
+    expect(classMathPath?.path).toEqual([]);
+    expect(mockApi.getSubjectLessonsBySubjectId).not.toHaveBeenCalled();
   });
 
   test('marks only PAL recommended lessons with PAL source', async () => {

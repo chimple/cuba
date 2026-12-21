@@ -1803,7 +1803,7 @@ export class OneRosterApi implements ServiceApi {
 
   getDomainsBySubjectAndFramework(
     subjectId: string,
-    frameworkId: string,
+    frameworkId?: string,
   ): Promise<TableTypes<'domain'>[]> {
     throw new Error('Method not implemented.');
   }

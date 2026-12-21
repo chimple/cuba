@@ -13,11 +13,8 @@ import {
   LEARNING_PATHWAY_MODE,
   CURRENT_PATHWAY_MODE,
   COURSE_CHANGED,
-  EVENTS,
 } from '../common/constants';
 import { useGrowthBook } from '@growthbook/growthbook-react';
-import { v4 as uuidv4 } from 'uuid';
-import { updateLocalAttributes, useGbContext } from '../growthbook/Growthbook';
 import {
   consolidatePalEnabledCourses,
   sortCoursesByStudentLanguage,
@@ -30,10 +27,7 @@ const LearningPathway: React.FC<{
   showUnlockPending?: boolean;
 }> = ({ isLessonReturn = false, showUnlockPending = false }) => {
   const api = ServiceConfig.getI().apiHandler;
-  const [from, setFrom] = useState<number>(0);
-  const [to, setTo] = useState<number>(0);
   const gb = useGrowthBook();
-  const { setGbUpdated } = useGbContext();
 
   const [mode, setMode] = useState<string>(LEARNING_PATHWAY_MODE.DISABLED);
   const [isModeResolved, setIsModeResolved] = useState(false);
@@ -90,14 +84,18 @@ const LearningPathway: React.FC<{
       student_id: student.id,
       school_ids: freshSchoolIds,
     });
-    const resolvedMode = gb.getFeatureValue(
-      'learning-pathway-mode',
-      LEARNING_PATHWAY_MODE.DISABLED,
-    ) as string;
-    setMode(resolvedMode);
-    localStorage.setItem(CURRENT_PATHWAY_MODE, resolvedMode);
-    setIsModeResolved(true);
-  }, [gb?.ready, student?.id]);
+    const resolveMode = () => {
+      const resolvedMode = gb.getFeatureValue(
+        'learning-pathway-mode',
+        LEARNING_PATHWAY_MODE.DISABLED,
+      ) as string;
+      setMode(resolvedMode);
+      localStorage.setItem(CURRENT_PATHWAY_MODE, resolvedMode);
+      setIsModeResolved(true);
+    };
+    resolveMode();
+    return gb.subscribe?.(resolveMode);
+  }, [gb, gb?.ready, student?.id]);
 
   /* -----------------------------------
    * 3️⃣ Fetch path
@@ -169,8 +167,6 @@ const LearningPathway: React.FC<{
       );
       const latestStarsMap = latestStarsJson ? JSON.parse(latestStarsJson) : {};
       const totalStars = parseInt(latestStarsMap[currentStudent.id] || '0', 10);
-      setFrom(totalStars);
-      setTo(totalStars);
       return totalStars;
     }
 
@@ -191,11 +187,6 @@ const LearningPathway: React.FC<{
     if (localStorageStars < studentStars) {
       storedStarsMap[currentStudent.id] = studentStars;
       localStorage.setItem(STARS_COUNT, JSON.stringify(storedStarsMap));
-      setFrom(localStorageStars);
-      setTo(studentStars);
-    } else {
-      setFrom(studentStars);
-      setTo(studentStars);
     }
 
     if (latestLocalStars <= dbStars) {

@@ -155,12 +155,12 @@ export class SqliteApiPal extends SqliteApiWhatsApp {
 
   async getDomainsBySubjectAndFramework(
     subjectId: string,
-    frameworkId: string,
+    frameworkId?: string,
   ): Promise<TableTypes<'domain'>[]> {
     await this.ensureInitialized();
     const res = await this._db?.query(
-      `select * from ${TABLES.Domain} where subject_id = ? and framework_id = ? and (is_deleted = 0)`,
-      [subjectId, frameworkId],
+      `select * from ${TABLES.Domain} where subject_id = ? ${frameworkId ? 'and framework_id = ?' : ''} and (is_deleted = 0)`,
+      frameworkId ? [subjectId, frameworkId] : [subjectId],
     );
     return res?.values ?? [];
   }

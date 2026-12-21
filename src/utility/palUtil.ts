@@ -9,12 +9,18 @@ import {
   recommendNextSkill,
   updateAbilities,
 } from '@chimple/palau-recommendation';
-import { COURSES, TableTypes } from '../common/constants';
+import {
+  COURSES,
+  CURRENT_PATHWAY_MODE,
+  LEARNING_PATHWAY_MODE,
+  TableTypes,
+} from '../common/constants';
 import { ServiceConfig } from '../services/ServiceConfig';
 import {
   getPalBlendWeightsForSubject,
   getPalLearningRatesForSubject,
 } from './palConfig';
+import { getInitialPalLessonForCourse } from './palInitialLesson';
 
 type AbilityKeys = 'skill' | 'outcome' | 'competency' | 'domain' | 'subject';
 
@@ -22,26 +28,45 @@ type ResultAbilityMap = {
   [K in AbilityKeys]: Map<string, { ability: number; timestamp: number }>;
 };
 
+type PalGraphScope = 'subject' | 'framework';
+
 export class palUtil {
   private static abilityGraphCache: Map<
     string,
     { abilityState: AbilityState; graph: DependencyGraph | undefined }
   > = new Map();
 
+  private static getGraphScope(): PalGraphScope {
+    return localStorage.getItem(CURRENT_PATHWAY_MODE) ===
+      LEARNING_PATHWAY_MODE.PAL_ONLY
+      ? 'subject'
+      : 'framework';
+  }
+
+  private static getAbilityCacheKey(
+    studentId: string,
+    courseId: string,
+    scope: PalGraphScope,
+  ): string {
+    return `${studentId}:${courseId}:${scope}`;
+  }
+
   public static async getAbilityStateAndGraph(
     studentId: string,
     courseId: string,
+    scope: PalGraphScope = this.getGraphScope(),
   ): Promise<{
     abilityState: AbilityState;
     graph: DependencyGraph | undefined;
   }> {
-    const cacheKey = `${studentId}:${courseId}`;
+    const cacheKey = this.getAbilityCacheKey(studentId, courseId, scope);
     const cached = this.abilityGraphCache.get(cacheKey);
     if (cached) return cached;
 
     const built = await this.buildAbilityStateAndGraphForCourse(
       studentId,
       courseId,
+      scope,
     );
     this.abilityGraphCache.set(cacheKey, built);
     return built;
@@ -50,6 +75,7 @@ export class palUtil {
   public static async buildAbilityStateAndGraphForCourse(
     studentId: string,
     courseId: string,
+    scope: PalGraphScope = this.getGraphScope(),
   ): Promise<{
     abilityState: AbilityState;
     graph: DependencyGraph | undefined;
@@ -64,7 +90,7 @@ export class palUtil {
 
     const domains = await api.getDomainsBySubjectAndFramework(
       course.subject_id,
-      course.framework_id,
+      scope === 'subject' ? undefined : course.framework_id,
     );
     if (!domains.length) return { abilityState: emptyState, graph: undefined };
 
@@ -385,6 +411,23 @@ export class palUtil {
     return entry;
   }
 
+  public static async getInitialLessonForCourse(
+    studentId: string,
+    courseId: string,
+    classId?: string,
+  ): Promise<
+    { lesson_id: string; skill_id: string; chapter_id?: string } | undefined
+  > {
+    return getInitialPalLessonForCourse({
+      studentId,
+      courseId,
+      classId,
+      getLanguageCode: (id) => this.getSkillLessonLanguageCodeForCourse(id),
+      getChapterId: (id, lessonId) =>
+        this.getChapterIdForLessonInCourse(id, lessonId),
+    });
+  }
+
   private static async getChapterIdForLessonInCourse(
     courseId: string,
     lessonId: string,
@@ -482,10 +525,12 @@ export class palUtil {
     subject_ability?: number;
   }> {
     const { studentId, courseId, skillId, outcomes } = params;
-    const cacheKey = `${studentId}:${courseId}`;
+    const scope = this.getGraphScope();
+    const cacheKey = this.getAbilityCacheKey(studentId, courseId, scope);
     const { abilityState, graph } = await this.getAbilityStateAndGraph(
       studentId,
       courseId,
+      scope,
     );
 
     if (!graph) {
@@ -517,6 +562,15 @@ export class palUtil {
       });
     }
 
+    // A later mode switch must rebuild the other graph from saved results.
+    this.abilityGraphCache.delete(
+      this.getAbilityCacheKey(
+        studentId,
+        courseId,
+        scope === 'subject' ? 'framework' : 'subject',
+      ),
+    );
+
     const skillNode = graph.skills.find((s) => s.id === skillId);
     const outcomeId = skillNode?.outcomeId;
     const competencyId = skillNode?.competencyId;
@@ -540,49 +594,5 @@ export class palUtil {
         ? newAbilityState.subject?.[subjectId]
         : undefined,
     };
-  }
-  /**
-   * Section 1: Assessment Selection Logic (Cold Start)
-   * Triggered when a user has no history for a course.
-   */
-  public static async getInitialAssessmentLessons(
-    subjectId: string,
-  ): Promise<any[]> {
-    const api = ServiceConfig.getI().apiHandler;
-
-    // 1. Query subject_lesson for the subject_id
-    const allSubjectLessons = await api.getSubjectLessonsBySubjectId(subjectId);
-
-    // Safety check
-    if (
-      !allSubjectLessons ||
-      !Array.isArray(allSubjectLessons) ||
-      allSubjectLessons.length === 0
-    ) {
-      return [];
-    }
-
-    // 2. Identify all distinct set_number values
-    const distinctSets = [
-      ...new Set(
-        allSubjectLessons
-          .map((l: any) => l.set_number)
-          .filter((n: any) => n !== null),
-      ),
-    ];
-
-    if (distinctSets.length === 0) return [];
-
-    // 3. Randomly select one set_number
-    const selectedSet =
-      distinctSets[Math.floor(Math.random() * distinctSets.length)];
-
-    // 4. Fetch and return lessons matching that set_number (approx 5 lessons)
-    return allSubjectLessons
-      .filter((l: any) => l.set_number === selectedSet)
-      .sort((a: any, b: any) => (a.sort_index ?? 0) - (b.sort_index ?? 0))
-      .map((l: any) => ({
-        lesson_id: l.lesson_id,
-      }));
   }
 }
