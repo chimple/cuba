@@ -269,6 +269,8 @@ export class SupabaseApiCoreFoundation {
   syncDB(
     tableNames: TABLES[] = Object.values(TABLES),
     refreshTables: TABLES[] = [],
+    _isFirstSync?: boolean,
+    _includeQuarantined?: boolean,
   ): Promise<boolean> {
     return Promise.resolve(true);
   }

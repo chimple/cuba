@@ -267,10 +267,12 @@ export class SqliteApiResultsResultUpdates extends SqliteApiCourseMedia {
   }
 
   private async insertResultRow(result: TableTypes<'result'>): Promise<void> {
+    await this.createSyncTables();
+    const ownerAuthId = await this.getOwnerAuthId();
     const inserted = await this.executeQuery(
       `
-    INSERT INTO result (id, assignment_id, correct_moves, lesson_id, school_id, score, student_id, time_spent, wrong_moves, created_at, updated_at, is_deleted, course_id, chapter_id , class_id, skill_id, skill_ability, outcome_id, outcome_ability, competency_id, competency_ability, domain_id, domain_ability, subject_id, subject_ability, activities_scores,user_id, status, source, is_synced)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    INSERT INTO result (id, assignment_id, correct_moves, lesson_id, school_id, score, student_id, time_spent, wrong_moves, created_at, updated_at, is_deleted, course_id, chapter_id , class_id, skill_id, skill_ability, outcome_id, outcome_ability, competency_id, competency_ability, domain_id, domain_ability, subject_id, subject_ability, activities_scores,user_id, status, source, is_synced, owner_auth_id, sync_status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
   `,
       [
         result.id,
@@ -304,6 +306,8 @@ export class SqliteApiResultsResultUpdates extends SqliteApiCourseMedia {
         result.source,
         // Locally-created gameplay must remain pending until Supabase accepts it.
         false,
+        ownerAuthId,
+        'pending',
       ],
     );
     if (!inserted) throw new Error('SQLite result insert did not execute');
