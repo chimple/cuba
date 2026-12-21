@@ -60,7 +60,7 @@ const SelectChapter: FC<{
                     }
                     defaultSrc={'assets/icons/DefaultIcon.png'}
                     webSrc={chapter.image || 'assets/icons/DefaultIcon.png'}
-                    enableOfflineDownload={true}
+                    enableOfflineDownload={false}
                     imageWidth={'100%'}
                     // The chapter card has a fixed-size icon area; keep the
                     // image box fixed while the source is being resolved.

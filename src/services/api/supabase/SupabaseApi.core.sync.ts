@@ -389,13 +389,20 @@ export class SupabaseApiCoreSync extends SupabaseApiCoreFoundation {
         updatedAtPayload[tableName] =
           tablesLastModifiedTime.get(tableName) ?? DEFAULT_LAST_MODIFIED;
       }
+      const pullStartedAt = Date.now();
       const res = await this.supabase?.rpc('sql_sync_all', {
         p_updated_at: updatedAtPayload,
         p_tables: syncTableNames,
         p_is_first_time: isInitialFetch, // TABLES[] should be string[] under the hood
       });
-      logger.warn('pulled results', res);
       if (res == null || res.error || !res.data) {
+        logger.warn('sync pull failed', {
+          tableCount: syncTableNames.length,
+          durationMs: Date.now() - pullStartedAt,
+          status: res?.status,
+          errorCode: res?.error?.code,
+          errorMessage: res?.error?.message,
+        });
         let parent_user;
         try {
           parent_user = await ServiceConfig.getI().authHandler.getCurrentUser();
@@ -411,6 +418,11 @@ export class SupabaseApiCoreSync extends SupabaseApiCoreFoundation {
           error_deatils: res?.error?.details || null,
           error_hint: res?.error?.hint || null,
           error_message: res?.error?.message || null,
+        });
+      } else {
+        logger.info('sync pull completed', {
+          tableCount: syncTableNames.length,
+          durationMs: Date.now() - pullStartedAt,
         });
       }
       syncTableNames.map(async (tableName) => {

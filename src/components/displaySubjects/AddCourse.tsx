@@ -163,6 +163,7 @@ const AddCourse: FC<{
                             course.course.image ||
                             'assets/icons/DefaultIcon.png'
                           }
+                          enableOfflineDownload={false}
                           imageWidth={'80%'}
                           imageHeight={'auto'}
                         />

@@ -86,6 +86,7 @@ const SelectCourse: FC<{
                   localSrc={`courses/chapter_icons/${course.code}.webp`}
                   defaultSrc={'assets/icons/DefaultIcon.png'}
                   webSrc={course.image || 'assets/icons/DefaultIcon.png'}
+                  enableOfflineDownload={false}
                   imageWidth={'80%'}
                   // Reserve the card height before the image metadata loads.
                   // This prevents the icon from briefly rendering at its

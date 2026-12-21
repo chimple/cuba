@@ -13,8 +13,6 @@ import { ServiceConfig } from '../services/ServiceConfig';
 import { Util } from '../utility/util';
 import { CoursePath, LessonNode } from './useLearningPath';
 import logger from '../utility/logger';
-import { downloadMissingCourseIcons } from '../utility/courseIconDeviceCache';
-import { getCachedImageSrc } from '../utility/imageCache';
 import { fetchLessonsById } from '../components/assignment/homeworkPathwayHelpers';
 import {
   CourseDetails,
@@ -432,11 +430,11 @@ export const useDropdownMenu = ({
         courseList: CoursePath[];
         currentCourseIndex: number;
       };
-       const selectedCourseIndex = courseList.findIndex(
+      const selectedCourseIndex = courseList.findIndex(
         (entry) => String(entry.course_id) === String(subject.course.id),
       );
 
-      if (selectedCourseIndex < 0) return;  
+      if (selectedCourseIndex < 0) return;
 
       const prevCourse = courseList[currentCourseIndex];
       const prevPathItem = prevCourse?.path?.find(
@@ -528,51 +526,6 @@ export const useDropdownMenu = ({
   };
 
   useEffect(() => {
-    const preloadImage = async (src: string): Promise<boolean> => {
-      const resolvedSrc = await getCachedImageSrc(src);
-
-      return await new Promise<boolean>((resolve) => {
-        const img = new Image();
-        img.onload = () => resolve(true);
-        img.onerror = () => resolve(false);
-        img.src = resolvedSrc;
-      });
-    };
-
-    // Download online icons in background into the same localSrc path for offline reuse.
-    const preloadTasks: Promise<unknown>[] = [];
-    const processedSources = new Set<string>();
-    const missingIconDownloadTargets: {
-      localRelativePath: string;
-      remoteUrl: string;
-    }[] = [];
-
-    courseDetails.forEach((detail) => {
-      const localSrc = `courses/chapter_icons/${detail.course.id}.webp`;
-      if (!processedSources.has(localSrc)) {
-        processedSources.add(localSrc);
-        preloadTasks.push(preloadImage(localSrc));
-      }
-
-      const onlineSrc = detail.course.image?.trim() || '';
-      if (onlineSrc && !processedSources.has(onlineSrc)) {
-        processedSources.add(onlineSrc);
-        preloadTasks.push(preloadImage(onlineSrc));
-      }
-
-      if (onlineSrc) {
-        missingIconDownloadTargets.push({
-          localRelativePath: localSrc,
-          remoteUrl: onlineSrc,
-        });
-      }
-    });
-
-    preloadTasks.push(downloadMissingCourseIcons(missingIconDownloadTargets));
-    void Promise.allSettled(preloadTasks);
-  }, [courseDetails]);
-
-  useEffect(() => {
     if (!expanded || !selected) return;
     requestAnimationFrame(() => {
       const ref = itemRefs.current[selected.course.id];
@@ -580,6 +533,7 @@ export const useDropdownMenu = ({
     });
   }, [expanded]);
 
+  // Dropdown icons load when rendered; preloading every courseDetails update repeats image and filesystem work.
   return {
     SelectIconImage,
     courseDetails,

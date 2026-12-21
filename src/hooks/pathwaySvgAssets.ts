@@ -141,7 +141,9 @@ export async function loadGroupAsset(
   return group.cloneNode(true) as SVGGElement | SVGSVGElement;
 }
 
-export async function loadHalo(): Promise<SVGGElement | SVGSVGElement | string> {
+export async function loadHalo(): Promise<
+  SVGGElement | SVGSVGElement | string
+> {
   const cached = svgGroupCache['halo'];
   if (cached) {
     return cached.cloneNode(true) as SVGGElement | SVGSVGElement;
@@ -182,7 +184,6 @@ const preloadImage = (src: string): Promise<void> => {
 export async function preloadAllLessonImages(lessons: any[]) {
   await Promise.all(
     lessons.map(async (lesson) => {
-      logger.warn('lesson image:', lesson.image);
       const isValidUrl =
         typeof lesson.image === 'string' &&
         /^(https?:\/\/|\/)/.test(lesson.image);
