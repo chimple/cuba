@@ -53,7 +53,7 @@ export class SqliteApiUserLookups extends SqliteApiCorePushSync {
       `select * from ${TABLES.ClassUser}
       where user_id = "${studentId}"
       and role = "${RoleType.STUDENT}"
-      and (is_deleted = 0 or is_deleted is null)`,
+      and role = "${RoleType.STUDENT}" and is_deleted = 0`,
     );
     logger.info('🚀 ~ SqliteApi ~ isStudentLinked ~ res:', res);
     if (!res || !res.values || res.values.length < 1) return false;

@@ -122,14 +122,13 @@ const SelectCourse: FC<{
           </SplideSlide>
         );
       })}
-      {modeParent && courseDetails.length > 0 ? (
+      {modeParent && (courses.length === 0 || courseDetails.length > 0) ? (
         <SplideSlide className="slide">
           <div
             onClick={() => {
               history.push(PAGES.ADD_SUBJECTS);
             }}
             className="subject-button"
-            key={courses[0].id}
             {...getTrackableProps(TRACKABLE_IDS.ADD_SUBJECTS)}
           >
             <div

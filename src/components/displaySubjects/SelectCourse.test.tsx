@@ -73,6 +73,37 @@ describe('SelectCourse', () => {
     } as any);
   });
 
+  it('shows Add Subject when a parent has no courses', async () => {
+    await act(async () => {
+      render(
+        <SelectCourse courses={[]} modeParent onCourseChange={jest.fn()} />,
+      );
+    });
+    expect(screen.getByText('Add Subject')).toBeInTheDocument();
+  });
+
+  it('waits for existing course cards before showing Add Subject', async () => {
+    let resolveGrade!: (grade: typeof grade1) => void;
+    mockApiHandler.getGradeById.mockReturnValue(
+      new Promise<typeof grade1>((resolve) => {
+        resolveGrade = resolve;
+      }),
+    );
+
+    render(
+      <SelectCourse
+        courses={[course1]}
+        modeParent
+        onCourseChange={jest.fn()}
+      />,
+    );
+    expect(screen.queryByText('Add Subject')).not.toBeInTheDocument();
+
+    await act(async () => resolveGrade(grade1));
+    expect(screen.getByText('Math')).toBeInTheDocument();
+    expect(screen.getByText('Add Subject')).toBeInTheDocument();
+  });
+
   it('shares matching lookups while keeping each course metadata', async () => {
     const course3 = {
       ...course1,
