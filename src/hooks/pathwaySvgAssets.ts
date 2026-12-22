@@ -201,12 +201,11 @@ export const resolvePathwayLessonImageUrls = async (
 ) => {
   preloadAllLessonImages(lessons);
   return mapInBatches(lessons, 5, async (lesson) => {
-    const isValidUrl =
-      typeof lesson.image === 'string' &&
-      /^(https?:\/\/|\/)/.test(lesson.image);
-    const lessonImageUrl = isValidUrl
-      ? (lesson.image ?? 'assets/icons/DefaultIcon.png')
-      : 'assets/icons/DefaultIcon.png';
+    const image = lesson.image;
+    const lessonImageUrl =
+      typeof image === 'string' && /^(https?:\/\/|\/)/.test(image)
+        ? image
+        : 'assets/icons/DefaultIcon.png';
 
     return await getCachedImageSrc(lessonImageUrl);
   });
