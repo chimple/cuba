@@ -27,7 +27,7 @@ export class SqliteApiCoreFoundation {
   protected _db: SQLiteDBConnection | undefined;
   protected _sqlite: SQLiteConnection | undefined;
   protected DB_NAME = 'db_issue10';
-  protected DB_VERSION = 28;
+  protected DB_VERSION = 29;
   protected BUNDLED_IMPORT_APP_VERSION_KEY = 'bundledImportAppVersion';
   protected BUNDLED_IMPORT_PULL_SYNC_TABLE = 'pull_sync_info';
   protected BUNDLED_IMPORT_TABLES = new Set<string>([
@@ -581,12 +581,10 @@ export class SqliteApiCoreFoundation {
   }
 
   async syncDB(
-    tableNames: TABLES[] = Object.values(TABLES),
-    refreshTables: TABLES[] = [],
-    isFirstSync?: boolean,
+    ...args: [TABLES[]?, TABLES[]?, boolean?, boolean?]
   ): Promise<boolean> {
     try {
-      await this.syncDbNow(tableNames, refreshTables, isFirstSync);
+      await this.syncDbNow(...args);
       return true;
     } catch (error) {
       logger.error('🚀 ~ SqliteApi ~ syncDB ~ error:', error);

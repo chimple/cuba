@@ -73,6 +73,7 @@ const makeWriter = (failInsert: boolean) => {
   Object.assign(api, {
     executeQuery: query,
     updatePushChanges: sync,
+    getOwnerAuthId: async () => 'auth-user-1',
     getUserByDocId: async () => student,
     getLesson: async () => ({ plugin_type: 'lido' }),
   });
@@ -127,11 +128,18 @@ describe('failed pathway result fallback', () => {
   ])(
     'retains the full failed result and continues completion for %s',
     async (source) => {
-      const { api, sync } = makeWriter(true);
+      const { api, query, sync } = makeWriter(true);
       const saved = await complete(api, source);
       expect(readFailedPathwayResults(student.id)).toEqual([saved]);
+      expect(saved.user_id).toBe('auth-user-1');
       expect(saved.activities_scores).toContain('outcome-1');
       expect(saved.skill_ability).toBe(0.7);
+      const resultInsert = query.mock.calls.find(([sql]) =>
+        sql.includes('INSERT INTO result'),
+      )?.[0];
+      expect(resultInsert).toContain('user_id');
+      expect(resultInsert).not.toContain('owner_auth_id');
+      expect(resultInsert).not.toContain('sync_status');
       expect(sync.mock.calls.some(([table]) => table === TABLES.Result)).toBe(
         false,
       );

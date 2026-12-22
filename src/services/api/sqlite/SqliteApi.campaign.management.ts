@@ -147,7 +147,7 @@ export class SqliteApiCampaignManagement extends SqliteApiAssignmentAssessments 
     status: 'won' | 'missed' | 'in_progress';
     evaluatedAt?: string;
   }): Promise<void> {
-    return await this._serverApi.upsertCampaignStudentReward(payload);
+    await this.queueCampaignRewardUpload(payload);
   }
   async getProgramFilterOptions(): Promise<Record<string, string[]>> {
     return await this._serverApi.getProgramFilterOptions();
@@ -510,8 +510,9 @@ export class SqliteApiCampaignManagement extends SqliteApiAssignmentAssessments 
       {
         executeQuery: (statement, values) =>
           this.executeQuery(statement, values),
-        upsertReward: (reward) =>
-          this._serverApi.upsertCampaignStudentReward(reward),
+        upsertReward: async (reward) => {
+          await this.queueCampaignRewardUpload(reward);
+        },
         getCampaignCertificatePopupSeen: (campaignId, currentStudentId) =>
           this._serverApi.getCampaignCertificatePopupSeen(
             campaignId,

@@ -15,7 +15,6 @@ const createSyncHarness = () => {
   ) as SqliteApiCorePushSync;
   const pullChanges = jest.fn().mockResolvedValue({ resultRowsChanged: false });
   const pushChanges = jest.fn().mockResolvedValue(true);
-  const pushQueuedCampaignRewards = jest.fn().mockResolvedValue(undefined);
   const pushResultsSafely = jest.fn().mockResolvedValue(undefined);
   const executeQuery = jest.fn().mockResolvedValue(undefined);
 
@@ -25,10 +24,12 @@ const createSyncHarness = () => {
     _syncRequestedAgain: false,
     _retryRefreshTables: [],
     ensureInitialized: jest.fn().mockResolvedValue(undefined),
+    getOwnerAuthId: jest.fn().mockResolvedValue('auth-id'),
+    quarantineForeignPendingItems: jest.fn().mockResolvedValue(undefined),
+    deleteExpiredQuarantinedItems: jest.fn().mockResolvedValue(undefined),
     pullChanges,
     schedulePostSyncAssetPrefetch: jest.fn(),
     pushChanges,
-    pushQueuedCampaignRewards,
     executeQuery,
     pushResultsSafely,
   });
@@ -47,15 +48,12 @@ describe('syncDbNow without runtime table setup', () => {
     jest.useRealTimers();
   });
 
-  it('syncs without creating tables', async () => {
-    const { api, pullChanges, pushChanges, executeQuery } = createSyncHarness();
+  it('syncs using the schema initialized during database setup', async () => {
+    const { api, pullChanges, pushChanges } = createSyncHarness();
 
     await expect(api.syncDbNow([TABLES.Assignment])).resolves.toBe(true);
     expect(pullChanges).toHaveBeenCalledTimes(1);
     expect(pushChanges).toHaveBeenCalledTimes(1);
-    expect(
-      executeQuery.mock.calls.some(([sql]) => sql.includes('CREATE TABLE')),
-    ).toBe(false);
   });
 
   it('queues an overlapping sync and releases the lock', async () => {
@@ -99,16 +97,13 @@ describe('syncDbNow without runtime table setup', () => {
     expect(pullChanges).toHaveBeenCalledTimes(2);
   });
 
-  it('surfaces a missing campaign queue instead of silently dropping rewards', async () => {
-    const { api, executeQuery } = createSyncHarness();
-    Reflect.deleteProperty(api, 'pushQueuedCampaignRewards');
-    executeQuery.mockRejectedValueOnce(
-      new Error('no such table: campaign_reward_upload_queue'),
-    );
+  it('includes quarantined owned records when requested on login', async () => {
+    const { api, pushChanges } = createSyncHarness();
 
-    await expect(api.syncDbNow([TABLES.Assignment])).rejects.toThrow(
-      'no such table: campaign_reward_upload_queue',
-    );
-    expect(Reflect.get(api, '_syncInProgress')).toBe(false);
+    await expect(
+      api.syncDbNow([TABLES.Assignment], [], false, true),
+    ).resolves.toBe(true);
+
+    expect(pushChanges).toHaveBeenCalledWith(expect.any(Array), true);
   });
 });

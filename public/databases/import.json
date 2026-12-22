@@ -1,6 +1,6 @@
 {
   "database": "db_issue10",
-  "version": 28,
+  "version": 29,
   "encrypted": false,
   "mode": "full",
   "tables": [
@@ -524980,6 +524980,14 @@
         {
           "column": "data",
           "value": "TEXT NOT NULL"
+        },
+        {
+          "column": "owner_auth_id",
+          "value": "TEXT"
+        },
+        {
+          "column": "status",
+          "value": "TEXT NOT NULL DEFAULT 'pending'"
         }
       ],
       "indexes": [
