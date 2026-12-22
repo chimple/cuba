@@ -1,9 +1,8 @@
-import { v4 as uuidv4 } from 'uuid';
-import { EVENTS, MUTATE_TYPES, TABLES } from '../../../common/constants';
+import { EVENTS, TABLES } from '../../../common/constants';
 import logger from '../../../utility/logger';
 import { Util } from '../../../utility/util';
 import { ServiceConfig } from '../../ServiceConfig';
-import { SqliteApiCoreSync } from './SqliteApi.core.sync';
+import { SqliteApiCoreOwnerSync } from './SqliteApi.core.ownerSync';
 import { Network } from '@capacitor/network';
 
 const RESULT_BATCH_SIZE = 50;
@@ -30,24 +29,32 @@ const formatResultSyncError = (error: unknown): string => {
   }
 };
 
-export class SqliteApiCorePushSync extends SqliteApiCoreSync {
+export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
   [key: string]: any;
+  private _retryIncludeQuarantined = false;
   protected async onResultSyncCompleted(
     _resultRowsChanged: boolean,
   ): Promise<void> {}
 
-  private async pushChanges(tableNames: TABLES[]) {
+  private async pushChanges(_tableNames: TABLES[], includeQuarantined = false) {
     if (!this._db) return false;
+    const currentAuthId = await this.getOwnerAuthId();
+    if (!currentAuthId) return false;
+    await this.preparePushQueue();
     // Results have their own resilient pipeline below. Everything else keeps
     // the original ordered, fail-fast queue processing behavior.
-    // Keep the exact legacy query shape. Filtering in SQL changed SQLite's
-    // tie ordering for rows sharing the same created_at second (user versus
-    // parent_user), which broke foreign-key dependent pushes. Result rows are
-    // removed after the query so standard rows retain their legacy order.
-    const tablePushSync = `SELECT * FROM push_sync_info ORDER BY created_at;`;
+    const statuses = includeQuarantined
+      ? "'pending', 'quarantined'"
+      : "'pending'";
+    const tablePushSync = `
+      SELECT * FROM push_sync_info
+      WHERE owner_auth_id = ? AND status IN (${statuses})
+      ORDER BY created_at, rowid;
+    `;
     let res: any[] = [];
     try {
-      const queuedRows = (await this._db.query(tablePushSync)).values ?? [];
+      const queuedRows =
+        (await this._db.query(tablePushSync, [currentAuthId])).values ?? [];
       res = queuedRows.filter((row) => row.table_name !== TABLES.Result);
       logger.info('🚀 ~ syncDB ~ tablePushSync:', res);
 
@@ -163,7 +170,9 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
     );
     const placeholders = resultIds.map(() => '?').join(', ');
     await this.executeQuery(
-      `UPDATE ${TABLES.Result} SET is_synced = 1 WHERE id IN (${placeholders})`,
+      `UPDATE ${TABLES.Result}
+       SET is_synced = 1
+       WHERE id IN (${placeholders})`,
       resultIds,
     );
 
@@ -244,10 +253,16 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
       }
 
       // Only rows not acknowledged by Supabase are eligible for this retryable phase.
+      const currentAuthId = await this.getOwnerAuthId();
+      if (!currentAuthId) {
+        return;
+      }
       const pendingResult = await this.executeQuery(
         `SELECT * FROM ${TABLES.Result}
          WHERE is_synced = 0
+           AND user_id = ?
          ORDER BY created_at, id`,
+        [currentAuthId],
       );
       const pendingRows = pendingResult?.values ?? [];
       logger.info(
@@ -359,11 +374,13 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
     tableNames: TABLES[] = Object.values(TABLES),
     refreshTables: TABLES[] = [],
     isFirstSync?: boolean,
+    includeQuarantined = false,
   ): Promise<boolean | undefined> {
     await this.ensureInitialized();
     if (!this._db) return;
     // 🔒 LOCK
     if (this._syncInProgress) {
+      this._retryIncludeQuarantined ||= includeQuarantined;
       if (refreshTables && refreshTables.length > 0) {
         this._retryRefreshTables.push(...refreshTables);
       }
@@ -391,8 +408,15 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
         await this.onResultSyncCompleted(true);
       }
       this.schedulePostSyncAssetPrefetch();
-      const res = await this.pushChanges(Object.values(TABLES));
-      await this.pushQueuedCampaignRewards();
+      const res = await this.pushChanges(
+        Object.values(TABLES),
+        includeQuarantined,
+      );
+      const currentAuthId = await this.getOwnerAuthId();
+      if (currentAuthId) {
+        await this.quarantineForeignPendingItems(currentAuthId);
+        await this.deleteExpiredQuarantinedItems();
+      }
       const tables = "'" + tableNames.join("', '") + "'";
       // logger.info('logs to check synced tables1', JSON.stringify(tables));
       const currentTimestamp = new Date();
@@ -404,8 +428,16 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
       );
       return res;
     } finally {
-      await this.pushResultsSafely();
-      this._syncInProgress = false;
+      try {
+        const finalAuthId = await this.getOwnerAuthId();
+        if (finalAuthId) {
+          await this.pushResultsSafely();
+        }
+      } catch (error) {
+        logger.error('Result sync cleanup failed', error);
+      } finally {
+        this._syncInProgress = false;
+      }
       if (this._syncRequestedAgain) {
         logger.info(
           '🔁 Running sync again because changes happened during sync',
@@ -416,85 +448,19 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
           ...new Set([...this._retryRefreshTables]),
         ];
         this._retryRefreshTables = [];
+        const retryIncludeQuarantined = this._retryIncludeQuarantined;
+        this._retryIncludeQuarantined = false;
 
         setTimeout(() => {
-          this.syncDbNow(Object.values(TABLES), retryTablesToRefresh);
+          this.syncDbNow(
+            Object.values(TABLES),
+            retryTablesToRefresh,
+            undefined,
+            retryIncludeQuarantined,
+          );
         }, 0);
       }
     }
     // logger.info("logs to check synced tables2", JSON.stringify(tables));
-  }
-
-  protected async queueCampaignRewardUpload(payload: {
-    campaignId: string;
-    studentId: string;
-    rankAchieved: number | null;
-    status: string;
-    evaluatedAt: string;
-  }): Promise<void> {
-    await this.ensureInitialized();
-    const now = new Date().toISOString();
-    await this.executeQuery(
-      `INSERT OR REPLACE INTO campaign_reward_upload_queue
-       (id, campaign_id, student_id, payload, created_at, updated_at)
-       VALUES (?, ?, ?, ?, COALESCE((SELECT created_at FROM campaign_reward_upload_queue WHERE campaign_id = ? AND student_id = ?), ?), ?)`,
-      [
-        `${payload.campaignId}:${payload.studentId}`,
-        payload.campaignId,
-        payload.studentId,
-        JSON.stringify(payload),
-        payload.campaignId,
-        payload.studentId,
-        now,
-        now,
-      ],
-    );
-  }
-
-  private async pushQueuedCampaignRewards(): Promise<void> {
-    const query =
-      'SELECT * FROM campaign_reward_upload_queue ORDER BY created_at';
-    const result = await this.executeQuery(query);
-    for (const row of result?.values ?? []) {
-      const payload = JSON.parse(String(row.payload));
-      try {
-        await this._serverApi.upsertCampaignStudentReward(payload);
-        await this.executeQuery(
-          'DELETE FROM campaign_reward_upload_queue WHERE id = ?',
-          [row.id],
-        );
-      } catch (error) {
-        logger.warn('Campaign reward upload queued for retry', error);
-        break;
-      }
-    }
-  }
-
-  protected async updatePushChanges(
-    tableName: TABLES,
-    mutateType: MUTATE_TYPES,
-    data: { [key: string]: any },
-  ) {
-    if (!this._db) return;
-    data['updated_at'] = new Date().toISOString();
-    if (tableName === TABLES.Result) {
-      // Results are tracked directly by result.is_synced and must not enter the
-      // fail-fast queue shared by standard tables.
-      return await this.syncDbNow([TABLES.Result]);
-    }
-    const stmt = `INSERT OR REPLACE INTO push_sync_info (id, table_name, change_type, data) VALUES (?, ?, ?, ?)`;
-    const variables = [
-      uuidv4(),
-      tableName.toString(),
-      mutateType,
-      JSON.stringify(data),
-    ];
-    await this.executeQuery(stmt, variables);
-    return await this.syncDbNow(
-      [tableName],
-      undefined,
-      undefined,
-      // is_sync_immediate,
-    );
   }
 }

@@ -23,6 +23,7 @@ export interface ServiceApiUserSettings {
     tableNames: TABLES[],
     refreshTables: TABLES[],
     isFirstSync?: boolean,
+    includeQuarantined?: boolean,
   ): Promise<boolean>;
 
   isSyncInProgress(): boolean;

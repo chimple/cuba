@@ -4,6 +4,7 @@ import { store } from '../../../redux/store';
 import { setCampaignRewardsState } from '../../../redux/slices/campaignRewards/campaignRewardsSlice';
 import { showCampaignCertificate } from '../../../components/campaignCertificate';
 import type { CampaignCertificateRank } from '../../../components/campaignCertificate';
+import { MUTATE_TYPES, TABLES } from '../../../common/constants';
 import {
   getEligibleCampaignIds,
   hasEligibleCampaignIds,
@@ -288,13 +289,18 @@ export class SqliteApiCampaignRewards extends SqliteApiAssignmentAssessments {
 
     if (existing?.status !== status || existing?.rank_achieved !== rank) {
       try {
-        await this._serverApi.upsertCampaignStudentReward({
-          campaignId: campaign.id,
-          studentId,
-          rankAchieved: rank,
-          status,
-          evaluatedAt,
-        });
+        await this.updatePushChanges(
+          TABLES.UserCampaignRewards,
+          MUTATE_TYPES.UPSERT,
+          {
+            campaign_id: campaign.id,
+            student_id: studentId,
+            rank_achieved: rank,
+            status,
+            evaluated_at: evaluatedAt,
+            is_deleted: false,
+          },
+        );
       } catch (error) {
         logger.error(
           'Campaign reward sync deferred; keeping local result',

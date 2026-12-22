@@ -72,6 +72,7 @@ export enum MUTATE_TYPES {
   INSERT = 'insert',
   UPDATE = 'update',
   DELETE = 'delete',
+  UPSERT = 'upsert',
 }
 
 export enum LOGIN_TYPES {

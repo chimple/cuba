@@ -328,5 +328,12 @@
     "statements": [
       "CREATE TABLE IF NOT EXISTS campaign_reward_upload_queue (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL, student_id TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(campaign_id, student_id));"
     ]
+  },
+  "29": {
+    "toVersion": 29,
+    "statements": [
+      "ALTER TABLE push_sync_info ADD COLUMN owner_auth_id TEXT;",
+      "ALTER TABLE push_sync_info ADD COLUMN status TEXT NOT NULL DEFAULT 'pending';"
+    ]
   }
 }

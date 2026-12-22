@@ -1,4 +1,5 @@
 import { SqliteApiCampaignRewards } from './SqliteApi.campaign.rewards';
+import { MUTATE_TYPES, TABLES } from '../../../common/constants';
 
 jest.mock('./SqliteApi.assignment.assessments', () => ({
   SqliteApiAssignmentAssessments: class {},
@@ -52,6 +53,7 @@ describe('offline campaign reward evaluation', () => {
     queueUpload = jest.fn().mockResolvedValue(undefined);
     Object.assign(api, {
       ensureInitialized: jest.fn().mockResolvedValue(undefined),
+      updatePushChanges: queueUpload,
       _serverApi: { upsertCampaignStudentReward: queueUpload },
       executeQuery: async (sql: string, values: unknown[] = []) => {
         const result = db.exec(sql, values)[0];
@@ -96,10 +98,12 @@ describe('offline campaign reward evaluation', () => {
       }),
     ]);
     expect(queueUpload).toHaveBeenCalledWith(
+      TABLES.UserCampaignRewards,
+      MUTATE_TYPES.UPSERT,
       expect.objectContaining({
-        campaignId: 'campaign-a',
-        studentId: 'student-a',
-        rankAchieved: 2,
+        campaign_id: 'campaign-a',
+        student_id: 'student-a',
+        rank_achieved: 2,
       }),
     );
   });

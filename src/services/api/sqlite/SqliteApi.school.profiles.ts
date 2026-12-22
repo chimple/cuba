@@ -97,24 +97,52 @@ export class SqliteApiSchoolProfiles extends SqliteApiSchoolRequests {
       [parentUserId, _currentUser.id, studentId, now, now],
     );
 
-    this.updatePushChanges(TABLES.User, MUTATE_TYPES.INSERT, newStudent);
-
-    this.updatePushChanges(TABLES.ParentUser, MUTATE_TYPES.INSERT, {
-      id: parentUserId,
-      parent_id: _currentUser.id,
-      student_id: studentId,
-      created_at: now,
-      updated_at: now,
-      is_deleted: false,
-    });
-
-    await this.assignCoursesToStudent(
-      studentId,
+    await this.enqueueHomeProfileBatch(
+      newStudent,
+      {
+        id: parentUserId,
+        parent_id: _currentUser.id,
+        student_id: studentId,
+        created_at: now,
+        updated_at: now,
+        is_deleted: false,
+        is_firebase: null,
+        is_ops: null,
+        ops_created_by: null,
+      },
       gradeDocId,
       boardDocId,
       languageDocId,
     );
     return newStudent;
+  }
+
+  private async enqueueHomeProfileBatch(
+    student: TableTypes<'user'>,
+    parentLink: TableTypes<'parent_user'>,
+    gradeDocId?: string,
+    boardDocId?: string,
+    languageDocId?: string,
+  ): Promise<void> {
+    await this.enqueuePushChange(TABLES.User, MUTATE_TYPES.INSERT, student);
+    await this.enqueuePushChange(
+      TABLES.ParentUser,
+      MUTATE_TYPES.INSERT,
+      parentLink,
+    );
+    await this.assignCoursesToStudent(
+      student.id,
+      gradeDocId,
+      boardDocId,
+      languageDocId,
+      (course) =>
+        this.enqueuePushChange(TABLES.UserCourse, MUTATE_TYPES.INSERT, course),
+    );
+    void this.syncDbNow([
+      TABLES.User,
+      TABLES.ParentUser,
+      TABLES.UserCourse,
+    ]).catch(() => undefined);
   }
 
   async createStudentProfile(
