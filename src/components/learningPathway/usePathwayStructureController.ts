@@ -39,7 +39,7 @@ const STICKER_REWARD_BOX_CLOSE_CLASS =
 const STICKER_REWARD_BOX_TILT_CLASS =
   'PathwayStructure-end-reward-box--sticker-clicked';
 const CROWD_CHEER_AUDIO_URL = '/assets/audios/common/crowd_cheer.mp3';
-const PATHWAY_LOADING_DELAY_MS = 1200;
+const PATHWAY_LOADING_DELAY_MS = 300;
 type DailyRewardAudioClipName = 'reward_01' | 'reward_02';
 
 const getStickerCollectMascotAudioPath = (languageCode?: string) => {
