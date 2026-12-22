@@ -27,7 +27,7 @@ export class SqliteApiCoreFoundation {
   protected _db: SQLiteDBConnection | undefined;
   protected _sqlite: SQLiteConnection | undefined;
   protected DB_NAME = 'db_issue10';
-  protected DB_VERSION = 27;
+  protected DB_VERSION = 28;
   protected BUNDLED_IMPORT_APP_VERSION_KEY = 'bundledImportAppVersion';
   protected BUNDLED_IMPORT_PULL_SYNC_TABLE = 'pull_sync_info';
   protected BUNDLED_IMPORT_TABLES = new Set<string>([
@@ -70,6 +70,7 @@ export class SqliteApiCoreFoundation {
     string,
     Promise<string | null>
   >();
+  protected classLookupRequests = new Map<string, Promise<DBSQLiteValues>>();
   protected _syncTableData: Record<string, string> = {};
   protected _tablesNeedingFullSync = new Set<string>();
   protected _tableColumnsCache = new Map<string, string[]>();
@@ -508,8 +509,11 @@ export class SqliteApiCoreFoundation {
       classes: [],
       schools: [],
     };
-    const res = await this._db?.query(
-      `select c.*,
+    const pending = this.classLookupRequests.get(userId);
+    const request =
+      pending ??
+      this._db?.query(
+        `select c.*,
       JSON_OBJECT(
         'id',s.id,
         'name',s.name,
@@ -528,7 +532,13 @@ export class SqliteApiCoreFoundation {
       join ${TABLES.School} s
       ON c.school_id = s.id
       where c.is_deleted = 0 and user_id = "${userId}" and role = "${RoleType.STUDENT}" and cu.is_deleted = 0 order by cu.updated_at desc`,
-    );
+      );
+    if (!pending && request) {
+      this.classLookupRequests.set(userId, request);
+      const clear = () => this.classLookupRequests.delete(userId);
+      void request.then(clear, clear);
+    }
+    const res = await request;
     if (!res || !res.values || res.values.length < 1) return data;
     data.classes = res.values;
     data.schools = res.values.map((val: any) => JSON.parse(val.school));

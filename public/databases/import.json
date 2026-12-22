@@ -1,6 +1,6 @@
 {
   "database": "db_issue10",
-  "version": 27,
+  "version": 28,
   "encrypted": false,
   "mode": "full",
   "tables": [

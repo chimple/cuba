@@ -30,12 +30,32 @@ const SelectCourse: FC<{
     fetchCourseDetails();
   }, [courses]);
   const fetchCourseDetails = async () => {
+    const gradeLookups = new Map<
+      string,
+      Promise<TableTypes<'grade'> | undefined>
+    >();
+    const curriculumLookups = new Map<
+      string,
+      Promise<TableTypes<'curriculum'> | undefined>
+    >();
     const detailedCourses: CourseDetails[] = await Promise.all(
       courses.map(async (course) => {
-        const gradeDoc = await api.getGradeById(course.grade_id!);
-        const curriculumDoc = await api.getCurriculumById(
-          course.curriculum_id!,
-        );
+        const gradeId = course.grade_id!;
+        let gradeLookup = gradeLookups.get(gradeId);
+        if (!gradeLookup) {
+          gradeLookup = api.getGradeById(gradeId);
+          gradeLookups.set(gradeId, gradeLookup);
+        }
+        const curriculumId = course.curriculum_id!;
+        let curriculumLookup = curriculumLookups.get(curriculumId);
+        if (!curriculumLookup) {
+          curriculumLookup = api.getCurriculumById(curriculumId);
+          curriculumLookups.set(curriculumId, curriculumLookup);
+        }
+        const [gradeDoc, curriculumDoc] = await Promise.all([
+          gradeLookup,
+          curriculumLookup,
+        ]);
         return {
           course,
           grade: gradeDoc,
