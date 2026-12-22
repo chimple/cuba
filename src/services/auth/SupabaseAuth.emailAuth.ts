@@ -152,6 +152,7 @@ export class SupabaseAuthEmailAuth {
           Object.values(TABLES),
           REFRESH_TABLES_ON_LOGIN,
           isFirstSync,
+          true,
         );
       } else {
         ServiceConfig.getInstance(APIMode.SQLITE).switchMode(APIMode.SUPABASE);
@@ -211,7 +212,12 @@ export class SupabaseAuthEmailAuth {
         ServiceConfig.getInstance(APIMode.SQLITE).switchMode(APIMode.SUPABASE);
         api = ServiceConfig.getInstance(APIMode.SUPABASE).apiHandler;
       } else {
-        await api.syncDB(Object.values(TABLES), REFRESH_TABLES_ON_LOGIN);
+        await api.syncDB(
+          Object.values(TABLES),
+          REFRESH_TABLES_ON_LOGIN,
+          undefined,
+          true,
+        );
       }
       await api.updateFcmToken(user.id);
       Util.storeLoginDetails(email, password);

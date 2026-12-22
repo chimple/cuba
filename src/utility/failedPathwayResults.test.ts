@@ -73,6 +73,9 @@ const makeWriter = (failInsert: boolean) => {
   Object.assign(api, {
     executeQuery: query,
     updatePushChanges: sync,
+    ensureInitialized: async () => undefined,
+    createSyncTables: async () => undefined,
+    getOwnerAuthId: async () => 'auth-user-1',
     getUserByDocId: async () => student,
     getLesson: async () => ({ plugin_type: 'lido' }),
   });

@@ -574,9 +574,15 @@ export class SqliteApiCoreFoundation {
     tableNames: TABLES[] = Object.values(TABLES),
     refreshTables: TABLES[] = [],
     isFirstSync?: boolean,
+    includeQuarantined = false,
   ): Promise<boolean> {
     try {
-      await this.syncDbNow(tableNames, refreshTables, isFirstSync);
+      await this.syncDbNow(
+        tableNames,
+        refreshTables,
+        isFirstSync,
+        includeQuarantined,
+      );
       return true;
     } catch (error) {
       logger.error('🚀 ~ SqliteApi ~ syncDB ~ error:', error);
