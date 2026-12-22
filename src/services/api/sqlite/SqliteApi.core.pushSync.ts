@@ -4,13 +4,6 @@ import logger from '../../../utility/logger';
 import { Util } from '../../../utility/util';
 import { ServiceConfig } from '../../ServiceConfig';
 import { SqliteApiCoreOwnerSync } from './SqliteApi.core.ownerSync';
-import {
-  logPushErrorMessage,
-  logPushQueueRows,
-  logPushResponse,
-  logSyncPush,
-  type PushMutationResponse,
-} from './SqliteApi.core.pushSync.logging';
 
 const RESULT_BATCH_SIZE = 50;
 const RESULT_SYNC_LOG = '[RESULT_SYNC]';
@@ -59,9 +52,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
       WHERE owner_auth_id = ? AND status IN (${statuses})
       ORDER BY created_at, rowid;
     `;
-    logSyncPush('queue_query_prepared', {
-      query: tablePushSync,
-    });
     let res: any[] = [];
     try {
       const queuedRows =
