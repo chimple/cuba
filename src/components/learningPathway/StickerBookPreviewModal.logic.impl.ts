@@ -53,6 +53,7 @@ interface StickerBookPreviewModalLogicParams {
   data: StickerBookModalData;
   variant: StickerBookPreviewVariant;
   onClose: (reason: 'close_button' | 'backdrop' | 'acknowledge_button') => void;
+  onDragStickerShown?: () => void;
   mode: StickerBookPreviewMode;
   scale?: number;
 }
@@ -60,6 +61,7 @@ export const useStickerBookPreviewModalLogic = ({
   data,
   variant,
   onClose,
+  onDragStickerShown,
   mode,
   scale = 1,
 }: StickerBookPreviewModalLogicParams) => {
@@ -314,7 +316,10 @@ export const useStickerBookPreviewModalLogic = ({
       dragStickerRevealDelayMs,
       introConfettiRevealDelayMs,
       logDragEvent,
-      setShowDragSticker,
+      setShowDragSticker: (visible) => {
+        setShowDragSticker(visible);
+        if (visible) onDragStickerShown?.();
+      },
       setShowIntroConfetti,
       setShowPointerHint,
     });
