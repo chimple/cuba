@@ -9,7 +9,6 @@ import { StorageManager } from '../utility/storageManager';
 import JoinClass from '../components/assignment/JoinClass';
 import { usePostLessonClassEnrollmentPrompt } from '../hooks/usePostLessonClassEnrollmentPrompt';
 import './LidoPlayerEnrollment.css';
-
 const LIDO_HOME_TAG = 'lido-home';
 interface LidoPlayerViewProps {
   basePath?: string;
@@ -24,6 +23,7 @@ interface LidoPlayerViewProps {
   lessonId?: string;
   onFirstActivityPresented: (totalActivities: number) => void;
   playerLanguage: string;
+  playerInstanceKey: number;
   presentToast: (message?: string) => Promise<void>;
   push: (completedLesson?: boolean) => void;
   scoreCardProgressState: {
@@ -42,7 +42,6 @@ interface LidoPlayerViewProps {
   zipUrl?: string;
   commonAudioPath?: string;
 }
-
 const LidoPlayer: FC = () => {
   const {
     basePath,
@@ -58,6 +57,7 @@ const LidoPlayer: FC = () => {
     lessonId,
     onFirstActivityPresented,
     playerLanguage,
+    playerInstanceKey,
     presentToast,
     push,
     scoreCardProgressState,
@@ -91,28 +91,23 @@ const LidoPlayer: FC = () => {
     setIsLoading,
     setShowDialogBox,
   });
-
   // Storage cleanup may run in the background while a child is playing.
   // Keep this lesson's extracted folder intact until the player unmounts.
   useEffect(() => {
     if (!lessonId) return;
     return StorageManager.protectActiveLesson(lessonId);
   }, [lessonId]);
-
   useEffect(() => {
     if (!isReady || showDialogBox || showEnrollmentPrompt) {
       setIsPlayerLoaded(false);
       return;
     }
-
     const player = playerRef.current as
       | (HTMLElement & {
           componentOnReady?: () => Promise<HTMLElement>;
         })
       | null;
-
     if (!player) return;
-
     let cancelled = false;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const waitForElement = (selector: string) =>
@@ -122,7 +117,6 @@ const LidoPlayer: FC = () => {
           resolve(existing);
           return;
         }
-
         const observer = new MutationObserver(() => {
           const element = player.querySelector<HTMLElement>(selector);
           if (!element) return;
@@ -163,11 +157,10 @@ const LidoPlayer: FC = () => {
         ]);
         if (timeoutId) clearTimeout(timeoutId);
         if (cancelled) return;
-        const game = (await waitForElement(LIDO_HOME_TAG)) as
-          | (HTMLElement & {
-              componentOnReady?: () => Promise<HTMLElement>;
-              totalIndex?: number | string;
-            });
+        const game = (await waitForElement(LIDO_HOME_TAG)) as HTMLElement & {
+          componentOnReady?: () => Promise<HTMLElement>;
+          totalIndex?: number | string;
+        };
         if (game.componentOnReady) {
           await Promise.race([
             game.componentOnReady(),
@@ -196,15 +189,12 @@ const LidoPlayer: FC = () => {
       } catch {
         if (cancelled) return;
         setIsLoading(false);
-        void presentToastRef.current(
-          'Something went wrong. Please try again.',
-        );
+        void presentToastRef.current('Something went wrong. Please try again.');
       } finally {
         if (timeoutId) clearTimeout(timeoutId);
         if (!cancelled) setIsPlayerLoaded(true);
       }
     };
-
     void waitForPlayer();
     return () => {
       cancelled = true;
@@ -218,7 +208,6 @@ const LidoPlayer: FC = () => {
     zipUrl,
     setIsLoading,
   ]);
-
   return (
     <IonPage>
       <Loading
@@ -294,6 +283,7 @@ const LidoPlayer: FC = () => {
       !showDialogBox &&
       !showEnrollmentPrompt
         ? React.createElement('lido-standalone', {
+            key: playerInstanceKey,
             ref: playerRef,
             'xml-path': xmlPath,
             'base-url': basePath,
@@ -307,5 +297,4 @@ const LidoPlayer: FC = () => {
     </IonPage>
   );
 };
-
 export default LidoPlayer;
