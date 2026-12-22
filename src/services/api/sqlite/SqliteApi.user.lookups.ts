@@ -52,7 +52,6 @@ export class SqliteApiUserLookups extends SqliteApiCorePushSync {
     const res = await this._db?.query(
       `select * from ${TABLES.ClassUser}
       where user_id = "${studentId}"
-      and role = "${RoleType.STUDENT}"
       and role = "${RoleType.STUDENT}" and is_deleted = 0`,
     );
     logger.info('🚀 ~ SqliteApi ~ isStudentLinked ~ res:', res);
