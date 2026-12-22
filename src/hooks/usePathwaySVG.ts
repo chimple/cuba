@@ -21,16 +21,13 @@ import {
 import logger from '../utility/logger';
 import { t } from 'i18next';
 import { getCachedImageSrc } from '../utility/imageCache';
-import { mapInBatches } from '../utility/batch';
 import { schoolUtil } from '../utility/schoolUtil';
 import { ensurePlayableLearningPath } from './pathwayLearningPathRepair';
 import {
   createSVGImage,
-  loadGroupAsset,
-  loadHalo,
-  loadPathwayTemplate,
+  loadPathwaySceneAssets,
   placeElement,
-  preloadAllLessonImages,
+  resolvePathwayLessonImageUrls,
   SVG_NS,
 } from './pathwaySvgAssets';
 import {
@@ -302,6 +299,11 @@ export function usePathwaySVG({
 
       const isRewardFeatureEnabled =
         localStorage.getItem(IS_REWARD_FEATURE_ON) === 'true';
+      // Start this before the Home asset fan-out. The result is only used to
+      // preserve the existing daily-reward-before-sticker ordering.
+      const rewardCheckPromise = isRewardFeatureEnabled
+        ? checkAndUpdateReward()
+        : Promise.resolve(null);
 
       const stickerPreviewPromise = isStickerBookPreviewOn
         ? overrideParsed
@@ -334,75 +336,28 @@ export function usePathwaySVG({
       setCurrentCourse(courseData);
       setCurrentChapter(chapterData);
 
-      const lessons = await Promise.all(
+      // Start rebuilding Home immediately, but do not make the sticker popup wait
+      // for its unrelated cache, asset and SVG work. On lower-end devices those
+      // reads can occupy several seconds after a lesson return.
+      const lessonsPromise = Promise.all(
         course.path
           .slice(startIndex, pathEndIndex + 1)
           .map((p: LessonNode) => getCachedLesson(p.lesson_id)),
       );
 
-      // Preload icons/images for lessons (to reduce flicker)
-      preloadAllLessonImages(lessons);
+      const pathwayAssetsPromise = loadPathwaySceneAssets();
+      const resolvedLessonImageUrlsPromise = lessonsPromise.then(
+        resolvePathwayLessonImageUrls,
+      );
 
       const [
         stickerPreviewPayload,
         stickerCompletionPayload,
         newRewardIdFromCheck,
-        pathwaySVG,
-        flowerActive,
-        flowerInactive,
-        playedLessonSVG,
-        mysteryBox1,
-        mysteryBox2,
-        mysteryBox3,
-        halo,
-        resolvedLessonImageUrls,
       ] = await Promise.all([
         stickerPreviewPromise,
         stickerCompletionPromise,
-        isRewardFeatureEnabled ? checkAndUpdateReward() : Promise.resolve(null),
-        loadPathwayTemplate(),
-        loadGroupAsset(
-          'flowerActive',
-          'remoteAsset/FlowerActive.svg',
-          '/pathwayAssets/English/FlowerActive.svg',
-        ),
-        loadGroupAsset(
-          'flowerInactive',
-          'remoteAsset/FlowerInactive.svg',
-          '/pathwayAssets/FlowerInactive.svg',
-        ),
-        loadGroupAsset(
-          'playedLessonSVG',
-          'remoteAsset/PlayedLesson.svg',
-          '/pathwayAssets/English/PlayedLesson.svg',
-        ),
-        loadGroupAsset(
-          'mysteryBox1',
-          'remoteAsset/mysteryBox1.svg',
-          '/pathwayAssets/English/mysteryBox1.svg',
-        ),
-        loadGroupAsset(
-          'mysteryBox2',
-          'remoteAsset/mysteryBox2.svg',
-          '/pathwayAssets/English/mysteryBox2.svg',
-        ),
-        loadGroupAsset(
-          'mysteryBox3',
-          'remoteAsset/mysteryBox3.svg',
-          '/pathwayAssets/English/mysteryBox3.svg',
-        ),
-        loadHalo(),
-        // Lesson images do not depend on the SVG template or reward lookup.
-        mapInBatches(lessons, 5, async (lesson) => {
-          const isValidUrl =
-            typeof lesson.image === 'string' &&
-            /^(https?:\/\/|\/)/.test(lesson.image);
-          const lessonImageUrl = isValidUrl
-            ? (lesson.image ?? 'assets/icons/DefaultIcon.png')
-            : 'assets/icons/DefaultIcon.png';
-
-          return await getCachedImageSrc(lessonImageUrl);
-        }),
+        rewardCheckPromise,
       ]);
       const shouldWaitForRewardAnimationBeforeSticker =
         typeof newRewardIdFromCheck === 'string' && isRewardFeatureEnabled;
@@ -441,7 +396,26 @@ export function usePathwaySVG({
         }
       }
 
-      // These assets are independent, so start them before waiting to render.
+      const [
+        lessons,
+        [
+          pathwaySVG,
+          flowerActive,
+          flowerInactive,
+          playedLessonSVG,
+          mysteryBox1,
+          mysteryBox2,
+          mysteryBox3,
+          halo,
+        ],
+        resolvedLessonImageUrls,
+      ] = await Promise.all([
+        lessonsPromise,
+        pathwayAssetsPromise,
+        resolvedLessonImageUrlsPromise,
+      ]);
+
+      // These assets are needed for the scene, but not for opening the popup.
       const [resolvedHaloSrc, resolvedPointerSrc, resolvedStickerImageSrc] =
         await Promise.all([
           typeof halo === 'string' ? getCachedImageSrc(halo) : null,
