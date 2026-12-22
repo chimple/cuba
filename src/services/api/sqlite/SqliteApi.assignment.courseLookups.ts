@@ -6,6 +6,33 @@ import { SqliteApiSchoolReferenceData } from './SqliteApi.school.referenceData';
 
 export class SqliteApiAssignmentCourseLookups extends SqliteApiSchoolReferenceData {
   [key: string]: any;
+  async getLessonsForInstalledBundleIds(
+    bundleIds: string[],
+  ): Promise<TableTypes<'lesson'>[]> {
+    await this.ensureInitialized();
+    if (!this._db) throw new Error('Local lesson database is unavailable.');
+    const lessons = new Map<string, TableTypes<'lesson'>>();
+    for (let offset = 0; offset < bundleIds.length; offset += 100) {
+      const batch = bundleIds.slice(offset, offset + 100);
+      const placeholders = batch.map(() => '?').join(', ');
+      const query = `SELECT * FROM ${TABLES.Lesson}
+        WHERE is_deleted = 0 AND (
+          lido_lesson_id IN (${placeholders}) OR
+          cocos_lesson_id IN (${placeholders}) OR
+          previous_lido_lesson_id IN (${placeholders}) OR
+          previous_cocos_lesson_id IN (${placeholders})
+        )`;
+      const result = await this._db.query(query, [
+        ...batch,
+        ...batch,
+        ...batch,
+        ...batch,
+      ]);
+      for (const lesson of result?.values ?? []) lessons.set(lesson.id, lesson);
+    }
+    return Array.from(lessons.values());
+  }
+
   async getAllLessonsForCourse(
     courseId: string,
   ): Promise<TableTypes<'lesson'>[]> {
