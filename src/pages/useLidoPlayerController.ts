@@ -7,6 +7,7 @@ import {
   LidoGameCompletedKey,
   LidoGameExitKey,
   LidoPlayerErrorKey,
+  LidoLessonLoadFailedKey,
   LidoLessonEndKey,
   LidoNextContainerKey,
   CURRENT_MODE,
@@ -54,7 +55,6 @@ import {
 import { getPreparedRespectLessonLaunchState } from '../services/respect/RespectLaunchCache';
 import type { PathwayGoalAssignment } from '../components/scorecards/scoreCardTypes';
 import { preparePathwayReturnScene } from '../components/pathwayReturnScene';
-
 interface LidoPlayerRouteState {
   courseDocId?: string;
   lesson?: string;
@@ -73,11 +73,9 @@ interface LidoPlayerRouteState {
   from?: string;
   returnState?: LidoPlayerRouteState;
 }
-
 export const useLidoPlayerController = () => {
   const history = useHistory();
   const [present] = useIonToast();
-
   // State
   const routeState = history.location.state as LidoPlayerRouteState | undefined;
   const preparedRespectLaunchState = getPreparedRespectLessonLaunchState();
@@ -112,7 +110,6 @@ export const useLidoPlayerController = () => {
   const chapterId = urlSearchParams.get('chapterid') ?? undefined;
   const assignmentType = state?.assignment?.type || 'self-played';
   const playedFrom = localStorage.getItem(CURRENT_HEADER);
-
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [basePath, setBasePath] = useState<string>();
   const [xmlPath, setXmlPath] = useState<string>();
@@ -135,7 +132,6 @@ export const useLidoPlayerController = () => {
   const lessonStartLoggedRef = useRef(false);
   const lastCompletedActivityIndexRef = useRef(0);
   const popupConfig = useFeatureValue<PopupConfig | null>(GENERIC_POP_UP, null);
-
   // Data Objects
   // Ensure we handle String vs string here if needed, but usually these are safe if parsed from JSON
   const courseDocId: string | undefined = state?.courseDocId;
@@ -144,7 +140,6 @@ export const useLidoPlayerController = () => {
     : ({} as Lesson);
   const isAssessmentLesson = state?.is_assessment;
   const assignment = state?.assessmentId;
-
   const courseDetail: TableTypes<'course'> = state?.course
     ? JSON.parse(state.course)
     : undefined;
@@ -176,7 +171,7 @@ export const useLidoPlayerController = () => {
   });
 
   const isExitingRef = useRef(false);
-
+  const playerLoadFailureHandledRef = useRef(false);
   const {
     getAssessmentFailStreak,
     getAssessmentProgressKey,
@@ -231,7 +226,6 @@ export const useLidoPlayerController = () => {
       logger.error('[LidoPlayer] Failed to log lesson start', error);
     }
   };
-
   const onFirstActivityPresented = (totalActivities: number): void => {
     if (
       lessonStartLoggedRef.current ||
@@ -332,6 +326,17 @@ export const useLidoPlayerController = () => {
     setTimeout(() => {
       isExitingRef.current = false;
     }, 300);
+  };
+
+  const handlePlayerLoadError = async (detail?: unknown) => {
+    if (playerLoadFailureHandledRef.current) return;
+    playerLoadFailureHandledRef.current = true;
+    logger.error('[LidoPlayer] Lesson package could not be loaded', detail);
+    setIsLoading(false);
+    setIsReady(false);
+    setShowDialogBox(false);
+    await push();
+    window.dispatchEvent(new Event(LidoLessonLoadFailedKey));
   };
 
   const processStoredResults = (
@@ -464,15 +469,10 @@ export const useLidoPlayerController = () => {
     );
   };
 
-  const onPlayerError = async (e: Event) => {
+  const onPlayerError = (e: Event) => {
     const detail = (e as CustomEvent<{ code?: string; message?: string }>)
       .detail;
-    logger.error('[LidoPlayer] Lesson package could not be loaded', detail);
-    setIsLoading(false);
-    setIsReady(false);
-    setShowDialogBox(false);
-    await presentToast('Lido Player could not open this lesson');
-    await push();
+    void handlePlayerLoadError(detail);
   };
   useIonViewWillEnter(() => {
     // Ionic keeps route pages mounted. Start a new player for each visit so a
@@ -592,6 +592,7 @@ export const useLidoPlayerController = () => {
     shouldShowScoreCardProgressRows,
     source,
     showDialogBox,
+    handlePlayerLoadError,
     state,
     xmlPath,
     zipUrl,
