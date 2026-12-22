@@ -32,8 +32,14 @@ export class ApiHandlerUserSettings extends ApiHandlerUserProfiles {
     tableNames: TABLES[] = Object.values(TABLES),
     refreshTables: TABLES[] = [],
     isFirstSync?: boolean,
+    includeQuarantined = false,
   ): Promise<boolean> {
-    return this.s.syncDB(tableNames, refreshTables, isFirstSync);
+    return this.s.syncDB(
+      tableNames,
+      refreshTables,
+      isFirstSync,
+      includeQuarantined,
+    );
   }
 
   isSyncInProgress(): boolean {

@@ -92,19 +92,10 @@ export const useSelectIconImage = ({
     }
 
     setIsLocalLookupResolved(false);
-    logger.warn('[SelectIconImage] resolving local source', {
-      localSrc,
-      webSrc,
-      enableOfflineDownload,
-    });
 
     // Resolve local icon path to on-device file URI when it already exists.
     const syncCachedUri = getCachedCourseIconUriSync(localSrc);
     if (syncCachedUri) {
-      logger.warn('[SelectIconImage] local cache sync hit', {
-        localSrc,
-        syncCachedUri,
-      });
       setDownloadedLocalSrc(syncCachedUri);
       setIsLocalLookupResolved(true);
       return () => {
@@ -120,19 +111,18 @@ export const useSelectIconImage = ({
         }
 
         if (cachedUri) {
-          logger.warn('[SelectIconImage] local cache hit', {
-            localSrc,
-            cachedUri,
-          });
           setDownloadedLocalSrc(cachedUri);
         }
         setIsLocalLookupResolved(true);
       })
-      .catch(() => {
+      .catch((error) => {
         if (!isMounted) {
           return;
         }
-        logger.warn('[SelectIconImage] local cache miss', { localSrc });
+        logger.warn('[SelectIconImage] local cache lookup failed', {
+          localSrc,
+          error,
+        });
         setIsLocalLookupResolved(true);
       });
 
@@ -206,30 +196,6 @@ export const useSelectIconImage = ({
   }, [localSrc, webSrc, downloadedLocalSrc, defaultSrc, isLocalLookupResolved]);
 
   useEffect(() => {
-    if (!activeSrc) {
-      return;
-    }
-
-    const renderSourceKind =
-      activeSrc.startsWith('file:') ||
-      activeSrc.startsWith('capacitor:') ||
-      activeSrc.includes('/_capacitor_file_/')
-        ? 'local-file'
-        : activeSrc.startsWith('http')
-          ? 'remote'
-          : 'asset-or-other';
-
-    logger.warn('[SelectIconImage] render source state', {
-      localSrc,
-      webSrc,
-      activeSrc,
-      downloadedLocalSrc,
-      isLocalLookupResolved,
-      renderSourceKind,
-    });
-  }, [activeSrc, downloadedLocalSrc, isLocalLookupResolved, localSrc, webSrc]);
-
-  useEffect(() => {
     if (disableLoader) {
       setShowLoader(false);
       return;
@@ -289,25 +255,12 @@ export const useSelectIconImage = ({
     }
 
     if (enableOfflineDownload && webSrc && localSrc && activeSrc === webSrc) {
-      logger.warn('[SelectIconImage] backing up remote image to device', {
-        localSrc,
-        webSrc,
-      });
       void downloadCourseIconToDevice(localSrc, webSrc).then(
         (downloadedUri) => {
           if (!downloadedUri) {
-            logger.warn('[SelectIconImage] remote backup download skipped', {
-              localSrc,
-              webSrc,
-            });
             return;
           }
 
-          logger.warn('[SelectIconImage] remote backup download complete', {
-            localSrc,
-            webSrc,
-            downloadedUri,
-          });
           setDownloadedLocalSrc(downloadedUri);
         },
       );
@@ -344,11 +297,6 @@ export const useSelectIconImage = ({
       void downloadCourseIconToDevice(localSrc, webSrc, true)
         .then((downloadedUri) => {
           if (downloadedUri) {
-            logger.warn('[SelectIconImage] retry download complete', {
-              localSrc,
-              webSrc,
-              downloadedUri,
-            });
             setDownloadedLocalSrc(downloadedUri);
             setActiveSrc(downloadedUri);
 

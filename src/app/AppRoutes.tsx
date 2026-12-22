@@ -266,11 +266,7 @@ const AppRoutes = () => {
 
   return (
     <RouteLoadErrorBoundary previousLocation={previousLocation.current}>
-      <Suspense
-        fallback={
-          <RouteLoadingFallback previousLocation={previousLocation.current} />
-        }
-      >
+      <Suspense fallback={<RouteLoadingFallback />}>
         <RouteSwitch />
       </Suspense>
     </RouteLoadErrorBoundary>

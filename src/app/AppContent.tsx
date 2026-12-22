@@ -18,6 +18,7 @@ import { SqliteApi } from '../services/api/SqliteApi';
 import { Util } from '../utility/util';
 import {
   CURRENT_STUDENT_CHANGED_EVENT,
+  LidoLessonLoadFailedKey,
   MODES,
   SELECTED_CLASSES,
 } from '../common/constants';
@@ -184,7 +185,15 @@ const AppContent: React.FC = () => {
   const isGlobalLoading = useAppSelector((state) => state.auth.globalLoading);
   const popup = useGenericPopup();
   const usageLimit = useUsageLimitModal();
+  const [showLessonLoadError, setShowLessonLoadError] = React.useState(false);
   usePredictiveDownloads();
+
+  useEffect(() => {
+    const onLessonLoadFailed = () => setShowLessonLoadError(true);
+    window.addEventListener(LidoLessonLoadFailedKey, onLessonLoadFailed);
+    return () =>
+      window.removeEventListener(LidoLessonLoadFailedKey, onLessonLoadFailed);
+  }, []);
 
   return (
     <>
@@ -209,6 +218,8 @@ const AppContent: React.FC = () => {
         onContinueFromBreak={usageLimit.continueAfterBreak}
         showBreakToast={usageLimit.showToast}
         onDismissBreakToast={() => usageLimit.setShowToast(false)}
+        showLessonLoadError={showLessonLoadError}
+        onDismissLessonLoadError={() => setShowLessonLoadError(false)}
       />
       {/* Global host lets lesson evaluation open the certificate from any route. */}
       <CampaignCertificateHost />

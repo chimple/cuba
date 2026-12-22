@@ -22,6 +22,7 @@ export class SqliteApiResultsProgress extends SqliteApiResultsCourseSelection {
     gradeDocId?: string,
     boardDocId?: string,
     languageDocId?: string,
+    queueCourseChange?: (course: TableTypes<'user_course'>) => Promise<unknown>,
   ) {
     const now = new Date().toISOString();
     let coursesToAdd: TableTypes<'course'>[] = [];
@@ -101,11 +102,15 @@ export class SqliteApiResultsProgress extends SqliteApiResultsCourseSelection {
         [newUserCourse.id, newUserCourse.user_id, newUserCourse.course_id],
       );
 
-      this.updatePushChanges(
-        TABLES.UserCourse,
-        MUTATE_TYPES.INSERT,
-        newUserCourse,
-      );
+      if (queueCourseChange) {
+        await queueCourseChange(newUserCourse);
+      } else {
+        this.updatePushChanges(
+          TABLES.UserCourse,
+          MUTATE_TYPES.INSERT,
+          newUserCourse,
+        );
+      }
     }
   }
 

@@ -322,5 +322,18 @@
       "UPDATE result SET is_synced = 0 WHERE id IN (SELECT json_extract(data, '$.id') FROM push_sync_info WHERE table_name = 'result');",
       "CREATE INDEX IF NOT EXISTS idx_result_is_synced_created_at ON result(is_synced, created_at);"
     ]
+  },
+  "28": {
+    "toVersion": 28,
+    "statements": [
+      "CREATE TABLE IF NOT EXISTS campaign_reward_upload_queue (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL, student_id TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(campaign_id, student_id));"
+    ]
+  },
+  "29": {
+    "toVersion": 29,
+    "statements": [
+      "ALTER TABLE push_sync_info ADD COLUMN owner_auth_id TEXT;",
+      "ALTER TABLE push_sync_info ADD COLUMN status TEXT NOT NULL DEFAULT 'pending';"
+    ]
   }
 }

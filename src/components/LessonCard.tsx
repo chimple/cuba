@@ -211,7 +211,6 @@ const LessonCard = (props: Parameters<typeof useLessonCard>[0]) => {
                 imageWidth={'100%'}
                 imageHeight={'100%'}
                 localSrc={
-                  // this is for lesson card background
                   'courses/' + 'sl_en1_mp' + '/icons/' + 'ChallengePattern.png'
                 }
                 defaultSrc={
@@ -233,6 +232,7 @@ const LessonCard = (props: Parameters<typeof useLessonCard>[0]) => {
                 }
                 defaultSrc={'assets/icons/DefaultIcon.png'}
                 webSrc={lesson.image || 'assets/icons/DefaultIcon.png'}
+                enableOfflineDownload={false}
                 imageWidth={'60%'}
                 imageHeight={'auto'}
               />

@@ -64,6 +64,22 @@ describe('stickerBookAssets', () => {
 
   test('returns local uri when native cache exists', async () => {
     (Capacitor.isNativePlatform as jest.Mock).mockReturnValue(true);
+    (Filesystem.stat as jest.Mock).mockResolvedValue({
+      uri: 'file:///cached-book.svg',
+    });
+
+    await expect(ensureLocalStickerBookSvgUri('books/a.svg')).resolves.toBe(
+      'file:///cached-book.svg',
+    );
+    expect(Filesystem.stat).toHaveBeenCalledWith({
+      path: getExpectedCachePath('books/a.svg'),
+      directory: Directory.External,
+    });
+    expect(Filesystem.getUri).not.toHaveBeenCalled();
+  });
+
+  test('uses getUri when stat provides no uri', async () => {
+    (Capacitor.isNativePlatform as jest.Mock).mockReturnValue(true);
     (Filesystem.stat as jest.Mock).mockResolvedValue({});
     (Filesystem.getUri as jest.Mock).mockResolvedValue({
       uri: 'file:///cached-book.svg',
@@ -72,10 +88,7 @@ describe('stickerBookAssets', () => {
     await expect(ensureLocalStickerBookSvgUri('books/a.svg')).resolves.toBe(
       'file:///cached-book.svg',
     );
-    expect(Filesystem.getUri).toHaveBeenCalledWith({
-      path: getExpectedCachePath('books/a.svg'),
-      directory: Directory.External,
-    });
+    expect(Filesystem.getUri).toHaveBeenCalledTimes(1);
   });
 
   test('downloads and resolves local uri when native cache misses', async () => {

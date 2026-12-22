@@ -5,6 +5,7 @@ import { extractStickerSvg } from '../components/common/SvgHelpers';
 import logger from '../utility/logger';
 import { fetchStickerBookSvgText } from '../utility/stickerBookAssets';
 import { getCachedImageSrc } from '../utility/imageCache';
+import { mapInBatches } from '../utility/batch';
 
 const svgGroupCache: Record<string, SVGGElement | SVGSVGElement> = {};
 const svgStringCache: Record<string, string> = {};
@@ -141,7 +142,9 @@ export async function loadGroupAsset(
   return group.cloneNode(true) as SVGGElement | SVGSVGElement;
 }
 
-export async function loadHalo(): Promise<SVGGElement | SVGSVGElement | string> {
+export async function loadHalo(): Promise<
+  SVGGElement | SVGSVGElement | string
+> {
   const cached = svgGroupCache['halo'];
   if (cached) {
     return cached.cloneNode(true) as SVGGElement | SVGSVGElement;
@@ -182,7 +185,6 @@ const preloadImage = (src: string): Promise<void> => {
 export async function preloadAllLessonImages(lessons: any[]) {
   await Promise.all(
     lessons.map(async (lesson) => {
-      logger.warn('lesson image:', lesson.image);
       const isValidUrl =
         typeof lesson.image === 'string' &&
         /^(https?:\/\/|\/)/.test(lesson.image);
@@ -192,6 +194,57 @@ export async function preloadAllLessonImages(lessons: any[]) {
     }),
   );
 }
+
+export const resolvePathwayLessonImageUrls = async (
+  lessons: { image?: unknown }[],
+) => {
+  preloadAllLessonImages(lessons);
+  return mapInBatches(lessons, 5, async (lesson) => {
+    const image = lesson.image;
+    const lessonImageUrl =
+      typeof image === 'string' && /^(https?:\/\/|\/)/.test(image)
+        ? image
+        : 'assets/icons/DefaultIcon.png';
+
+    return await getCachedImageSrc(lessonImageUrl);
+  });
+};
+
+export const loadPathwaySceneAssets = () =>
+  Promise.all([
+    loadPathwayTemplate(),
+    loadGroupAsset(
+      'flowerActive',
+      'remoteAsset/FlowerActive.svg',
+      '/pathwayAssets/English/FlowerActive.svg',
+    ),
+    loadGroupAsset(
+      'flowerInactive',
+      'remoteAsset/FlowerInactive.svg',
+      '/pathwayAssets/FlowerInactive.svg',
+    ),
+    loadGroupAsset(
+      'playedLessonSVG',
+      'remoteAsset/PlayedLesson.svg',
+      '/pathwayAssets/English/PlayedLesson.svg',
+    ),
+    loadGroupAsset(
+      'mysteryBox1',
+      'remoteAsset/mysteryBox1.svg',
+      '/pathwayAssets/English/mysteryBox1.svg',
+    ),
+    loadGroupAsset(
+      'mysteryBox2',
+      'remoteAsset/mysteryBox2.svg',
+      '/pathwayAssets/English/mysteryBox2.svg',
+    ),
+    loadGroupAsset(
+      'mysteryBox3',
+      'remoteAsset/mysteryBox3.svg',
+      '/pathwayAssets/English/mysteryBox3.svg',
+    ),
+    loadHalo(),
+  ]);
 
 export const placeElement = (element: SVGGElement, x: number, y: number) => {
   element.setAttribute('transform', `translate(${x}, ${y})`);

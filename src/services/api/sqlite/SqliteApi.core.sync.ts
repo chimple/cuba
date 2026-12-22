@@ -76,7 +76,7 @@ export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
       );
     } catch (error) {
       logger.error('?? ~ Api ~ syncDB ~ error:', error);
-      await this.createSyncTables();
+      throw error;
     }
     let data = new Map<string, any[]>();
     if (isInitialFetch === true) {
@@ -482,8 +482,9 @@ export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
         totalpulledRows += value.length;
       }
     }
-    const pulledRowsSizeInBytes = totalpulledRows * 128;
-    this.updateDebugInfo(0, totalpulledRows, pulledRowsSizeInBytes);
+    if (totalpulledRows > 0) {
+      void this.updateDebugInfo(0, totalpulledRows, totalpulledRows * 128);
+    }
 
     if (tablesWritten.has(TABLES.RiveReward)) {
       this._cachedRewards = undefined;
