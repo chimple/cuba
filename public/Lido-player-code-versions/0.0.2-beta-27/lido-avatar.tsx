@@ -96,7 +96,9 @@ export class LidoAvatar {
   /**
    * Instance of the Rive animation
    */
-  private riveInstance: any;
+  private riveInstance: Rive | null = null;
+  private isDisconnected = false;
+  private riveLoadGeneration = 0;
 
   /**
    * Source URL of the Rive (.riv) file
@@ -139,6 +141,7 @@ export class LidoAvatar {
    * It initializes events for the column based on the provided type.
    */
   async componentDidLoad() {
+    this.isDisconnected = false;
     RuntimeLoader.setWasmUrl(LidoAvatar.RIVE_WASM_URL);
 
     setVisibilityWithDelay(this.el, this.delayVisible);
@@ -152,31 +155,56 @@ export class LidoAvatar {
     this.initializeRive(convertUrlToRelative(this.src));
   }
 
+  disconnectedCallback() {
+    this.isDisconnected = true;
+    this.riveLoadGeneration++;
+
+    const rive = this.riveInstance;
+    this.riveInstance = null;
+    if (!rive) return;
+
+    const riveService = RiveService.getInstance();
+    if (riveService.getRiveInstance() === rive) {
+      riveService.setRiveInstance(null);
+    }
+    rive.cleanup();
+  }
+
   /**
    * Initializes the Rive animation instance after the component is rendered.
    * It selects the canvas element, loads the Rive file, and starts the animation.
    * The animation surface is resized to fit the canvas, and the instance is stored in the service.
    */
   initializeRive = rivSrc => {
+    if (this.isDisconnected) return;
+
+    const loadGeneration = ++this.riveLoadGeneration;
     const riveService = RiveService.getInstance();
     const canvas = this.el.querySelector('canvas');
-    this.riveInstance = new Rive({
+    const rive = new Rive({
       src: rivSrc,
       canvas: canvas,
       stateMachines: 'State Machine 1',
       autoplay: true,
       onLoad: () => {
+        // A Rive file can finish loading after its element has been removed.
+        if (this.isDisconnected || loadGeneration !== this.riveLoadGeneration) {
+          rive.cleanup();
+          return;
+        }
+
         // Some avatars expose an idle animation instead of the expected state machine.
-        if (!this.riveInstance.stateMachineNames.includes('State Machine 1')) {
-          const idleAnimation = this.riveInstance.animationNames.find(name => name.toLowerCase() === 'idle');
+        if (!rive.stateMachineNames.includes('State Machine 1')) {
+          const idleAnimation = rive.animationNames.find(name => name.toLowerCase() === 'idle');
           if (idleAnimation) {
-            this.riveInstance.play(idleAnimation);
+            rive.play(idleAnimation);
           }
         }
-        this.riveInstance.resizeDrawingSurfaceToCanvas();
-        riveService.setRiveInstance(this.riveInstance);
+        rive.resizeDrawingSurfaceToCanvas();
+        riveService.setRiveInstance(rive);
       },
     });
+    this.riveInstance = rive;
   };
 
   render() {

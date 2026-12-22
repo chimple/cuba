@@ -24,6 +24,7 @@ interface LidoPlayerViewProps {
   lessonId?: string;
   onFirstActivityPresented: (totalActivities: number) => void;
   playerLanguage: string;
+  presentToast: (message?: string) => Promise<void>;
   push: (completedLesson?: boolean) => void;
   scoreCardProgressState: {
     isAborted: boolean;
@@ -57,6 +58,7 @@ const LidoPlayer: FC = () => {
     lessonId,
     onFirstActivityPresented,
     playerLanguage,
+    presentToast,
     push,
     scoreCardProgressState,
     setIsLoading,
@@ -73,8 +75,11 @@ const LidoPlayer: FC = () => {
   const playerRef = useRef<HTMLElement | null>(null);
   const onFirstActivityPresentedRef = useRef(onFirstActivityPresented);
   onFirstActivityPresentedRef.current = onFirstActivityPresented;
+  const presentToastRef = useRef(presentToast);
+  presentToastRef.current = presentToast;
   const [isPlayerLoaded, setIsPlayerLoaded] = useState(false);
   const {
+    enrollmentCloseTop,
     enrollmentScale,
     finishEnrollmentPrompt,
     handleGoalsContinue,
@@ -109,32 +114,93 @@ const LidoPlayer: FC = () => {
     if (!player) return;
 
     let cancelled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const waitForElement = (selector: string) =>
+      new Promise<HTMLElement>((resolve, reject) => {
+        const existing = player.querySelector<HTMLElement>(selector);
+        if (existing) {
+          resolve(existing);
+          return;
+        }
+
+        const observer = new MutationObserver(() => {
+          const element = player.querySelector<HTMLElement>(selector);
+          if (!element) return;
+          observer.disconnect();
+          if (timeoutId) clearTimeout(timeoutId);
+          resolve(element);
+        });
+        observer.observe(player, { childList: true, subtree: true });
+        timeoutId = setTimeout(() => {
+          observer.disconnect();
+          reject(new Error(`${selector} did not render`));
+        }, 15000);
+      });
     const waitForPlayer = async () => {
       try {
         if (player.componentOnReady) {
-          await player.componentOnReady();
+          await Promise.race([
+            player.componentOnReady(),
+            new Promise<never>((_, reject) => {
+              timeoutId = setTimeout(
+                () => reject(new Error('Lido player did not initialize')),
+                15000,
+              );
+            }),
+          ]);
+          if (timeoutId) clearTimeout(timeoutId);
         }
         if (cancelled) return;
-        // The wrapper resolves before its child finishes extracting and parsing the lesson.
-        await customElements.whenDefined(LIDO_HOME_TAG);
-        const game = player.querySelector(LIDO_HOME_TAG) as
+        // The wrapper can resolve before its async player import registers lido-home.
+        await Promise.race([
+          customElements.whenDefined(LIDO_HOME_TAG),
+          new Promise<never>((_, reject) => {
+            timeoutId = setTimeout(
+              () => reject(new Error('Lido home did not register')),
+              15000,
+            );
+          }),
+        ]);
+        if (timeoutId) clearTimeout(timeoutId);
+        if (cancelled) return;
+        const game = (await waitForElement(LIDO_HOME_TAG)) as
           | (HTMLElement & {
               componentOnReady?: () => Promise<HTMLElement>;
               totalIndex?: number | string;
-            })
-          | null;
-        if (game?.componentOnReady) await game.componentOnReady();
-        if (cancelled) return;
-        if (game) {
-          // The loaded activity count confirms the first activity is ready to show.
-          const totalActivities = Number(
-            game.totalIndex ?? game.getAttribute('totalIndex'),
-          );
-          if (Number.isInteger(totalActivities) && totalActivities > 0) {
-            onFirstActivityPresentedRef.current(totalActivities);
-          }
+            });
+        if (game.componentOnReady) {
+          await Promise.race([
+            game.componentOnReady(),
+            new Promise<never>((_, reject) => {
+              timeoutId = setTimeout(
+                () => reject(new Error('Lido lesson did not finish loading')),
+                15000,
+              );
+            }),
+          ]);
+          if (timeoutId) clearTimeout(timeoutId);
         }
+        if (cancelled) return;
+        // A home element with no container is also a failed lesson render.
+        const totalActivities = Number(
+          game.totalIndex ?? game.getAttribute('totalIndex'),
+        );
+        if (
+          !player.querySelector('lido-container') ||
+          !Number.isInteger(totalActivities) ||
+          totalActivities <= 0
+        ) {
+          throw new Error('Lido lesson has no activities');
+        }
+        onFirstActivityPresentedRef.current(totalActivities);
+      } catch {
+        if (cancelled) return;
+        setIsLoading(false);
+        void presentToastRef.current(
+          'Something went wrong. Please try again.',
+        );
       } finally {
+        if (timeoutId) clearTimeout(timeoutId);
         if (!cancelled) setIsPlayerLoaded(true);
       }
     };
@@ -143,7 +209,15 @@ const LidoPlayer: FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [isReady, showDialogBox, showEnrollmentPrompt, xmlPath, basePath, zipUrl]);
+  }, [
+    isReady,
+    showDialogBox,
+    showEnrollmentPrompt,
+    xmlPath,
+    basePath,
+    zipUrl,
+    setIsLoading,
+  ]);
 
   return (
     <IonPage>
@@ -204,6 +278,7 @@ const LidoPlayer: FC = () => {
           style={
             {
               '--class-enrollment-scale': enrollmentScale,
+              '--class-enrollment-close-top': `${enrollmentCloseTop}px`,
             } as React.CSSProperties
           }
         >

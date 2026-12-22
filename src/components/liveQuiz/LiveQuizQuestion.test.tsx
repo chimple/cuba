@@ -11,7 +11,7 @@ import { ServiceConfig } from '../../services/ServiceConfig';
 import { Util } from '../../utility/util';
 import { schoolUtil } from '../../utility/schoolUtil';
 import { LIVE_QUIZ_QUESTION_TIME } from '../../models/LiveQuiz';
-import { PAGES } from '../../common/constants';
+import { PAGES, SOURCE, TableTypes } from '../../common/constants';
 import logger from '../../utility/logger';
 
 const mockReplace = jest.fn();
@@ -207,22 +207,100 @@ describe('LiveQuizQuestion component', () => {
     });
   });
 
-  test('calls updateLiveQuiz when an option is clicked', async () => {
-    renderQuestion();
-    fireEvent.click(await screen.findByText('Lion'));
-    await waitFor(() => {
-      expect(mockApi.updateLiveQuiz).toHaveBeenCalledWith(
-        'lesson-1',
-        'stu-1',
-        'question_1',
-        expect.any(Number),
-        expect.any(Number),
-      );
+  test('completes lesson-mode playback and records aggregate results without updateLiveQuiz', async () => {
+    const onNewQuestionChange = jest.fn();
+    const onQuizEnd = jest.fn();
+    const onTotalScoreChange = jest.fn();
+    renderQuestion({
+      lessonId: 'live_quiz_ka_g3',
+      quizData: {
+        lessonid: '95adfab0-ad00-4c4b-bd87-c10c624bf409',
+        chapterId: 'ch-1',
+        courseId: 'c-1',
+      },
+      onNewQuestionChange,
+      onQuizEnd,
+      onTotalScoreChange,
     });
+
+    const answers = ['Lion', 'Blue', '8', 'X', 'E,K,S,T,P', 'Puppy'];
+    for (
+      let questionIndex = 0;
+      questionIndex < answers.length;
+      questionIndex++
+    ) {
+      fireEvent.click(await screen.findByText(answers[questionIndex]));
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(2000);
+      });
+
+      if (questionIndex < answers.length - 1) {
+        await waitFor(() => {
+          expect(onNewQuestionChange).toHaveBeenCalledWith(questionIndex + 1);
+        });
+      }
+    }
+
+    await waitFor(() => {
+      expect(onQuizEnd).toHaveBeenCalledTimes(1);
+      expect(mockApi.updateResult).toHaveBeenCalledTimes(1);
+    });
+    expect(onTotalScoreChange).toHaveBeenCalledWith(16.666666666666668);
+    expect(mockApi.updateResult).toHaveBeenCalledWith(
+      { id: 'stu-1' },
+      'c-1',
+      '95adfab0-ad00-4c4b-bd87-c10c624bf409',
+      17,
+      1,
+      5,
+      0,
+      undefined,
+      'ch-1',
+      'class-1',
+      'school-1',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      'user-1',
+      undefined,
+      SOURCE.SUBJECT_PAGE,
+    );
+    expect(mockApi.updateLiveQuiz).not.toHaveBeenCalled();
   });
 
-  test('prevents answering twice for the same question', async () => {
-    renderQuestion();
+  test('does not call updateLiveQuiz for lesson-mode playback', async () => {
+    const onNewQuestionChange = jest.fn();
+    renderQuestion({ onNewQuestionChange });
+    fireEvent.click(await screen.findByText('Lion'));
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(2000);
+    });
+    await waitFor(() => {
+      expect(onNewQuestionChange).toHaveBeenCalledWith(1);
+    });
+    expect(mockApi.updateLiveQuiz).not.toHaveBeenCalled();
+  });
+
+  test('prevents answering twice for the same room-mode question', async () => {
+    renderQuestion({
+      lessonId: undefined,
+      roomDoc: {
+        id: '7eaf3509-e44e-460f-80a1-7f6a13a8a883',
+        assignment_id: 'a-1',
+        results: {},
+        participants: ['stu-1'],
+      } as TableTypes<'live_quiz_room'>,
+    });
     const lion = await screen.findByText('Lion');
     fireEvent.click(lion);
     fireEvent.click(lion);
@@ -295,12 +373,13 @@ describe('LiveQuizQuestion component', () => {
     });
   });
 
-  test('uses room id for updateLiveQuiz when lessonId is absent', async () => {
+  test('uses a valid room id for updateLiveQuiz when lessonId is absent', async () => {
+    const roomId = '7eaf3509-e44e-460f-80a1-7f6a13a8a883';
     render(
       <LiveQuizQuestion
         roomDoc={
           {
-            id: 'room-1',
+            id: roomId,
             assignment_id: 'a-1',
             results: {},
             participants: ['stu-1'],
@@ -313,13 +392,39 @@ describe('LiveQuizQuestion component', () => {
     fireEvent.click(await screen.findByText('Lion'));
     await waitFor(() => {
       expect(mockApi.updateLiveQuiz).toHaveBeenCalledWith(
-        'room-1',
+        roomId,
         'stu-1',
         'question_1',
         expect.any(Number),
         expect.any(Number),
       );
     });
+  });
+
+  test.each([
+    ['empty', ''],
+    ['missing', undefined],
+    ['malformed', 'room-1'],
+  ])('does not call updateLiveQuiz for %s room ids', async (_label, roomId) => {
+    const { container } = render(
+      <LiveQuizQuestion
+        roomDoc={
+          {
+            id: roomId,
+            assignment_id: 'a-1',
+            results: {},
+            participants: ['stu-1'],
+          } as TableTypes<'live_quiz_room'>
+        }
+        showQuiz={true}
+        isTimeOut={true}
+      />,
+    );
+    fireEvent.click(await screen.findByText('Lion'));
+    await waitFor(() => {
+      expect(container.querySelector('.selected-option')).toBeInTheDocument();
+    });
+    expect(mockApi.updateLiveQuiz).not.toHaveBeenCalled();
   });
 
   test('hides question UI when showQuiz is false', async () => {
