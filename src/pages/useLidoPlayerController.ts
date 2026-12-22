@@ -7,6 +7,7 @@ import {
   LidoGameCompletedKey,
   LidoGameExitKey,
   LidoPlayerErrorKey,
+  LidoLessonLoadFailedKey,
   LidoLessonEndKey,
   LidoNextContainerKey,
   CURRENT_MODE,
@@ -175,6 +176,7 @@ export const useLidoPlayerController = () => {
   });
 
   const isExitingRef = useRef(false);
+  const playerLoadFailureHandledRef = useRef(false);
 
   const {
     getAssessmentFailStreak,
@@ -333,6 +335,17 @@ export const useLidoPlayerController = () => {
     }, 300);
   };
 
+  const handlePlayerLoadError = async (detail?: unknown) => {
+    if (playerLoadFailureHandledRef.current) return;
+    playerLoadFailureHandledRef.current = true;
+    logger.error('[LidoPlayer] Lesson package could not be loaded', detail);
+    setIsLoading(false);
+    setIsReady(false);
+    setShowDialogBox(false);
+    await push();
+    window.dispatchEvent(new Event(LidoLessonLoadFailedKey));
+  };
+
   const processStoredResults = (
     isAborted: boolean = false,
     isFullPathwayTerminated: boolean = false,
@@ -463,15 +476,10 @@ export const useLidoPlayerController = () => {
     );
   };
 
-  const onPlayerError = async (e: Event) => {
+  const onPlayerError = (e: Event) => {
     const detail = (e as CustomEvent<{ code?: string; message?: string }>)
       .detail;
-    logger.error('[LidoPlayer] Lesson package could not be loaded', detail);
-    setIsLoading(false);
-    setIsReady(false);
-    setShowDialogBox(false);
-    await presentToast('Lido Player could not open this lesson');
-    await push();
+    void handlePlayerLoadError(detail);
   };
   useEffect(() => {
     // localStorage.removeItem(LIDO_SCORES_KEY);
@@ -572,6 +580,7 @@ export const useLidoPlayerController = () => {
     shouldShowScoreCardProgressRows,
     source,
     showDialogBox,
+    handlePlayerLoadError,
     state,
     xmlPath,
     zipUrl,

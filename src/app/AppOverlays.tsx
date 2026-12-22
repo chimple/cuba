@@ -28,6 +28,8 @@ type AppOverlaysProps = {
   onContinueFromBreak: () => void;
   showBreakToast: boolean;
   onDismissBreakToast: () => void;
+  showLessonLoadError: boolean;
+  onDismissLessonLoadError: () => void;
 };
 
 const AppOverlays = ({
@@ -39,6 +41,8 @@ const AppOverlays = ({
   onContinueFromBreak,
   showBreakToast,
   onDismissBreakToast,
+  showLessonLoadError,
+  onDismissLessonLoadError,
 }: AppOverlaysProps) => (
   <>
     <Dialog
@@ -81,6 +85,16 @@ const AppOverlays = ({
       onDidDismiss={onDismissBreakToast}
       message="You have resumed after exceeding the time limit."
       duration={3000}
+    />
+
+    <IonToast
+      isOpen={showLessonLoadError}
+      onDidDismiss={onDismissLessonLoadError}
+      message="Something went wrong!"
+      color="danger"
+      duration={3000}
+      position="bottom"
+      buttons={[{ text: 'Dismiss', role: 'cancel' }]}
     />
 
     {popupData && (
