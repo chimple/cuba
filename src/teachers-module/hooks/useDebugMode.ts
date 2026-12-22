@@ -6,6 +6,7 @@ import {
   TABLES,
 } from '../../common/constants';
 import { ServiceConfig } from '../../services/ServiceConfig';
+import { SqliteApi } from '../../services/api/SqliteApi';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { HotUpdateState, Util } from '../../utility/util';
@@ -235,55 +236,41 @@ export const useDebugMode = () => {
     setSyncLogs(null);
     try {
       await api.syncDB([TABLES.Lesson]);
-      const currentStudent = Util.getCurrentStudent();
-      if (!currentStudent) {
-        throw new Error('No active student profile is selected.');
-      }
       const lessonsByBundleId = new Map<string, any>();
-      const assignedCourses = await api.getCoursesForParentsStudent(
-        currentStudent.id,
-      );
       const packagedCourseIds = await UtilLatestLessons.getPackagedCourseIds();
-      const courses = packagedCourseIds
-        ? assignedCourses.filter((course) =>
-            packagedCourseIds.includes(course.id),
-          )
-        : assignedCourses;
-      for (const course of courses) {
-        const lessons = await api.getAllLessonsForCourse(course.id);
-        for (const lesson of lessons) {
-          const bundleId = Util.getLessonBundleId(lesson);
-          if (!bundleId) continue;
-          const previous = lessonsByBundleId.get(bundleId);
-          if (
-            !previous ||
-            Number(lesson.version ?? 1) > Number(previous.version ?? 1)
-          ) {
-            lessonsByBundleId.set(bundleId, lesson);
-          }
+      const isOpenApk = packagedCourseIds !== null;
+      const externalIds =
+        await UtilLatestLessons.getInstalledExternalBundleIds();
+      const packagedIds = isOpenApk
+        ? await UtilLatestLessons.getPackagedBundleIds()
+        : [];
+      const installed = new Set([...externalIds, ...packagedIds]);
+      const lessons = await SqliteApi.getI().getLessonsForInstalledBundleIds(
+        Array.from(installed),
+      );
+      const matched = new Set<string>();
+      for (const lesson of lessons) {
+        const currentId = Util.getLessonBundleId(lesson);
+        const previousIds = [
+          lesson.previous_lido_lesson_id,
+          lesson.previous_cocos_lesson_id,
+        ];
+        if (!currentId) continue;
+        const matchedIds = [currentId, ...previousIds].filter(
+          (id): id is string => Boolean(id && installed.has(id)),
+        );
+        if (!matchedIds.length) continue;
+        matchedIds.forEach((id) => matched.add(id));
+        const previous = lessonsByBundleId.get(currentId);
+        if (
+          !previous ||
+          Number(lesson.version ?? 1) > Number(previous.version ?? 1)
+        ) {
+          lessonsByBundleId.set(currentId, lesson);
         }
       }
-
-      // Normal APKs should report/update only lessons that have already been
-      // downloaded to external storage. Open APKs keep the existing behavior:
-      // their packaged course scope is the set of lessons to evaluate.
-      const isOpenApk = packagedCourseIds !== null;
-      let lessonsToEvaluate = Array.from(lessonsByBundleId.values());
-      if (!isOpenApk) {
-        const downloadedLessons = await Promise.all(
-          lessonsToEvaluate.map(async (lesson) => {
-            const currentBundleId = Util.getLessonBundleId(lesson);
-            const previousBundleId = lesson.previous_lido_lesson_id;
-            const downloaded =
-              (await Util.hasExternalLessonBundle(currentBundleId)) ||
-              (await Util.hasExternalLessonBundle(previousBundleId));
-            return downloaded ? lesson : null;
-          }),
-        );
-        lessonsToEvaluate = downloadedLessons.filter((lesson): lesson is any =>
-          Boolean(lesson),
-        );
-      }
+      const unmappedInstalledCount = installed.size - matched.size;
+      const lessonsToEvaluate = Array.from(lessonsByBundleId.values());
 
       const filteredLessonsByBundleId = new Map<string, any>();
       for (const lesson of lessonsToEvaluate) {
@@ -297,18 +284,26 @@ export const useDebugMode = () => {
         (progress) => setLessonUpdateProgress(progress),
       );
       await init();
+      const resultMessage = report.failed.length
+        ? `Failed bundles: ${report.failed.map((item) => `${item.lessonId} (${item.error})`).join(', ')}`
+        : unmappedInstalledCount
+          ? 'Some installed bundles could not be checked; sync lesson metadata and try again.'
+          : report.updatesAvailable === 0
+            ? 'All lessons are up to date.'
+            : 'Lesson updates completed successfully.';
       setSyncLogs(
         [
-          `${isOpenApk ? 'Lessons evaluated' : 'Downloaded lessons evaluated'}: ${report.checked}`,
+          `Installed lessons evaluated: ${report.checked}`,
+          ...(unmappedInstalledCount
+            ? [
+                `Installed bundles without local metadata: ${unmappedInstalledCount}`,
+              ]
+            : []),
           `Updates available: ${report.updatesAvailable}`,
           `Downloaded: ${report.downloaded}`,
           `Skipped: ${report.skipped}`,
           `Failed: ${report.failed.length}`,
-          report.failed.length
-            ? `Failed bundles: ${report.failed.map((item) => `${item.lessonId} (${item.error})`).join(', ')}`
-            : report.updatesAvailable === 0
-              ? 'All lessons are up to date.'
-              : 'Lesson updates completed successfully.',
+          resultMessage,
         ].join('\n'),
       );
     } catch (error) {
