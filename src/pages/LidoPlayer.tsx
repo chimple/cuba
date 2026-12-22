@@ -24,7 +24,6 @@ interface LidoPlayerViewProps {
   lessonId?: string;
   onFirstActivityPresented: (totalActivities: number) => void;
   playerLanguage: string;
-  presentToast: (message?: string) => Promise<void>;
   push: (completedLesson?: boolean) => void;
   scoreCardProgressState: {
     isAborted: boolean;
@@ -32,6 +31,7 @@ interface LidoPlayerViewProps {
   };
   setIsLoading: (isLoading: boolean) => void;
   setShowDialogBox: (show: boolean) => void;
+  handlePlayerLoadError: (detail?: unknown) => Promise<void>;
   shouldShowDailyRewardProgressRow: boolean;
   shouldShowPathwayProgressRows: boolean;
   shouldShowScoreCardProgressRows: boolean;
@@ -58,9 +58,9 @@ const LidoPlayer: FC = () => {
     lessonId,
     onFirstActivityPresented,
     playerLanguage,
-    presentToast,
     push,
     scoreCardProgressState,
+    handlePlayerLoadError,
     setIsLoading,
     setShowDialogBox,
     shouldShowDailyRewardProgressRow,
@@ -73,10 +73,10 @@ const LidoPlayer: FC = () => {
     zipUrl,
   } = useLidoPlayerController() as LidoPlayerViewProps;
   const playerRef = useRef<HTMLElement | null>(null);
+  const handlePlayerLoadErrorRef = useRef(handlePlayerLoadError);
+  handlePlayerLoadErrorRef.current = handlePlayerLoadError;
   const onFirstActivityPresentedRef = useRef(onFirstActivityPresented);
   onFirstActivityPresentedRef.current = onFirstActivityPresented;
-  const presentToastRef = useRef(presentToast);
-  presentToastRef.current = presentToast;
   const [isPlayerLoaded, setIsPlayerLoaded] = useState(false);
   const {
     enrollmentCloseTop,
@@ -115,6 +115,7 @@ const LidoPlayer: FC = () => {
 
     let cancelled = false;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let elementObserver: MutationObserver | undefined;
     const waitForElement = (selector: string) =>
       new Promise<HTMLElement>((resolve, reject) => {
         const existing = player.querySelector<HTMLElement>(selector);
@@ -123,16 +124,18 @@ const LidoPlayer: FC = () => {
           return;
         }
 
-        const observer = new MutationObserver(() => {
+        elementObserver = new MutationObserver(() => {
           const element = player.querySelector<HTMLElement>(selector);
           if (!element) return;
-          observer.disconnect();
+          elementObserver?.disconnect();
+          elementObserver = undefined;
           if (timeoutId) clearTimeout(timeoutId);
           resolve(element);
         });
-        observer.observe(player, { childList: true, subtree: true });
+        elementObserver.observe(player, { childList: true, subtree: true });
         timeoutId = setTimeout(() => {
-          observer.disconnect();
+          elementObserver?.disconnect();
+          elementObserver = undefined;
           reject(new Error(`${selector} did not render`));
         }, 15000);
       });
@@ -195,10 +198,7 @@ const LidoPlayer: FC = () => {
         onFirstActivityPresentedRef.current(totalActivities);
       } catch {
         if (cancelled) return;
-        setIsLoading(false);
-        void presentToastRef.current(
-          'Something went wrong. Please try again.',
-        );
+        void handlePlayerLoadErrorRef.current();
       } finally {
         if (timeoutId) clearTimeout(timeoutId);
         if (!cancelled) setIsPlayerLoaded(true);
@@ -208,6 +208,9 @@ const LidoPlayer: FC = () => {
     void waitForPlayer();
     return () => {
       cancelled = true;
+      if (timeoutId) clearTimeout(timeoutId);
+      elementObserver?.disconnect();
+      elementObserver = undefined;
     };
   }, [
     isReady,
@@ -216,13 +219,15 @@ const LidoPlayer: FC = () => {
     xmlPath,
     basePath,
     zipUrl,
-    setIsLoading,
   ]);
 
   return (
     <IonPage>
       <Loading
-        isLoading={isLoading || (isReady && !showDialogBox && !isPlayerLoaded)}
+        isLoading={
+          isLoading ||
+          (isReady && !showDialogBox && !isPlayerLoaded)
+        }
       />
       {showDialogBox && (
         <ScoreCard
@@ -293,16 +298,25 @@ const LidoPlayer: FC = () => {
       (xmlPath || basePath || zipUrl) &&
       !showDialogBox &&
       !showEnrollmentPrompt
-        ? React.createElement('lido-standalone', {
-            ref: playerRef,
-            'xml-path': xmlPath,
-            'base-url': basePath,
-            canplay: true,
-            'code-folder-path': '/Lido-player-code-versions',
-            'common-audio-path': commonAudioPath ?? '/Lido-CommonAudios',
-            'zip-url': zipUrl ?? '',
-            language: playerLanguage,
-          })
+        ? React.createElement(
+            'div',
+            {
+              style: {
+                visibility: isPlayerLoaded ? 'visible' : 'hidden',
+                pointerEvents: isPlayerLoaded ? 'auto' : 'none',
+              },
+            },
+            React.createElement('lido-standalone', {
+              ref: playerRef,
+              'xml-path': xmlPath,
+              'base-url': basePath,
+              canplay: true,
+              'code-folder-path': '/Lido-player-code-versions',
+              'common-audio-path': commonAudioPath ?? '/Lido-CommonAudios',
+              'zip-url': zipUrl ?? '',
+              language: playerLanguage,
+            }),
+          )
         : null}
     </IonPage>
   );
