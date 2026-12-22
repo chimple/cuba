@@ -51,10 +51,12 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
       res = queuedRows.filter((row) => row.table_name !== TABLES.Result);
       logger.info('🚀 ~ syncDB ~ tablePushSync:', res);
 
-      this.updateDebugInfo(res.length, 0, 0); //update debug info
+      if (res.length > 0) {
+        void this.updateDebugInfo(res.length, 0, 0);
+      }
     } catch (error) {
       logger.error('🚀 ~ Api ~ syncDB ~ error:', error);
-      await this.createSyncTables();
+      throw error;
     }
     if (res && res.length) {
       for (const data of res) {
@@ -360,7 +362,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
   ): Promise<boolean | undefined> {
     await this.ensureInitialized();
     if (!this._db) return;
-    await this.createSyncTables();
     // 🔒 LOCK
     if (this._syncInProgress) {
       if (refreshTables && refreshTables.length > 0) {
@@ -403,7 +404,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
       );
       return res;
     } finally {
-      // This runs even when pullChanges or a standard-table push throws.
       await this.pushResultsSafely();
       this._syncInProgress = false;
       if (this._syncRequestedAgain) {
@@ -423,34 +423,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
       }
     }
     // logger.info("logs to check synced tables2", JSON.stringify(tables));
-  }
-
-  private async createSyncTables() {
-    const createPullSyncInfoTable = `CREATE TABLE IF NOT EXISTS pull_sync_info (
-        table_name TEXT NOT NULL PRIMARY KEY,
-        last_pulled TIMESTAMP NOT NULL
-    )`;
-    const createPushSyncInfoTable = `CREATE TABLE IF NOT EXISTS push_sync_info (
-        id TEXT NOT NULL PRIMARY KEY,
-        table_name TEXT NOT NULL,
-        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        change_type TEXT NOT NULL,
-        data TEXT NOT NULL
-    )`;
-
-    await this.executeQuery(createPullSyncInfoTable);
-    await this.executeQuery(createPushSyncInfoTable);
-    await this.executeQuery(
-      `CREATE TABLE IF NOT EXISTS campaign_reward_upload_queue (
-        id TEXT PRIMARY KEY,
-        campaign_id TEXT NOT NULL,
-        student_id TEXT NOT NULL,
-        payload TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        UNIQUE(campaign_id, student_id)
-      )`,
-    );
   }
 
   protected async queueCampaignRewardUpload(payload: {
@@ -480,9 +452,9 @@ export class SqliteApiCorePushSync extends SqliteApiCoreSync {
   }
 
   private async pushQueuedCampaignRewards(): Promise<void> {
-    const result = await this.executeQuery(
-      'SELECT * FROM campaign_reward_upload_queue ORDER BY created_at',
-    );
+    const query =
+      'SELECT * FROM campaign_reward_upload_queue ORDER BY created_at';
+    const result = await this.executeQuery(query);
     for (const row of result?.values ?? []) {
       const payload = JSON.parse(String(row.payload));
       try {
