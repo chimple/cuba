@@ -134,8 +134,8 @@ const Subjects: React.FC<{}> = ({}) => {
     const currMode = await schoolUtil.getCurrMode();
 
     const canAddSubject =
-      (currMode === MODES.PARENT && !linkedData) ||
-      currMode === MODES.TEACHER_HOME;
+      !linkedData &&
+      (currMode === MODES.PARENT || currMode === MODES.TEACHER_HOME);
     setUserMode(canAddSubject);
 
     const courses = await (!!currClass
@@ -192,7 +192,7 @@ const Subjects: React.FC<{}> = ({}) => {
         {(!isLoading || !!snapshot) &&
           stage === STAGES.SUBJECTS &&
           courses &&
-          courses.length > 0 && (
+          (courses.length > 0 || userMode) && (
             <SelectCourse
               courses={courses}
               modeParent={userMode}

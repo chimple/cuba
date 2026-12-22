@@ -299,6 +299,19 @@ describe('Subjects', () => {
     });
   });
 
+  it('hides Add Subject for a linked student in teacher home mode', async () => {
+    mockApiHandler.isStudentLinked.mockResolvedValue(true);
+    mockGetCurrMode.mockResolvedValue(MODES.TEACHER_HOME);
+    const view = render(<Subjects />);
+
+    await eventually(() => {
+      expect(view.getByTestId('select-course')).toHaveAttribute(
+        'data-mode-parent',
+        'false',
+      );
+    });
+  });
+
   it('handles isReload query by reloading courses', async () => {
     mockLocation.search = '?isReload=true';
 
@@ -309,7 +322,8 @@ describe('Subjects', () => {
     });
   });
 
-  it('does not render select course when courses list is empty', async () => {
+  it('shows Add Subject for an unlinked parent with no courses', async () => {
+    mockGetCurrentStudent.mockReturnValue({ ...student, id: 'empty-profile' });
     mockApiHandler.getCoursesForParentsStudent.mockResolvedValue([]);
 
     const view = render(<Subjects />);
@@ -320,9 +334,10 @@ describe('Subjects', () => {
       );
     });
 
-    await eventually(() => {
-      expect(view.queryByTestId('select-course')).not.toBeInTheDocument();
-    });
+    expect(view.getByTestId('select-course')).toHaveAttribute(
+      'data-mode-parent',
+      'true',
+    );
   });
 
   it('stores selected grade map and current course, then navigates to chapters', async () => {
