@@ -12,6 +12,7 @@ const mockApi = {
   getAllCourses: jest.fn(),
   getAllGrades: jest.fn(),
   getCurriculumsByIds: jest.fn(),
+  getSubjectsByIds: jest.fn(),
   getCoursesBySchoolId: jest.fn(),
   getClassesBySchoolId: jest.fn(),
   getCoursesByClassId: jest.fn(),
@@ -30,6 +31,7 @@ beforeEach(() => {
     { id: 'grade-2', name: 'Grade 2', sort_index: 2 },
   ]);
   mockApi.getCurriculumsByIds.mockResolvedValue([]);
+  mockApi.getSubjectsByIds.mockResolvedValue([]);
   mockApi.getCoursesBySchoolId.mockResolvedValue([
     { course_id: 'a' },
     { course_id: 'b' },
@@ -92,6 +94,92 @@ it('preselects assigned grades and restores only remembered courses after rechec
   expect(result.current.selectedCourseIds).toEqual([]);
   act(() => result.current.setSelectedGradeIds(['grade-2']));
   expect(result.current.selectedCourseIds).toEqual(['c']);
+});
+
+it('removes courses when a selected subject is deselected', async () => {
+  mockApi.getAllCourses.mockResolvedValue([
+    {
+      id: 'english',
+      grade_id: 'grade-1',
+      curriculum_id: 'curriculum-1',
+      subject_id: 'subject-english',
+    },
+    {
+      id: 'hindi',
+      grade_id: 'grade-1',
+      curriculum_id: 'curriculum-1',
+      subject_id: 'subject-hindi',
+    },
+  ]);
+  mockApi.getCurriculumsByIds.mockResolvedValue([
+    { id: 'curriculum-1', name: 'NCERT' },
+  ]);
+  mockApi.getSubjectsByIds.mockResolvedValue([
+    { id: 'subject-english', name: 'English' },
+    { id: 'subject-hindi', name: 'Hindi' },
+  ]);
+  mockApi.getCoursesBySchoolId.mockResolvedValue([
+    { course_id: 'english' },
+    { course_id: 'hindi' },
+  ]);
+
+  const { result } = renderHook(() =>
+    useSchoolCourseSelection({ api, editData }),
+  );
+  await waitFor(() => expect(result.current.isCoursesLoading).toBe(false));
+
+  act(() => result.current.setSelectedSubjectIds(['subject-english']));
+
+  expect(result.current.selectedSubjectIds).toEqual(['subject-english']);
+  expect(result.current.selectedCourseIds).toEqual(['english']);
+});
+
+it('keeps a subject and its course when deselection would empty a class', async () => {
+  mockApi.getAllCourses.mockResolvedValue([
+    {
+      id: 'english',
+      grade_id: 'grade-1',
+      curriculum_id: 'curriculum-1',
+      subject_id: 'subject-english',
+    },
+    {
+      id: 'hindi',
+      grade_id: 'grade-1',
+      curriculum_id: 'curriculum-1',
+      subject_id: 'subject-hindi',
+    },
+  ]);
+  mockApi.getCurriculumsByIds.mockResolvedValue([
+    { id: 'curriculum-1', name: 'NCERT' },
+  ]);
+  mockApi.getSubjectsByIds.mockResolvedValue([
+    { id: 'subject-english', name: 'English' },
+    { id: 'subject-hindi', name: 'Hindi' },
+  ]);
+  mockApi.getCoursesBySchoolId.mockResolvedValue([
+    { course_id: 'english' },
+    { course_id: 'hindi' },
+  ]);
+  mockApi.getClassesBySchoolId.mockResolvedValue([
+    { id: 'class-1', name: '1A' },
+  ]);
+  mockApi.getCoursesByClassId.mockResolvedValue([
+    { class_id: 'class-1', course_id: 'hindi' },
+  ]);
+
+  const { result } = renderHook(() =>
+    useSchoolCourseSelection({ api, editData }),
+  );
+  await waitFor(() => expect(result.current.isCoursesLoading).toBe(false));
+
+  act(() => result.current.setSelectedSubjectIds(['subject-english']));
+
+  expect(result.current.selectedSubjectIds).toEqual([
+    'subject-english',
+    'subject-hindi',
+  ]);
+  expect(result.current.selectedCourseIds).toEqual(['english', 'hindi']);
+  expect(result.current.courseRemovalWarning).toContain('1A');
 });
 
 it('does not select courses automatically when grades are selected during creation', async () => {

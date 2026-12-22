@@ -221,6 +221,16 @@ export const useSchoolCourseSelection = ({
     return true;
   };
 
+  const updateFilteredCourses = (next: string[], message: string) => {
+    if (!canRemoveCourses(next, message)) return false;
+    rememberedCourseIds.current = next;
+    selectedCourseIdsRef.current = next;
+    setSelectedCourseIds(next);
+    setCourseRemovalWarning('');
+    setCourseRemovalError('');
+    return true;
+  };
+
   return {
     courseLoadError,
     courseRemovalError,
@@ -249,10 +259,26 @@ export const useSchoolCourseSelection = ({
           .map((course) => course.subject_id)
           .filter((id): id is string => Boolean(id)),
       );
-      setSelectedCurriculumIds(nextCurriculumIds);
-      setSelectedSubjectIds((current) =>
-        current.filter((id) => validSubjectIds.has(id)),
+      const nextSubjectIds = selectedSubjectIds.filter((id) =>
+        validSubjectIds.has(id),
       );
+      const nextCourses = selectedCourseIdsRef.current.filter((id) =>
+        courses.some(
+          (course) =>
+            course.id === id &&
+            nextCurriculumIds.includes(course.curriculum_id ?? '') &&
+            nextSubjectIds.includes(course.subject_id ?? ''),
+        ),
+      );
+      if (
+        !updateFilteredCourses(
+          nextCourses,
+          'Cannot remove these curriculum courses. These classes have no other courses: {{classes}}.',
+        )
+      )
+        return;
+      setSelectedCurriculumIds(nextCurriculumIds);
+      setSelectedSubjectIds(nextSubjectIds);
     },
     setSelectedSubjectIds: (subjectIds: string[]) => {
       if (isCoursesLoading || courseLoadError) return;
@@ -264,9 +290,25 @@ export const useSchoolCourseSelection = ({
           .map((course) => course.subject_id)
           .filter((id): id is string => Boolean(id)),
       );
-      setSelectedSubjectIds(
-        [...new Set(subjectIds)].filter((id) => validSubjectIds.has(id)),
+      const nextSubjectIds = [...new Set(subjectIds)].filter((id) =>
+        validSubjectIds.has(id),
       );
+      const nextCourses = selectedCourseIdsRef.current.filter((id) =>
+        courses.some(
+          (course) =>
+            course.id === id &&
+            selectedCurriculumIds.includes(course.curriculum_id ?? '') &&
+            nextSubjectIds.includes(course.subject_id ?? ''),
+        ),
+      );
+      if (
+        !updateFilteredCourses(
+          nextCourses,
+          'Cannot remove these subject courses. These classes have no other courses: {{classes}}.',
+        )
+      )
+        return;
+      setSelectedSubjectIds(nextSubjectIds);
     },
     setSelectedGradeIds: (gradeIds: string[]) => {
       if (isCoursesLoading || courseLoadError) return;

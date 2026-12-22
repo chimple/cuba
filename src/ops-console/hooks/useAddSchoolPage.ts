@@ -17,7 +17,6 @@ import {
   buildInitialSchoolContacts,
   initialSchoolAddress,
 } from './schoolFormInitialValues';
-
 const DEFAULT_COUNTRY = 'INDIA';
 const UDISE_LENGTH = 11;
 const WHATSAPP_BOT_NUMBER_LENGTH = 10;
@@ -138,7 +137,6 @@ export const useAddSchoolPage = () => {
         parsedKeyContacts = [];
       }
     }
-
     if (parsedKeyContacts.length) {
       setContacts(
         [parsedKeyContacts[0] || {}, parsedKeyContacts[1] || {}].map(
@@ -163,9 +161,7 @@ export const useAddSchoolPage = () => {
         ),
       );
     }
-
     setProgram(editData.programData);
-
     async function fetch() {
       // A completed lookup with no FC is valid initial state and differs from
       // an FC lookup that is still in flight.
@@ -184,7 +180,6 @@ export const useAddSchoolPage = () => {
     }
     void fetch();
   }, [editData, api]);
-
   useEffect(() => {
     if (!program || !schoolModel) {
       return;
@@ -437,6 +432,11 @@ export const useAddSchoolPage = () => {
     try {
       setIsSaving(true);
       if (editData) {
+        logger.info('Saving school course selection', {
+          schoolId: editData.schoolData.id,
+          selectedCourseIds,
+          selectedCourseCount: selectedCourseIds.length,
+        });
         await api.updateSchoolCourseSelection(
           editData.schoolData.id,
           selectedCourseIds,
