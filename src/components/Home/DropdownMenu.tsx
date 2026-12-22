@@ -44,7 +44,7 @@ const DropdownMenu = (props: Parameters<typeof useDropdownMenu>[0]) => {
                     getCachedImageUrl(selected.course) ||
                     'assets/icons/DefaultIcon.png'
                   }
-                  enableOfflineDownload={true}
+                  enableOfflineDownload={false}
                   disableLoader={true}
                   imageWidth="10vh"
                   imageHeight="auto"
@@ -89,7 +89,7 @@ const DropdownMenu = (props: Parameters<typeof useDropdownMenu>[0]) => {
                           getCachedImageUrl(detail.course) ||
                           'assets/icons/DefaultIcon.png'
                         }
-                        enableOfflineDownload={true}
+                        enableOfflineDownload={false}
                         showLoaderFromStart={true}
                         minimumLoaderVisibleMs={250}
                         imageWidth="30px"

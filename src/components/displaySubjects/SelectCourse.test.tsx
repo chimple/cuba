@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import fs from 'fs';
 import path from 'path';
@@ -71,6 +71,73 @@ describe('SelectCourse', () => {
     jest.spyOn(ServiceConfig, 'getI').mockReturnValue({
       apiHandler: mockApiHandler,
     } as any);
+  });
+
+  it('shares matching lookups while keeping each course metadata', async () => {
+    const course3 = {
+      ...course1,
+      id: 'course-3',
+      name: 'Science',
+      sort_index: 3,
+    };
+    render(
+      <SelectCourse
+        courses={[course1, course2, course3]}
+        modeParent={false}
+        onCourseChange={jest.fn()}
+      />,
+    );
+
+    await screen.findByText('Science');
+    expect(mockApiHandler.getGradeById).toHaveBeenCalledTimes(2);
+    expect(mockApiHandler.getCurriculumById).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByText('Grade 1')).toHaveLength(2);
+    expect(screen.getAllByText('NCERT')).toHaveLength(3);
+  });
+
+  it('starts the curriculum lookup before the grade lookup finishes', async () => {
+    let resolveGrade!: (grade: typeof grade1) => void;
+    const gradeRequest = new Promise<typeof grade1>((resolve) => {
+      resolveGrade = resolve;
+    });
+    mockApiHandler.getGradeById.mockReturnValue(gradeRequest);
+
+    render(
+      <SelectCourse
+        courses={[course1]}
+        modeParent={false}
+        onCourseChange={jest.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(mockApiHandler.getCurriculumById).toHaveBeenCalledWith('cur-1');
+    });
+    expect(screen.queryByText('Math')).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveGrade(grade1);
+    });
+    expect(await screen.findByText('Math')).toBeInTheDocument();
+    expect(screen.getByText('Grade 1')).toBeInTheDocument();
+    expect(screen.getByText('NCERT')).toBeInTheDocument();
+  });
+
+  it('keeps courses visible when shared metadata is missing', async () => {
+    mockApiHandler.getGradeById.mockResolvedValue(undefined);
+    mockApiHandler.getCurriculumById.mockResolvedValue(undefined);
+    render(
+      <SelectCourse
+        courses={[course1, { ...course1, id: 'course-3', name: 'Science' }]}
+        modeParent={false}
+        onCourseChange={jest.fn()}
+      />,
+    );
+
+    expect(await screen.findByText('Math')).toBeInTheDocument();
+    expect(screen.getByText('Science')).toBeInTheDocument();
+    expect(mockApiHandler.getGradeById).toHaveBeenCalledTimes(1);
+    expect(mockApiHandler.getCurriculumById).toHaveBeenCalledTimes(1);
   });
 
   it('wires slider options for subjects carousel', async () => {

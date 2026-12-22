@@ -104,7 +104,6 @@ export function renderPathwaySvgScene(params: any) {
       const isPlayed = startIndex + idx < currentIndex || activeIndex === -1;
       const isActive = startIndex + idx === currentIndex && activeIndex !== -1;
 
-      logger.warn('lesson image:', lesson.image);
       const resolvedLessonImageUrl =
         resolvedLessonImageUrls[idx] ?? 'assets/icons/DefaultIcon.png';
 

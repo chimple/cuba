@@ -29,6 +29,7 @@ const LessonIcon: FC<LessonIconProps> = ({
           localSrc={'courses/' + cocosSubjectCode + '/icons/' + id + '.webp'}
           defaultSrc={'assets/icons/DefaultIcon.png'}
           webSrc={thumbnail || 'assets/icons/DefaultIcon.png'}
+          enableOfflineDownload={false}
           imageWidth={'80%'}
           imageHeight={'auto'}
         />

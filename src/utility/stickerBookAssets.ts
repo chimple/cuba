@@ -79,15 +79,19 @@ async function readStickerBookAsset(
       return typeof file.data === 'string' ? file.data : null;
     }
 
-    await Filesystem.stat({
+    const file = await Filesystem.stat({
       path,
       directory: Directory.External,
     });
-    const uri = await Filesystem.getUri({
-      path,
-      directory: Directory.External,
-    });
-    return uri?.uri ? toDisplayableLocalStickerBookUri(uri.uri) : null;
+    const uri =
+      file.uri ||
+      (
+        await Filesystem.getUri({
+          path,
+          directory: Directory.External,
+        })
+      ).uri;
+    return uri ? toDisplayableLocalStickerBookUri(uri) : null;
   } catch {
     return null;
   }

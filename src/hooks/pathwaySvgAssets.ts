@@ -185,7 +185,6 @@ const preloadImage = (src: string): Promise<void> => {
 export async function preloadAllLessonImages(lessons: any[]) {
   await Promise.all(
     lessons.map(async (lesson) => {
-      logger.warn('lesson image:', lesson.image);
       const isValidUrl =
         typeof lesson.image === 'string' &&
         /^(https?:\/\/|\/)/.test(lesson.image);
