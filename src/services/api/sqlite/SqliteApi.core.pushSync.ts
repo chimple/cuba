@@ -31,6 +31,7 @@ const formatResultSyncError = (error: unknown): string => {
 
 export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
   [key: string]: any;
+  private _retryIncludeQuarantined = false;
   protected async onResultSyncCompleted(
     _resultRowsChanged: boolean,
   ): Promise<void> {}
@@ -379,6 +380,7 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
     if (!this._db) return;
     // 🔒 LOCK
     if (this._syncInProgress) {
+      this._retryIncludeQuarantined ||= includeQuarantined;
       if (refreshTables && refreshTables.length > 0) {
         this._retryRefreshTables.push(...refreshTables);
       }
@@ -426,12 +428,16 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
       );
       return res;
     } finally {
-      // This runs even when pullChanges or a standard-table push throws.
-      const finalAuthId = await this.getOwnerAuthId();
-      if (finalAuthId) {
-        await this.pushResultsSafely();
+      try {
+        const finalAuthId = await this.getOwnerAuthId();
+        if (finalAuthId) {
+          await this.pushResultsSafely();
+        }
+      } catch (error) {
+        logger.error('Result sync cleanup failed', error);
+      } finally {
+        this._syncInProgress = false;
       }
-      this._syncInProgress = false;
       if (this._syncRequestedAgain) {
         logger.info(
           '🔁 Running sync again because changes happened during sync',
@@ -442,9 +448,16 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
           ...new Set([...this._retryRefreshTables]),
         ];
         this._retryRefreshTables = [];
+        const retryIncludeQuarantined = this._retryIncludeQuarantined;
+        this._retryIncludeQuarantined = false;
 
         setTimeout(() => {
-          this.syncDbNow(Object.values(TABLES), retryTablesToRefresh);
+          this.syncDbNow(
+            Object.values(TABLES),
+            retryTablesToRefresh,
+            undefined,
+            retryIncludeQuarantined,
+          );
         }, 0);
       }
     }

@@ -23,6 +23,7 @@ const createSyncHarness = () => {
     _syncInProgress: false,
     _syncRequestedAgain: false,
     _retryRefreshTables: [],
+    _retryIncludeQuarantined: false,
     ensureInitialized: jest.fn().mockResolvedValue(undefined),
     getOwnerAuthId: jest.fn().mockResolvedValue('auth-id'),
     quarantineForeignPendingItems: jest.fn().mockResolvedValue(undefined),
@@ -105,5 +106,49 @@ describe('syncDbNow without runtime table setup', () => {
     ).resolves.toBe(true);
 
     expect(pushChanges).toHaveBeenCalledWith(expect.any(Array), true);
+  });
+
+  it('preserves login replay across overlapping normal sync requests', async () => {
+    jest.useFakeTimers();
+    const { api, pullChanges, pushChanges } = createSyncHarness();
+    let finishPull: (() => void) | undefined;
+    pullChanges.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishPull = () => resolve({ resultRowsChanged: false });
+      }),
+    );
+    const firstSync = api.syncDbNow([TABLES.Assignment]);
+    await Promise.resolve();
+    await api.syncDbNow([TABLES.Assignment], [], undefined, true);
+    await api.syncDbNow([TABLES.Assignment]);
+    finishPull?.();
+    await firstSync;
+    await jest.runOnlyPendingTimersAsync();
+    expect(pushChanges).toHaveBeenNthCalledWith(1, expect.any(Array), false);
+    expect(pushChanges).toHaveBeenNthCalledWith(2, expect.any(Array), true);
+    await api.syncDbNow([TABLES.Assignment]);
+    expect(pushChanges).toHaveBeenNthCalledWith(3, expect.any(Array), false);
+  });
+
+  it('releases the lock and schedules replay when cleanup auth lookup fails', async () => {
+    jest.useFakeTimers();
+    const { api, pushChanges, pushResultsSafely } = createSyncHarness();
+    const getOwnerAuthId = jest
+      .fn()
+      .mockResolvedValue('auth-id')
+      .mockResolvedValueOnce('auth-id')
+      .mockRejectedValueOnce(new Error('auth storage failed'));
+    Object.assign(api, { getOwnerAuthId });
+    pushChanges.mockImplementationOnce(async () => {
+      await api.syncDbNow([TABLES.Assignment], [], undefined, true);
+      return true;
+    });
+    await expect(api.syncDbNow([TABLES.Assignment])).resolves.toBe(true);
+    expect(Reflect.get(api, '_syncInProgress')).toBe(false);
+    expect(pushResultsSafely).not.toHaveBeenCalled();
+    await jest.runOnlyPendingTimersAsync();
+    expect(pushChanges).toHaveBeenNthCalledWith(2, expect.any(Array), true);
+    expect(pushResultsSafely).toHaveBeenCalledTimes(1);
+    expect(Reflect.get(api, '_syncInProgress')).toBe(false);
   });
 });
