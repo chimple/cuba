@@ -21,7 +21,7 @@ import {
   GENERIC_POP_UP,
   LidoGameStartKey,
 } from '../common/constants';
-import { useIonToast } from '@ionic/react';
+import { useIonToast, useIonViewWillEnter } from '@ionic/react';
 import { Capacitor } from '@capacitor/core';
 import { ScreenOrientation } from '../utility/screenOrientation';
 import { APIMode, ServiceConfig } from '../services/ServiceConfig';
@@ -55,7 +55,6 @@ import {
 import { getPreparedRespectLessonLaunchState } from '../services/respect/RespectLaunchCache';
 import type { PathwayGoalAssignment } from '../components/scorecards/scoreCardTypes';
 import { preparePathwayReturnScene } from '../components/pathwayReturnScene';
-
 interface LidoPlayerRouteState {
   courseDocId?: string;
   lesson?: string;
@@ -74,11 +73,9 @@ interface LidoPlayerRouteState {
   from?: string;
   returnState?: LidoPlayerRouteState;
 }
-
 export const useLidoPlayerController = () => {
   const history = useHistory();
   const [present] = useIonToast();
-
   // State
   const routeState = history.location.state as LidoPlayerRouteState | undefined;
   const preparedRespectLaunchState = getPreparedRespectLessonLaunchState();
@@ -113,7 +110,6 @@ export const useLidoPlayerController = () => {
   const chapterId = urlSearchParams.get('chapterid') ?? undefined;
   const assignmentType = state?.assignment?.type || 'self-played';
   const playedFrom = localStorage.getItem(CURRENT_HEADER);
-
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [basePath, setBasePath] = useState<string>();
   const [xmlPath, setXmlPath] = useState<string>();
@@ -126,6 +122,7 @@ export const useLidoPlayerController = () => {
     isFullPathwayTerminated: false,
   });
   const [isReady, setIsReady] = useState<boolean>(false);
+  const [playerInstanceKey, setPlayerInstanceKey] = useState(0);
   const [gameResult, setGameResult] = useState<any>(null);
   // The player route opens from Play, so create its session before loading begins.
   const [lessonSession] = useState(() => ({
@@ -135,7 +132,6 @@ export const useLidoPlayerController = () => {
   const lessonStartLoggedRef = useRef(false);
   const lastCompletedActivityIndexRef = useRef(0);
   const popupConfig = useFeatureValue<PopupConfig | null>(GENERIC_POP_UP, null);
-
   // Data Objects
   // Ensure we handle String vs string here if needed, but usually these are safe if parsed from JSON
   const courseDocId: string | undefined = state?.courseDocId;
@@ -144,7 +140,6 @@ export const useLidoPlayerController = () => {
     : ({} as Lesson);
   const isAssessmentLesson = state?.is_assessment;
   const assignment = state?.assessmentId;
-
   const courseDetail: TableTypes<'course'> = state?.course
     ? JSON.parse(state.course)
     : undefined;
@@ -177,7 +172,6 @@ export const useLidoPlayerController = () => {
 
   const isExitingRef = useRef(false);
   const playerLoadFailureHandledRef = useRef(false);
-
   const {
     getAssessmentFailStreak,
     getAssessmentProgressKey,
@@ -232,7 +226,6 @@ export const useLidoPlayerController = () => {
       logger.error('[LidoPlayer] Failed to log lesson start', error);
     }
   };
-
   const onFirstActivityPresented = (totalActivities: number): void => {
     if (
       lessonStartLoggedRef.current ||
@@ -481,10 +474,19 @@ export const useLidoPlayerController = () => {
       .detail;
     void handlePlayerLoadError(detail);
   };
-  useEffect(() => {
-    // localStorage.removeItem(LIDO_SCORES_KEY);
+  useIonViewWillEnter(() => {
+    // Ionic keeps route pages mounted. Start a new player for each visit so a
+    // lesson replaced on disk is not read from the previous player instance.
+    setIsReady(false);
+    setBasePath(undefined);
+    setXmlPath(undefined);
+    setZipUrl(undefined);
+    setPlayerInstanceKey((key) => key + 1);
     window.dispatchEvent(new Event(LidoGameStartKey));
-    init();
+    void init();
+  });
+
+  useEffect(() => {
     if (
       Capacitor.isNativePlatform() &&
       localStorage.getItem(CURRENT_MODE) === MODES.TEACHER
@@ -537,9 +539,17 @@ export const useLidoPlayerController = () => {
     });
   };
 
-  const init = () =>
-    initializeLidoPlayer({
-      lessonDetail,
+  const init = async () => {
+    let currentLesson = lessonDetail;
+    if (lessonDetail?.id) {
+      try {
+        currentLesson = (await api.getLesson(lessonDetail.id)) ?? lessonDetail;
+      } catch (error) {
+        logger.warn('[LidoPlayer] Could not refresh lesson metadata', error);
+      }
+    }
+    await initializeLidoPlayer({
+      lessonDetail: currentLesson,
       presentToast,
       push,
       resolveLessonZipUrl,
@@ -555,6 +565,7 @@ export const useLidoPlayerController = () => {
       setZipUrl,
       state,
     });
+  };
 
   return {
     basePath,
@@ -570,6 +581,7 @@ export const useLidoPlayerController = () => {
     lessonId,
     onFirstActivityPresented,
     playerLanguage,
+    playerInstanceKey,
     presentToast,
     push,
     scoreCardProgressState,
