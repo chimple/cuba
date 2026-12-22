@@ -22,8 +22,6 @@ jest.mock('@capacitor/filesystem', () => ({
 }));
 
 describe('imageCache', () => {
-  const remoteUrl = 'https://cdn.example.com/images/course.png';
-
   beforeEach(() => {
     jest.clearAllMocks();
     (Capacitor.isNativePlatform as jest.Mock).mockReturnValue(true);
@@ -42,6 +40,7 @@ describe('imageCache', () => {
   });
 
   it('returns a cached file URI when the image already exists', async () => {
+    const remoteUrl = 'https://cdn.example.com/photos/cached.png';
     (Filesystem.stat as jest.Mock).mockResolvedValueOnce({
       uri: 'file:///cache/image_cache/existing.img',
     });
@@ -57,6 +56,7 @@ describe('imageCache', () => {
   });
 
   it('downloads and stores a missing image in the cache directory', async () => {
+    const remoteUrl = 'https://cdn.example.com/photos/missing.png';
     const cacheFileName = `${MD5(remoteUrl).toString()}.img`;
     (Filesystem.stat as jest.Mock)
       .mockRejectedValueOnce(new Error('missing'))
@@ -86,6 +86,7 @@ describe('imageCache', () => {
   });
 
   it('deduplicates simultaneous requests for the same URL', async () => {
+    const remoteUrl = 'https://cdn.example.com/photos/concurrent.png';
     const cacheFileName = `${MD5(remoteUrl).toString()}.img`;
 
     (Filesystem.stat as jest.Mock)
