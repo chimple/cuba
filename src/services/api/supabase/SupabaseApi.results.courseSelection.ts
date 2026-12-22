@@ -106,11 +106,6 @@ export class SupabaseApiResultsCourseSelection extends SupabaseApiResultsStudent
     const now = new Date().toISOString();
     const selectedIds = new Set(selectedCourseIds.filter(Boolean));
     const courseIds = [...selectedIds];
-    logger.info('Updating school course selection', {
-      schoolId,
-      selectedCourseIds: courseIds,
-      selectedCourseCount: courseIds.length,
-    });
     const { data: schoolLinks, error: schoolLinksError } = await this.supabase
       .from('school_course')
       .select('id, course_id, is_deleted')
@@ -127,11 +122,6 @@ export class SupabaseApiResultsCourseSelection extends SupabaseApiResultsStudent
     const removedCourseIds = [...activeCourseIds].filter(
       (courseId) => !selectedIds.has(courseId),
     );
-    logger.info('Resolved school course changes', {
-      schoolId,
-      activeCourseIds: [...activeCourseIds],
-      removedCourseIds,
-    });
 
     const removedIds = new Set(removedCourseIds);
     const activeLinksByCourse = new Map<string, string>();
@@ -255,14 +245,6 @@ export class SupabaseApiResultsCourseSelection extends SupabaseApiResultsStudent
         }
       }
     }
-
-    logger.info('Prepared school course writes', {
-      schoolId,
-      insertCourseIds: schoolRowsToInsert.map((row) => row.course_id),
-      reactivateLinkIds: schoolRowsToReactivate,
-      classInsertCount: classRowsToInsert.length,
-      classReactivateCount: classRowsToReactivate.length,
-    });
 
     if (schoolRowsToReactivate.length) {
       const { error } = await this.supabase

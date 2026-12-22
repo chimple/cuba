@@ -432,11 +432,6 @@ export const useAddSchoolPage = () => {
     try {
       setIsSaving(true);
       if (editData) {
-        logger.info('Saving school course selection', {
-          schoolId: editData.schoolData.id,
-          selectedCourseIds,
-          selectedCourseCount: selectedCourseIds.length,
-        });
         await api.updateSchoolCourseSelection(
           editData.schoolData.id,
           selectedCourseIds,
