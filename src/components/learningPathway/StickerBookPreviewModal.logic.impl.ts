@@ -2,11 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent, PointerEvent } from 'react';
 import { t } from 'i18next';
 import { useHistory } from 'react-router';
-import {
-  parseSvg,
-  type ParsedSvg,
-} from '../common/SvgHelpers';
-import { ServiceConfig } from '../../services/ServiceConfig';
+import { parseSvg, type ParsedSvg } from '../common/SvgHelpers';
 import {
   EVENTS,
   PAGES,
@@ -47,6 +43,7 @@ import {
   openStickerBookSaveModal,
 } from './StickerBookPreviewModal.navigation';
 import { useStickerBookPreviewScene } from '../../hooks/useStickerBookPreviewScene';
+import { persistDraggedStickerWin } from './StickerBookPreviewModal.persistence';
 export type {
   StickerBookModalData,
   StickerBookPreviewMode,
@@ -97,6 +94,8 @@ export const useStickerBookPreviewModalLogic = ({
   const timersRef = useRef<number[]>([]);
   const dragMoveRafRef = useRef<number | null>(null);
   const pendingDragPosRef = useRef<{ x: number; y: number } | null>(null);
+  const dragStickerPosRef = useRef<{ x: number; y: number } | null>(null);
+  const dragStickerElementRef = useRef<HTMLDivElement | null>(null);
   const parsedSvg = useMemo(() => parseSvg(svgMarkup), [svgMarkup]);
   const isDragVariant = variant === 'drag_collect';
   const dragSessionKey = [
@@ -142,6 +141,22 @@ export const useStickerBookPreviewModalLogic = ({
       dragMoveRafRef.current = null;
     }
   };
+  const applyDragPosition = useCallback(
+    (position: { x: number; y: number }) => {
+      dragStickerPosRef.current = position;
+      const sticker = dragStickerElementRef.current;
+      if (!sticker) return;
+      // Avoid a React render for every touch move. The book SVG is large, and
+      // updating it with the drag position each frame makes the sticker trail
+      // behind a finger on lower-end tablets.
+      sticker.style.transform = `translate3d(${position.x}px, ${position.y}px, 0) scale(1.06)`;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    dragStickerPosRef.current = dragStickerPos;
+  }, [dragStickerPos]);
   const logDragEvent = useCallback(
     (eventName: EVENTS, extra: Record<string, any> = {}) => {
       void Util.logEvent(eventName, {
@@ -232,6 +247,8 @@ export const useStickerBookPreviewModalLogic = ({
   useEffect(() => {
     dragInitializedRef.current = false;
     hasLoggedDragStartRef.current = false;
+    dragStickerElementRef.current = null;
+    dragStickerPosRef.current = null;
     resetStickerDragSessionState({
       cancelDragRaf,
       pendingDragPosRef,
@@ -377,11 +394,11 @@ export const useStickerBookPreviewModalLogic = ({
       dragMoveRafRef.current = window.requestAnimationFrame(() => {
         dragMoveRafRef.current = null;
         if (!pendingDragPosRef.current) return;
-        setDragStickerPos(pendingDragPosRef.current);
+        applyDragPosition(pendingDragPosRef.current);
         pendingDragPosRef.current = null;
       });
     },
-    [],
+    [applyDragPosition],
   );
   const flushPendingDragPosition = useCallback(() => {
     if (dragMoveRafRef.current !== null) {
@@ -391,9 +408,10 @@ export const useStickerBookPreviewModalLogic = ({
     if (!pendingDragPosRef.current) return null;
     const finalPosition = pendingDragPosRef.current;
     pendingDragPosRef.current = null;
+    applyDragPosition(finalPosition);
     setDragStickerPos(finalPosition);
     return finalPosition;
-  }, []);
+  }, [applyDragPosition]);
   const isValidDrop = (position: { x: number; y: number }) => {
     return isStickerDropValid({
       dragStickerSize,
@@ -401,25 +419,6 @@ export const useStickerBookPreviewModalLogic = ({
       slotRect: getSlotRectInFrame(),
     });
   };
-  const persistStickerWinForDrop = useCallback(async () => {
-    const studentId = Util.getCurrentStudent()?.id;
-    const stickerBookId = renderData.stickerBookId;
-    const stickerId = renderData.nextStickerId;
-    const api = ServiceConfig.getI().apiHandler as {
-      updateStickerWon?: (
-        stickerBookId: string,
-        stickerId: string,
-        userId: string,
-      ) => Promise<void>;
-    };
-    if (!studentId || !stickerBookId || !stickerId) return;
-    if (typeof api.updateStickerWon !== 'function') return;
-    try {
-      await api.updateStickerWon(stickerBookId, stickerId, studentId);
-    } catch (error) {
-      logger.error('Failed to persist dragged sticker as won:', error);
-    }
-  }, [renderData.nextStickerId, renderData.stickerBookId]);
   const handleSuccessfulDrop = (position: { x: number; y: number }) => {
     const slotRect = getSlotRectInFrame();
     const nextPos = getSuccessfulStickerDropPosition({
@@ -443,7 +442,7 @@ export const useStickerBookPreviewModalLogic = ({
     });
     logDragEvent(EVENTS.STICKER_DRAG_DROPPED_SUCCESS);
     logDragEvent(EVENTS.STICKER_DRAG_CONFETTI_SHOWN, { stage: 'drop' });
-    void persistStickerWinForDrop();
+    void persistDraggedStickerWin(renderData);
     addTimer(() => {
       setShowDropConfetti(false);
     }, 2600);
@@ -467,6 +466,7 @@ export const useStickerBookPreviewModalLogic = ({
     if (!isDragVariant || isDropSuccessful) return;
     const target = event.currentTarget;
     const targetRect = target.getBoundingClientRect();
+    dragStickerElementRef.current = target;
     dragPointerIdRef.current = event.pointerId;
     dragOffsetRef.current = {
       x: (event.clientX - targetRect.left) / scale,
@@ -493,8 +493,10 @@ export const useStickerBookPreviewModalLogic = ({
       target.releasePointerCapture(event.pointerId);
     }
     const nextPos = computeDragPosition(event.clientX, event.clientY);
-    const finalPos = nextPos ?? flushPendingDragPosition() ?? dragStickerPos;
+    const pendingPos = flushPendingDragPosition();
+    const finalPos = nextPos ?? pendingPos ?? dragStickerPosRef.current;
     if (!finalPos) return;
+    applyDragPosition(finalPos);
     setDragStickerPos(finalPos);
     setIsDragging(false);
     dragPointerIdRef.current = null;
