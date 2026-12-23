@@ -312,13 +312,15 @@ describe('JoinClass – join flow', () => {
     expect(screen.queryByRole('button', { name: 'Replay audio' })).toBeNull();
   });
 
-  test('stops narration when GrowthBook turns off the post-lesson voiceover', () => {
+  test('stops narration when GrowthBook turns off the post-lesson voiceover', async () => {
     const { rerender } = render(
       <MemoryRouter>
         <JoinClass prompt onClose={jest.fn()} onClassJoin={jest.fn()} />
       </MemoryRouter>,
     );
-    expect(AudioUtil.playAudioOrTts).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(AudioUtil.playAudioOrTts).toHaveBeenCalledTimes(1),
+    );
 
     mockFeatureValues.current = {
       ...mockFeatureValues.current,
@@ -334,7 +336,7 @@ describe('JoinClass – join flow', () => {
     expect(screen.queryByRole('button', { name: 'Replay audio' })).toBeNull();
   });
 
-  test('the Homework configuration enables voiceover even with notifications disabled', () => {
+  test('the Homework configuration enables voiceover even with notifications disabled', async () => {
     mockFeatureValues.current = {
       [POST_LESSON_CLASS_ENROLLMENT_PROMPT]: { voiceoverEnabled: false },
       [SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATIONS_CONFIG]: {
@@ -349,7 +351,9 @@ describe('JoinClass – join flow', () => {
       </MemoryRouter>,
     );
 
-    expect(AudioUtil.playAudioOrTts).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(AudioUtil.playAudioOrTts).toHaveBeenCalledTimes(1),
+    );
     expect(
       screen.getByRole('button', { name: 'Replay audio' }),
     ).toBeInTheDocument();
@@ -379,7 +383,9 @@ describe('JoinClass – join flow', () => {
     const speaker = screen.getByRole('button', { name: 'Play audio' });
     expect(heading.parentElement).toContainElement(speaker);
     await userEvent.click(speaker);
-    expect(AudioUtil.playAudioOrTts).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(AudioUtil.playAudioOrTts).toHaveBeenCalledTimes(1),
+    );
   });
 
   test('the Homework overlay waits for a tap on a normal tab visit', async () => {
@@ -427,7 +433,9 @@ describe('JoinClass – join flow', () => {
         <JoinClass notificationPrompt onClassJoin={onClassJoin} />
       </MemoryRouter>,
     );
-    expect(AudioUtil.playAudioOrTts).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(AudioUtil.playAudioOrTts).toHaveBeenCalledTimes(1),
+    );
     expect(screen.queryByText('Add your school!')).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Replay audio' }),
@@ -465,8 +473,10 @@ describe('JoinClass – join flow', () => {
       );
 
       const audioUrl = `/assets/audios/classEnrollment/${file}`;
-      expect(AudioUtil.playAudioOrTts).toHaveBeenCalledWith(
-        expect.objectContaining({ audioUrl, languageCode: language }),
+      await waitFor(() =>
+        expect(AudioUtil.playAudioOrTts).toHaveBeenCalledWith(
+          expect.objectContaining({ audioUrl, languageCode: language }),
+        ),
       );
       expect(
         screen.getByText(
