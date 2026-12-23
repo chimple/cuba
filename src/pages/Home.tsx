@@ -80,10 +80,12 @@ const Home = () => {
     refreshKey,
     isReturnFromSwitchProfileReturn,
     isReturnFromLidoOrSwitchProfile,
+    isActivationLessonReturn,
     setCurrentHeader,
     setPendingAssignmentCount,
     setPendingLiveQuizCount,
     showActivationLessonBanner,
+    activationLesson,
     isActivationResolved,
   } = useHome();
   const shownPathwayStudentId = useRef<string | null>(null);
@@ -104,7 +106,10 @@ const Home = () => {
   }, [showUnlockPending, leftReturnedPathway, returnVisit]);
   // Keep the return screen visible while activation eligibility refreshes.
   const canShowHomeContent =
-    isActivationResolved || isReturnFromLidoOrSwitchProfile;
+    isActivationResolved ||
+    (isReturnFromLidoOrSwitchProfile &&
+      !isReturnFromSwitchProfileReturn &&
+      !isActivationLessonReturn);
   const isPathwayVisible =
     canShowHomeContent &&
     currentHeader === HOMEHEADERLIST.HOME &&
@@ -198,7 +203,10 @@ const Home = () => {
             {currentHeader === HOMEHEADERLIST.HOME &&
               !!canShowAvatar &&
               showActivationLessonBanner && (
-                <ActivationLessonBanner source={SOURCE.INITIAL_ASSESSMENT} />
+                <ActivationLessonBanner
+                  source={SOURCE.INITIAL_ASSESSMENT}
+                  lesson={activationLesson}
+                />
               )}
             {keepPathwayMounted && (
               <div style={{ display: isPathwayVisible ? 'contents' : 'none' }}>

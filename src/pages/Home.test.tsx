@@ -24,6 +24,8 @@ import PopupManager from '../components/GenericPopUp/GenericPopUpManager';
 import { GENERIC_POP_UP } from '../common/constants';
 import { useFeatureIsOn, useFeatureValue } from '@growthbook/growthbook-react';
 import { getCachedHomeworkAssignments } from '../components/assignment/homeworkPathwayCacheStore';
+import { Capacitor } from '@capacitor/core';
+import { prepareActivationLesson } from '../utility/activationLessonPreparation';
 
 const mockHistoryReplace = jest.fn();
 const mockHistoryPush = jest.fn();
@@ -128,6 +130,13 @@ jest.mock('@growthbook/growthbook-react', () => ({
 jest.mock('@capacitor/app', () => ({
   App: { addListener: jest.fn() },
 }));
+jest.mock('@capacitor/core', () => ({
+  Capacitor: { isNativePlatform: jest.fn(() => false) },
+  registerPlugin: jest.fn(() => ({})),
+}));
+jest.mock('../utility/activationLessonPreparation', () => ({
+  prepareActivationLesson: jest.fn(),
+}));
 
 const mockApi = {
   hasStudentResult: jest.fn(),
@@ -211,6 +220,68 @@ describe('Home page (Home tab)', () => {
 
   test('shows learning pathway by default on home tab', async () => {
     render(<Home />);
+    await waitFor(() => {
+      expect(screen.getByTestId('learning-pathway')).toBeInTheDocument();
+    });
+  });
+
+  test('keeps a cached-eligible native student hidden until the prepared lesson is ready', async () => {
+    let resolvePreparation: ((lesson: unknown) => void) | undefined;
+    const preparation = new Promise((resolve) => {
+      resolvePreparation = resolve;
+    });
+    sessionStorage.setItem('home_activation_eligibility:stu-1', 'true');
+    (Capacitor.isNativePlatform as jest.Mock).mockReturnValue(true);
+    mockApi.hasStudentResult.mockResolvedValue(false);
+    (prepareActivationLesson as jest.Mock).mockReturnValue(preparation);
+
+    render(<Home />);
+
+    await waitFor(() => expect(prepareActivationLesson).toHaveBeenCalled());
+    expect(screen.queryByTestId('learning-pathway')).not.toBeInTheDocument();
+
+    resolvePreparation?.({ id: 'downloaded-activation-lesson' });
+  });
+
+  test('does not flash the pathway when exiting an incomplete activation lesson', async () => {
+    const preparation = new Promise(() => {});
+    mockLocationState = { fromLido: true, isDefaultLesson: true };
+    (Capacitor.isNativePlatform as jest.Mock).mockReturnValue(true);
+    mockApi.hasStudentResult.mockResolvedValue(false);
+    (prepareActivationLesson as jest.Mock).mockReturnValue(preparation);
+
+    render(<Home />);
+
+    await waitFor(() => expect(prepareActivationLesson).toHaveBeenCalled());
+    expect(screen.queryByTestId('learning-pathway')).not.toBeInTheDocument();
+  });
+
+  test('keeps the fast return for a regular lesson', async () => {
+    mockLocationState = { fromLido: true };
+
+    render(<Home />);
+
+    expect(screen.getByTestId('learning-pathway')).toBeInTheDocument();
+  });
+
+  test('waits for eligibility after switching to an eligible student', async () => {
+    mockLocationState = { fromSwitchProfileReturn: true };
+    mockApi.hasStudentResult.mockResolvedValue(false);
+
+    render(<Home />);
+
+    expect(screen.queryByTestId('learning-pathway')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByTestId('learning-pathway')).not.toBeInTheDocument(),
+    );
+  });
+
+  test('shows the pathway after switching to an ineligible student', async () => {
+    mockLocationState = { fromSwitchProfileReturn: true };
+    mockApi.hasStudentResult.mockResolvedValue(true);
+
+    render(<Home />);
+
     await waitFor(() => {
       expect(screen.getByTestId('learning-pathway')).toBeInTheDocument();
     });
