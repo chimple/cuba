@@ -292,6 +292,10 @@ export class UtilDataAndRewards extends UtilFileStorage {
           body.style.backgroundImage = `url('data:image/svg+xml;utf8,${encodeURIComponent(
             svgData,
           )}')`;
+          body.style.setProperty(
+            '--home-pathway-background',
+            body.style.backgroundImage,
+          );
           body.style.backgroundRepeat = 'no-repeat';
           body.style.backgroundSize = 'cover';
           body.style.backgroundPosition = 'center center';
@@ -299,6 +303,10 @@ export class UtilDataAndRewards extends UtilFileStorage {
       } catch (e) {
         body?.style.setProperty(
           'background-image',
+          'url(/pathwayAssets/pathwayBackground.svg)',
+        );
+        body?.style.setProperty(
+          '--home-pathway-background',
           'url(/pathwayAssets/pathwayBackground.svg)',
         );
         body?.style.setProperty('background-repeat', 'no-repeat');
@@ -309,6 +317,10 @@ export class UtilDataAndRewards extends UtilFileStorage {
     } else {
       body?.style.setProperty(
         'background-image',
+        'url(/pathwayAssets/pathwayBackground.svg)',
+      );
+      body?.style.setProperty(
+        '--home-pathway-background',
         'url(/pathwayAssets/pathwayBackground.svg)',
       );
       body?.style.setProperty('background-repeat', 'no-repeat');

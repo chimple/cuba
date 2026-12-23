@@ -7,6 +7,17 @@
   justify-content: flex-start;
 }
 
+#home-page {
+  background-color: #dff2f2;
+  background-image: var(
+    --home-pathway-background,
+    url('/pathwayAssets/pathwayBackground.svg')
+  );
+  background-repeat: no-repeat;
+  background-position: center center;
+  background-size: cover;
+}
+
 .no-lesson {
   color: var(--text-color);
   position: relative;
