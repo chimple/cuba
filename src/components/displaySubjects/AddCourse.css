@@ -79,17 +79,3 @@
   z-index: 1;
   text-align: center;
 }
-
-.add-course-curriculum-label-desktop {
-  display: none;
-}
-
-@media (min-width: 768px) {
-  .add-course-curriculum-label-mobile {
-    display: none;
-  }
-
-  .add-course-curriculum-label-desktop {
-    display: block;
-  }
-}
