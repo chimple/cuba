@@ -70,6 +70,7 @@ const PathwayStructure: React.FC<{
     stickerPreviewFlyoutMotion,
     stickerPreviewLaunchMotion,
     stickerPreviewTrigger,
+    handleStickerPreviewVisible,
   } = usePathwayStructureController();
   const [readySvg, setReadySvg] = React.useState<SVGSVGElement | null>(null);
   const studentId = Util.getCurrentStudent()?.id;
@@ -262,6 +263,7 @@ const PathwayStructure: React.FC<{
           }
           launchMotion={stickerPreviewLaunchMotion}
           flyoutMotion={stickerPreviewFlyoutMotion}
+          onDragStickerShown={handleStickerPreviewVisible}
           onClose={closeStickerPreview}
         />
       )}
