@@ -393,9 +393,7 @@ export class PredictiveDownloadService {
           const lesson = lessonsById.get(lessonId);
           if (!lesson) return null;
           const bundleId = Util.getLessonBundleId(lesson);
-          if (!bundleId || (await this.isCached(bundleId, lesson.version))) {
-            return null;
-          }
+          if (!bundleId) return null;
           return {
             lessonId: bundleId,
             lesson,
