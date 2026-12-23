@@ -372,7 +372,6 @@ export class SupabaseApiProgramDiscovery extends SupabaseApiProgramRequestReview
       return { total_count: 0, schools: [] };
     }
     const resultRow = Array.isArray(data) ? data[0] : data;
-    logger.info('searchSchools result:', data);
     return {
       total_count: resultRow.total_count,
       schools: (resultRow.schools as School[]) ?? [],

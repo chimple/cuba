@@ -247,7 +247,6 @@ export class SupabaseApiCourseMedia extends SupabaseApiCourseGradeOptions {
         .limit(50);
 
       const { data, error } = await abortQuery;
-      logger.info('Abort query result:', data);
       if (error) {
         logger.error('Abort query error:', error);
         return returnAllPending ? [] : ({} as TableTypes<'subject_lesson'>);

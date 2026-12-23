@@ -289,7 +289,6 @@ order by
       limit,
     ]);
     if (nameResults.values) res.push(...nameResults.values);
-    logger.info('🚀 ~ SqliteApi ~ searchLessons ~ dat:', nameResults);
     const outcomeSearchQuery = `
     SELECT *
     FROM lesson

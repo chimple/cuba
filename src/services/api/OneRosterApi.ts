@@ -2113,7 +2113,6 @@ export class OneRosterApi implements ServiceApi {
 
     const resolvedLessonName =
       lessonName?.trim() || launchData.lessonName?.trim() || 'Lesson';
-    logger.warn('Resolved lesson name:', resolvedLessonName);
 
     const statement = new Statement({
       id: uuidv4(),

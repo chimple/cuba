@@ -1,5 +1,4 @@
 import { TABLES, TableTypes } from '../../../common/constants';
-import logger from '../../../utility/logger';
 import { ServiceConfig } from '../../ServiceConfig';
 import { SqliteApiSchoolProfiles } from './SqliteApi.school.profiles';
 
@@ -10,7 +9,6 @@ export class SqliteApiSchoolReferenceData extends SqliteApiSchoolProfiles {
     const res = await this._db?.query(
       `SELECT * FROM ${TABLES.Curriculum} ORDER BY name ASC`,
     );
-    logger.info('🚀 ~ SqliteApi ~ getAllCurriculums ~ res:', res);
     return res?.values ?? [];
   }
 
@@ -35,7 +33,6 @@ export class SqliteApiSchoolReferenceData extends SqliteApiSchoolProfiles {
   async getAllLanguages(): Promise<TableTypes<'language'>[]> {
     await this.ensureInitialized();
     const res = await this._db?.query('select * from ' + TABLES.Language);
-    logger.info('🚀 ~ SqliteApi ~ getAllLanguages ~ res:', res);
     return res?.values ?? [];
   }
 

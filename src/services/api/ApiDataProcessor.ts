@@ -119,8 +119,6 @@ export default class ApiDataProcessor {
     T extends { is_class_wise: boolean },
   >(response: T[]): { classWiseAssignments: T[]; individualAssignments: T[] } {
     const assignments = response ?? [];
-    console.log('assignments..', assignments);
-
     const classWiseAssignments = assignments.filter(
       (assignment) => assignment.is_class_wise,
     );
@@ -139,8 +137,6 @@ export default class ApiDataProcessor {
     if (response && response.length > 0) {
       userIds = response.map((row: { user_id: string }) => row.user_id);
     }
-    console.log('userids..', userIds);
-
     return userIds;
   }
 }

@@ -329,7 +329,6 @@ export class UtilLessonProgress extends UtilAnalytics {
     if (!isActive) {
       void AudioUtil.stopAudioUrlOrTtsPlayback();
     }
-    logger.info('[Lifecycle] App state changed', { isActive });
 
     // Handling app state changes (reloading pages, updating URLs, etc.)
     const currentPath = getAppPathname();

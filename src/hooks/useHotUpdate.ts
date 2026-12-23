@@ -61,14 +61,8 @@ const checkForUpdate = async (growthbook: GrowthBook, userId: string) => {
       currentBundleId === result.bundleId ||
       !isUpdateAllowed
     ) {
-      logger.info(
-        'ðŸš€ LiveUpdate: No new update available, Current applied bundleID: ',
-        currentBundleId,
-      );
       return;
     }
-
-    logger.info('ðŸš€ LiveUpdate fetch latest bundle result', result);
     Util.logEvent(EVENTS.LIVE_UPDATE_STARTED, {
       user_id: userId,
       current_bundle_id: currentBundleId,

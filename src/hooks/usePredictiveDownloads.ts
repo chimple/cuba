@@ -29,13 +29,8 @@ export const usePredictiveDownloads = (): void => {
 
   useEffect(() => {
     if (!student?.id) {
-      logger.info('[***] Waiting for authenticated student');
       return;
     }
-
-    logger.info('[***] Hook active', {
-      page: window.location.pathname,
-    });
 
     const refresh = (): void => {
       predictiveServicePromise ??=

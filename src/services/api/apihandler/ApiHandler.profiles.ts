@@ -1,7 +1,6 @@
 import type { ServiceApi } from '../ServiceApi';
 import { TableTypes } from '../../../common/constants';
 import { RoleType } from '../../../interface/modelInterfaces';
-import logger from '../../../utility/logger';
 
 export interface ApiHandlerUserProfiles {
   [key: string]: any;
@@ -11,7 +10,6 @@ export class ApiHandlerUserProfiles {
 
   protected constructor(service: ServiceApi) {
     this.s = service;
-    logger.info('ApiHandler constructor called with service:', service);
   }
 
   createAtSchoolUser(

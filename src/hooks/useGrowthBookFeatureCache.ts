@@ -203,23 +203,23 @@ export const useGrowthBookFeatureCache = () => {
       lidoBundleZipUrlsFallbackRef.current,
     );
 
-    logger.warn('[GrowthBook] bundle ZIP URLs evaluated', {
-      featureKey: BUNDLE_ZIP_URLS,
-      growthBookSource: bundleZipUrlsResult.source,
-      growthBookValue: bundleZipUrlsResult.value,
-      fallbackValue: bundleZipUrlsFallbackRef.current,
-      resolvedValue: bundleZipUrls,
-      usingGrowthBookValue: bundleZipUrlsResult.value !== null,
-    });
+    // logger.warn('[GrowthBook] bundle ZIP URLs evaluated', {
+    //   featureKey: BUNDLE_ZIP_URLS,
+    //   growthBookSource: bundleZipUrlsResult.source,
+    //   growthBookValue: bundleZipUrlsResult.value,
+    //   fallbackValue: bundleZipUrlsFallbackRef.current,
+    //   resolvedValue: bundleZipUrls,
+    //   usingGrowthBookValue: bundleZipUrlsResult.value !== null,
+    // });
 
-    logger.warn('[GrowthBook] Lido bundle ZIP URLs evaluated', {
-      featureKey: LIDO_BUNDLE_ZIP_URLS,
-      growthBookSource: lidoBundleZipUrlsResult.source,
-      growthBookValue: lidoBundleZipUrlsResult.value,
-      fallbackValue: lidoBundleZipUrlsFallbackRef.current,
-      resolvedValue: lidoBundleZipUrls,
-      usingGrowthBookValue: lidoBundleZipUrlsResult.value !== null,
-    });
+    // logger.warn('[GrowthBook] Lido bundle ZIP URLs evaluated', {
+    //   featureKey: LIDO_BUNDLE_ZIP_URLS,
+    //   growthBookSource: lidoBundleZipUrlsResult.source,
+    //   growthBookValue: lidoBundleZipUrlsResult.value,
+    //   fallbackValue: lidoBundleZipUrlsFallbackRef.current,
+    //   resolvedValue: lidoBundleZipUrls,
+    //   usingGrowthBookValue: lidoBundleZipUrlsResult.value !== null,
+    // });
 
     setCachedGrowthBookFeatureValue(BUNDLE_ZIP_URLS, bundleZipUrls);
     setCachedGrowthBookFeatureValue(LIDO_BUNDLE_ZIP_URLS, lidoBundleZipUrls);

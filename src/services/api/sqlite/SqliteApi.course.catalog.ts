@@ -130,7 +130,7 @@ export class SqliteApiCourseCatalog extends SqliteApiUserLeaderboards {
     WHERE id = "${userId}";
   `;
     const res = await this.executeQuery(query);
-    logger.info('🚀 ~ SqliteApi ~ updateMusicFlag ~ res:', res);
+    logger.debug('🚀 ~ SqliteApi ~ updateMusicFlag ~ res:', res);
     this.updatePushChanges(TABLES.User, MUTATE_TYPES.UPDATE, {
       music_off: value ? 1 : 0,
       id: userId,
@@ -147,8 +147,7 @@ export class SqliteApiCourseCatalog extends SqliteApiUserLeaderboards {
       SET language_id = ?, locale_id = ?
       WHERE id = ?;
     `;
-    const res = await this.executeQuery(query, [value, localeId, userId]);
-    logger.info('🚀 ~ SqliteApi ~ updateLanguage ~ res:', res);
+    await this.executeQuery(query, [value, localeId, userId]);
     this.updatePushChanges(TABLES.User, MUTATE_TYPES.UPDATE, {
       language_id: value,
       locale_id: localeId,
@@ -163,11 +162,6 @@ export class SqliteApiCourseCatalog extends SqliteApiUserLeaderboards {
     WHERE id = "${userId}";
   `;
     const res = await this.executeQuery(query);
-    logger.info(
-      '🚀 ~ SqliteApi ~ updateTcAccept ~ res:',
-      res,
-      ServiceConfig.getI().authHandler.currentUser,
-    );
     const auth = ServiceConfig.getI().authHandler;
     const currentUser = await auth.getCurrentUser();
     if (currentUser) {

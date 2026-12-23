@@ -56,7 +56,7 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
       const queuedRows =
         (await this._db.query(tablePushSync, [currentAuthId])).values ?? [];
       res = queuedRows.filter((row) => row.table_name !== TABLES.Result);
-      logger.info('🚀 ~ syncDB ~ tablePushSync:', res);
+      // logger.info('🚀 ~ syncDB ~ tablePushSync:', res);
 
       if (res.length > 0) {
         void this.updateDebugInfo(res.length, 0, 0);
@@ -165,9 +165,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
 
   private async markResultsSynced(resultIds: string[]): Promise<void> {
     if (resultIds.length === 0) return;
-    logger.info(
-      `${RESULT_SYNC_LOG} sqlite_mark_start count=${resultIds.length} row_ids=${JSON.stringify(resultIds)}`,
-    );
     const placeholders = resultIds.map(() => '?').join(', ');
     await this.executeQuery(
       `UPDATE ${TABLES.Result}
@@ -213,7 +210,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
   }
 
   protected async pushResults(): Promise<void> {
-    logger.info(`${RESULT_SYNC_LOG} phase_start`);
     if (!this._db) {
       logger.warn(
         `${RESULT_SYNC_LOG} phase_skipped reason=database_unavailable`,
@@ -221,7 +217,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
       return;
     }
     if (this._resultPushInProgress) {
-      logger.info(`${RESULT_SYNC_LOG} phase_skipped reason=already_running`);
       return;
     }
     this._resultPushInProgress = true;
@@ -233,9 +228,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
         (row: Record<string, unknown>) => String(row.name ?? ''),
       );
       const hasSyncColumn = columnNames.includes('is_synced');
-      logger.info(
-        `${RESULT_SYNC_LOG} schema_check table=${TABLES.Result} is_synced_present=${hasSyncColumn} columns=${JSON.stringify(columnNames)}`,
-      );
       if (!hasSyncColumn) {
         logger.error(
           `${RESULT_SYNC_LOG} phase_aborted reason=is_synced_column_missing`,
@@ -244,11 +236,8 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
       }
 
       const networkStatus = await Network.getStatus();
-      logger.info(
-        `${RESULT_SYNC_LOG} network_check connected=${networkStatus.connected} connection_type=${networkStatus.connectionType}`,
-      );
       if (!networkStatus.connected) {
-        logger.info(`${RESULT_SYNC_LOG} phase_skipped reason=offline`);
+        logger.warn(`${RESULT_SYNC_LOG} phase_skipped reason=offline`);
         return;
       }
 
@@ -265,9 +254,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
         [currentAuthId],
       );
       const pendingRows = pendingResult?.values ?? [];
-      logger.info(
-        `${RESULT_SYNC_LOG} pending_loaded count=${pendingRows.length} row_ids=${JSON.stringify(pendingRows.map((row: Record<string, unknown>) => row.id))}`,
-      );
 
       for (
         let offset = 0;
@@ -279,18 +265,12 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
         const batchIds = batch.map((row: Record<string, unknown>) =>
           String(row.id),
         );
-        logger.info(
-          `${RESULT_SYNC_LOG} batch_start batch=${batchNumber} count=${batch.length} row_ids=${JSON.stringify(batchIds)}`,
-        );
         const payload = batch.map(({ is_synced: _isSynced, ...row }) => row);
         const bulkResponse = (await this._serverApi.insertResults(payload)) as
           | PushResponse
           | undefined;
 
         if (bulkResponse && !bulkResponse.error) {
-          logger.info(
-            `${RESULT_SYNC_LOG} batch_success batch=${batchNumber} status=${bulkResponse.status ?? 0} count=${batch.length}`,
-          );
           await this.markResultsSynced(batchIds);
           continue;
         }
@@ -308,10 +288,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
           return;
         }
 
-        logger.info(
-          `${RESULT_SYNC_LOG} fallback_start batch=${batchNumber} count=${batch.length}`,
-        );
-
         for (let rowIndex = 0; rowIndex < batch.length; rowIndex++) {
           const row = batch[rowIndex];
           const { is_synced: _isSynced, ...singlePayload } = row;
@@ -326,9 +302,6 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
             (response && !response.error) ||
             this.isDuplicateResult(response)
           ) {
-            logger.info(
-              `${RESULT_SYNC_LOG} row_success batch=${batchNumber} position=${rowIndex + 1} row_id=${row.id} status=${response?.status ?? 0} duplicate=${this.isDuplicateResult(response)}`,
-            );
             await this.markResultsSynced([row.id]);
             continue;
           }
@@ -346,16 +319,9 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
           );
           await this.logRejectedResult(row.id, response);
         }
-        logger.info(
-          `${RESULT_SYNC_LOG} fallback_complete batch=${batchNumber}`,
-        );
       }
-      logger.info(
-        `${RESULT_SYNC_LOG} phase_complete pending_count=${pendingRows.length}`,
-      );
     } finally {
       this._resultPushInProgress = false;
-      logger.info(`${RESULT_SYNC_LOG} phase_unlock`);
     }
   }
 

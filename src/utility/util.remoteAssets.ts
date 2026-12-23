@@ -326,12 +326,13 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
               let nativeBundleResult;
               this.inFlightBundleLessonIds.add(lessonId);
               try {
-                nativeBundleResult = await lessonBundlePlugin.downloadAndExtract({
-                  lessonId,
-                  ...(zipUrl ? { zipUrl } : { zipUrls: bundleZipUrls }),
-                  dbVersion,
-                  allowParallel,
-                });
+                nativeBundleResult =
+                  await lessonBundlePlugin.downloadAndExtract({
+                    lessonId,
+                    ...(zipUrl ? { zipUrl } : { zipUrls: bundleZipUrls }),
+                    dbVersion,
+                    allowParallel,
+                  });
               } finally {
                 this.inFlightBundleLessonIds.delete(lessonId);
               }
@@ -523,7 +524,6 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
           const config = JSON.parse(decoded);
 
           if (config.uniqueId === uniqueId) {
-            logger.info(`✅ ${assetType} assets are already up to date.`);
             setGameUrl(androidPath);
             return true;
           }

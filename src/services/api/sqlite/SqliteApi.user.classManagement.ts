@@ -318,8 +318,7 @@ export class SqliteApiUserClassManagement extends SqliteApiUserSchoolRoles {
     updatedClassQuery += ` WHERE id = "${classId}";`;
 
     const res = await this.executeQuery(updatedClassQuery);
-    logger.info('🚀 ~ SqliteApi ~ updateClass ~ res:', res);
-
+    logger.debug('🚀 ~ SqliteApi ~ updateClass ~ res:', res);
     // Include group_id in push only if provided
     const updatedData: any = { id: classId, name: className };
     if (groupId !== undefined) updatedData.group_id = groupId;

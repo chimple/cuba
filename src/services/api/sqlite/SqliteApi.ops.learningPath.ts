@@ -27,7 +27,6 @@ export class SqliteApiOpsLearningPath extends SqliteApiOpsValidation {
       );
 
       const nextLocalStars = currentLocalStars + starsCount;
-      logger.info('zuzu 2', { studentId, stars: nextLocalStars });
 
       localStorage.setItem(latestStarsKey, nextLocalStars.toString());
 

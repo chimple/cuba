@@ -79,9 +79,6 @@ export const useStickerBook = () => {
         );
         if (unseenStickers.length > 0) {
           await api.markStciekercolledasTrue(currentStudent.id);
-          logger.info('[StickerBook] Marked sticker books as seen', {
-            user_id: currentStudent.id,
-          });
         } else {
           logger.info('[StickerBook] No unseen sticker books to mark', {
             user_id: currentStudent.id,
@@ -265,7 +262,6 @@ export const useStickerBook = () => {
 
   const onSave = () => {
     Util.logEvent(EVENTS.STICKER_BOOK_SAVE_CLICKED, saveAnalyticsPayload);
-    logger.info('save');
     const svgEl = document.querySelector('.sticker-book-svg');
     if (svgEl) {
       // Serialize the rendered board so the export includes the live sticker state,
