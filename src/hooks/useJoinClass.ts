@@ -30,9 +30,11 @@ import {
 export const useJoinClass = ({
   onClassJoin,
   prompt = false,
+  notificationPrompt = false,
 }: {
   onClassJoin: () => void;
   prompt?: boolean;
+  notificationPrompt?: boolean;
 }) => {
   const [loading, setLoading] = useState(false);
   const [joiningClass, setJoiningClass] = useState(false);
@@ -401,9 +403,11 @@ export const useJoinClass = ({
 
   useEffect(() => {
     if (Capacitor.isNativePlatform()) {
-      Keyboard.setScroll({ isDisabled: true });
+      const isEnrollmentPrompt = prompt || notificationPrompt;
+      void Keyboard.setScroll({ isDisabled: !isEnrollmentPrompt });
 
       const handleKeyboardHide = () => {
+        if (isEnrollmentPrompt) return;
         window.scrollTo({
           top: 0,
           behavior: 'smooth',
@@ -422,9 +426,12 @@ export const useJoinClass = ({
 
       return () => {
         hideSub?.remove();
+        if (isEnrollmentPrompt) {
+          void Keyboard.setScroll({ isDisabled: true });
+        }
       };
     }
-  }, []);
+  }, [notificationPrompt, prompt]);
 
   useEffect(() => {
     if (inviteCode?.length === 6) void getClassData(inviteCode);

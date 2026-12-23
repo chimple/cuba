@@ -3,6 +3,10 @@
   box-shadow: none !important;
 }
 
+#home-page.home-page--homework {
+  justify-content: flex-start;
+}
+
 .no-lesson {
   color: var(--text-color);
   position: relative;

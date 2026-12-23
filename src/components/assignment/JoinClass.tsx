@@ -1,32 +1,30 @@
 import { useJoinClass } from '../../hooks/useJoinClass';
 import './JoinClass.css';
 import { TRACKABLE_IDS, getTrackableProps } from '../../analytics/trackable';
-
-type InputAttentionClasses = { fullName: string; inviteCode: string };
-
-const ATTENTION_CLASS = 'join-class-input--attention';
-
-export const getInputAttentionClasses = (
-  fullName: string | undefined,
-  inviteCode: string | undefined,
-  hasError = false,
-): InputAttentionClasses => {
-  if (hasError) return { fullName: '', inviteCode: '' };
-  const nameEmpty = !fullName?.trim();
-  const codeEmpty = !inviteCode?.trim();
-  return {
-    fullName: nameEmpty ? ATTENTION_CLASS : '',
-    inviteCode: !nameEmpty && codeEmpty ? ATTENTION_CLASS : '',
-  };
-};
+import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { useTranslation } from 'react-i18next';
+import AudioButton from '../common/AudioButton';
+import { normalizeAudioLanguageCode } from '../../utility/audioUtilHelpers';
+import { useClassEnrollmentVoiceoverEnabled } from './useClassEnrollmentVoiceoverEnabled';
+import { useClassEnrollmentAudio } from './useClassEnrollmentAudio';
+import JoinClassHeading from './JoinClassHeading';
+import {
+  CLASS_ENROLLMENT_SUBHEADING,
+  getInputAttentionClasses,
+} from './getInputAttentionClasses';
 
 type JoinClassProps = Parameters<typeof useJoinClass>[0] & {
-  prompt?: boolean;
+  autoPlayVoiceover?: boolean;
   onClose?: () => void;
 };
 
 const JoinClass = (props: JoinClassProps) => {
   const viewProps = useJoinClass(props);
+  const { i18n } = useTranslation();
+  const hasEnrollmentVoiceover = useClassEnrollmentVoiceoverEnabled(
+    props.prompt,
+  );
 
   const {
     InputWithIcons,
@@ -57,18 +55,110 @@ const JoinClass = (props: JoinClassProps) => {
     inviteCode,
     hasNameError || Boolean(error),
   );
+  const isEnrollmentFlow =
+    props.prompt || props.notificationPrompt || hasEnrollmentVoiceover;
+  const isHomeworkVoiceover =
+    hasEnrollmentVoiceover && !props.prompt && !props.notificationPrompt;
+  const shouldAutoPlay =
+    props.prompt ||
+    (props.notificationPrompt && props.autoPlayVoiceover !== false);
+  const subheading = t(
+    isEnrollmentFlow
+      ? CLASS_ENROLLMENT_SUBHEADING
+      : 'Join your school by entering your details below',
+  );
+  const languageCode = normalizeAudioLanguageCode(i18n?.language);
+  const playEnrollmentAudio = useClassEnrollmentAudio({
+    enabled: hasEnrollmentVoiceover,
+    autoPlay: Boolean(shouldAutoPlay),
+    prompt: props.prompt,
+    languageCode,
+    text: subheading,
+  });
+
+  useEffect(() => {
+    if (!isEnrollmentFlow || !containerRef.current) return;
+    const container = containerRef.current;
+    let visibilityTimer: number | undefined;
+
+    const keepFocusedControlVisible = () => {
+      const focused = document.activeElement;
+      if (!(focused instanceof HTMLElement) || !container.contains(focused)) {
+        return;
+      }
+      const viewport = window.visualViewport;
+      const visibleTop = viewport?.offsetTop ?? 0;
+      const visibleBottom =
+        visibleTop + (viewport?.height ?? window.innerHeight);
+      const focusedBounds = focused.getBoundingClientRect();
+      if (
+        focusedBounds.top < visibleTop + 12 ||
+        focusedBounds.bottom > visibleBottom - 12
+      ) {
+        focused.scrollIntoView?.({ block: 'center' });
+      }
+
+      const classCodeInput = container.querySelector(
+        '.with-icon-input-wrapper:nth-child(2) input',
+      );
+      const joinButton = container.querySelector<HTMLButtonElement>(
+        '#confirm_join_class',
+      );
+      if (
+        isFormValid &&
+        focused === classCodeInput &&
+        joinButton &&
+        joinButton.getBoundingClientRect().bottom > visibleBottom - 12
+      ) {
+        joinButton.scrollIntoView?.({ block: 'end' });
+      }
+    };
+
+    const scheduleVisibilityCheck = () => {
+      window.clearTimeout(visibilityTimer);
+      visibilityTimer = window.setTimeout(keepFocusedControlVisible, 200);
+    };
+
+    container.addEventListener('focusin', scheduleVisibilityCheck);
+    window.visualViewport?.addEventListener('resize', scheduleVisibilityCheck);
+    window.addEventListener('resize', scheduleVisibilityCheck);
+    if (isFormValid) scheduleVisibilityCheck();
+
+    return () => {
+      window.clearTimeout(visibilityTimer);
+      container.removeEventListener('focusin', scheduleVisibilityCheck);
+      window.visualViewport?.removeEventListener(
+        'resize',
+        scheduleVisibilityCheck,
+      );
+      window.removeEventListener('resize', scheduleVisibilityCheck);
+    };
+  }, [containerRef, isEnrollmentFlow, isFormValid]);
+
+  const audioButton = hasEnrollmentVoiceover ? (
+    <AudioButton
+      id="class-enrollment-voiceover-button"
+      className="join-class-audio-button class-enrollment-voiceover-button"
+      trackableId={TRACKABLE_IDS.CLASS_ENROLLMENT_VOICEOVER_REPLAY}
+      backgroundColor={props.notificationPrompt ? '#fffdee' : '#fffdef'}
+      onClick={() => playEnrollmentAudio('replay')}
+      ariaLabel={String(t(shouldAutoPlay ? 'Replay audio' : 'Play audio'))}
+    />
+  ) : null;
 
   return (
     <div
-      className={`join-class-parent-container${props.prompt ? ' join-class-parent-container--prompt' : ''}`}
+      className={`join-class-parent-container${props.prompt ? ' join-class-parent-container--prompt' : ''}${props.notificationPrompt ? ' join-class-parent-container--notification' : ''}${isHomeworkVoiceover ? ' join-class-parent-container--homework-voiceover' : ''}`}
     >
-      {joiningClass && (
-        <Loading
-          isLoading={true}
-          msg={props.prompt ? undefined : 'Joining class...'}
-        />
-      )}
-      {props.prompt && (
+      {joiningClass &&
+        createPortal(
+          <div className="join-class-loading-portal">
+            <Loading isLoading msg="Joining class..." />
+          </div>,
+          document.body,
+        )}
+      {props.prompt && !joiningClass && audioButton}
+      {props.prompt && !joiningClass && (
         <button
           id="class-enrollment-prompt-close"
           className="join-class-close-button class-enrollment-prompt-close"
@@ -83,7 +173,12 @@ const JoinClass = (props: JoinClassProps) => {
         ref={containerRef}
       >
         {props.prompt && <h1>{t('Add your school!')}</h1>}
-        <h2>{t('Join your school by entering your details below')}</h2>
+        <JoinClassHeading
+          audioButton={audioButton}
+          homeworkVoiceover={isHomeworkVoiceover}
+          notificationPrompt={props.notificationPrompt}
+          subheading={subheading}
+        />
         <div className="join-class-container">
           <InputWithIcons
             label={t('Full Name')}
@@ -147,19 +242,18 @@ const JoinClass = (props: JoinClassProps) => {
             labelOffsetClass="with-icon-label-offset-small"
             className={attentionClasses.inviteCode}
           />
-        </div>
-
-        <div
-          className={`join-class-message${error ? ' join-class-message--error' : ''}`}
-          role={error ? 'alert' : undefined}
-        >
-          {codeResult && !error && inviteCode?.length === 6
-            ? props.prompt
-              ? `${codeResult.inviteData['school_name']}, ${codeResult.inviteData['class_name']}`
-              : `${t('School')}: ${codeResult.inviteData['school_name']}, ${t('Class')}: ${codeResult.inviteData['class_name']}`
-            : error && inviteCode?.length === 6
-              ? error
-              : null}
+          <div
+            className={`join-class-message${error ? ' join-class-message--error' : ''}`}
+            role={error ? 'alert' : undefined}
+          >
+            {codeResult && !error && inviteCode?.length === 6
+              ? props.prompt
+                ? `${codeResult.inviteData['school_name']}, ${codeResult.inviteData['class_name']}`
+                : `${t('School')}: ${codeResult.inviteData['school_name']}, ${t('Class')}: ${codeResult.inviteData['class_name']}`
+              : error && inviteCode?.length === 6
+                ? error
+                : null}
+          </div>
         </div>
         <button
           id="confirm_join_class"
@@ -169,7 +263,7 @@ const JoinClass = (props: JoinClassProps) => {
           disabled={loading || joiningClass || !isFormValid}
         >
           <span className="join-class-confirm-text">
-            {props.prompt ? t('JOIN') : t('Join')}
+            {props.prompt || props.notificationPrompt ? t('JOIN') : t('Join')}
           </span>
         </button>
       </div>

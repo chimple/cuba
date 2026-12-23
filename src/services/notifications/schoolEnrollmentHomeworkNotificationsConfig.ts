@@ -52,6 +52,7 @@ export type SchoolEnrollmentHomeworkNotificationsConfig = {
 
 export type SchoolEnrollmentHomeworkNotificationsConfigInput = {
   global_enable?: boolean;
+  voiceoverEnabled?: boolean;
   /** Null schedule values mean that field is unused for the selected schedule. */
   trigger_time?: string | null;
   frequency_days?: number | null;

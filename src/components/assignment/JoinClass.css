@@ -10,6 +10,10 @@
   margin-top: 3%;
 }
 
+.join-class-loading-portal .loading-overlay {
+  z-index: 10001;
+}
+
 .join-class-parent-container h2 {
   font-size: clamp(19px, 2.2vw, 36px);
   font-weight: 600;
@@ -34,6 +38,11 @@
 
 .join-class-message--error {
   color: #182a4f;
+}
+
+.join-class-container .join-class-message--error {
+  width: 100%;
+  text-align: center;
 }
 
 .join-class-confirm-button {
@@ -103,9 +112,9 @@
 
 .join-class-parent-container--prompt h2 {
   margin: 0 0 6px;
-  font-size: 20px;
+  font-size: 18px;
   line-height: 22px;
-  white-space: nowrap;
+  white-space: normal;
 }
 .join-class-parent-container--prompt .assignment-join-class-container-scroll {
   width: 100%;
@@ -127,15 +136,19 @@
   border-radius: 9px;
   padding: 5px 15px;
   background: #fff;
+  box-shadow: none;
+}
+.join-class-parent-container--prompt .with-icon-text-input {
+  color: #182a4f;
+  font-family: 'BalooRegular', sans-serif;
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 500;
+  line-height: normal;
 }
 .join-class-parent-container--prompt .with-icon-input-box:hover,
 .join-class-parent-container--prompt .with-icon-input-box:focus-within {
   border: 2px solid #f34d08;
-}
-.join-class-parent-container--prompt
-  .with-icon-input-wrapper:not(.with-icon-input-wrapper--highlighted)
-  .with-icon-input-box {
-  border-color: #182a4f;
 }
 .join-class-parent-container--prompt .with-icon-input-label {
   left: 15px;
@@ -156,7 +169,7 @@
   margin-top: -15px;
   font-size: 14px;
   line-height: 20px;
-  transform: translateY(-5px);
+  transform: translateY(-6px);
 }
 .join-class-parent-container--prompt .join-class-status-icon--error {
   filter: brightness(0) saturate(100%) invert(36%) sepia(98%) saturate(2869%)
@@ -176,6 +189,201 @@
     transform: scale(1.08);
     transform-origin: center;
   }
+}
+
+.join-class-parent-container--notification {
+  position: relative;
+  width: min(100%, 660px);
+  min-height: 255px;
+  height: fit-content;
+  margin: 0;
+  padding: 14px 24px 10px;
+  box-sizing: border-box;
+  justify-content: flex-start;
+  border-radius: 20px;
+  background: #fffdee;
+}
+
+@media (max-height: 450px) {
+  .join-class-parent-container--notification {
+    padding-top: 26px;
+    padding-bottom: 4px;
+    padding-inline: 16px;
+  }
+}
+
+.join-class-parent-container--notification
+  .assignment-join-class-container-scroll {
+  width: 100%;
+  overflow: visible;
+}
+
+.join-class-parent-container--prompt .with-icon-text-input,
+.join-class-parent-container--notification .with-icon-text-input,
+.join-class-parent-container--prompt .join-class-confirm-button,
+.join-class-parent-container--notification .join-class-confirm-button {
+  scroll-margin-block: 12px;
+}
+
+.join-class-notification-heading {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.join-class-notification-heading--with-audio {
+  padding-inline: 48px;
+}
+
+.join-class-parent-container--notification .join-class-notification-heading h2 {
+  margin: 0 0 4px;
+  width: 100%;
+  color: #182a4f;
+  font-family: 'Baloo 2', 'BalooRegular', sans-serif;
+  font-size: 16px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: normal;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.join-class-notification-heading .join-class-audio-button {
+  top: 0;
+  right: 0;
+}
+
+.join-class-parent-container--notification .join-class-container {
+  width: min(100%, 340px);
+}
+
+.join-class-parent-container--notification .with-icon-input-wrapper {
+  margin: 16px auto;
+}
+
+.join-class-parent-container--notification
+  .with-icon-input-wrapper:first-child {
+  margin-top: 18px;
+}
+
+.join-class-parent-container--notification .with-icon-input-box {
+  box-sizing: border-box;
+  height: 44px;
+  border: 0.5px solid #182a4f;
+  border-radius: 9px;
+  padding: 5px 15px;
+  background: #fff;
+  box-shadow: none;
+}
+
+.join-class-parent-container--prompt .with-icon-input-wrapper,
+.join-class-parent-container--notification .with-icon-input-wrapper {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.join-class-parent-container--prompt
+  .with-icon-input-wrapper:not(.with-icon-input-wrapper--highlighted)
+  .with-icon-input-box:hover,
+.join-class-parent-container--prompt
+  .with-icon-input-wrapper:not(.with-icon-input-wrapper--highlighted)
+  .with-icon-input-box:focus-within,
+.join-class-parent-container--notification
+  .with-icon-input-wrapper:not(.with-icon-input-wrapper--highlighted)
+  .with-icon-input-box:hover,
+.join-class-parent-container--notification
+  .with-icon-input-wrapper:not(.with-icon-input-wrapper--highlighted)
+  .with-icon-input-box:focus-within {
+  border: 0.5px solid #182a4f;
+  box-shadow: none;
+}
+
+.join-class-parent-container--notification .with-icon-input-label {
+  background: #fff;
+}
+
+.join-class-parent-container--notification .with-icon-divider {
+  margin-left: 12px;
+  margin-right: 22px;
+}
+
+.join-class-parent-container--notification .join-class-message {
+  position: relative;
+  left: 50%;
+  width: min(500px, calc(100vw - 48px));
+  height: 24px;
+  margin: -12px 0 2px;
+  line-height: 20px;
+  transform: translateX(-50%);
+  overflow-wrap: anywhere;
+}
+
+.join-class-parent-container--notification
+  .join-class-message:not(.join-class-message--error):not(:empty) {
+  height: auto;
+  min-height: 24px;
+}
+
+@media (max-width: 560px) {
+  .join-class-parent-container--notification .join-class-message {
+    height: 40px;
+  }
+}
+
+.join-class-parent-container .join-class-message--error {
+  color: #182a4f;
+  font-family: 'BalooRegular', sans-serif;
+  font-size: 14px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: normal;
+}
+
+.join-class-parent-container--notification .join-class-confirm-button {
+  width: 220px;
+  height: 55px;
+  font-size: 30px;
+}
+
+.join-class-parent-container--notification .join-class-confirm-text {
+  line-height: 50px;
+}
+
+.join-class-audio-button {
+  position: absolute;
+  z-index: 3;
+}
+
+.join-class-parent-container--prompt .join-class-audio-button {
+  top: var(--class-enrollment-close-top, 16px);
+  left: 24px;
+}
+
+.join-class-parent-container--homework-voiceover
+  .assignment-join-class-container-scroll {
+  width: min(100%, 960px);
+}
+
+.join-class-homework-heading {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  gap: 12px;
+  align-items: start;
+}
+
+.join-class-homework-heading h2 {
+  grid-column: 2;
+  margin: 0;
+  font-size: clamp(14px, 2vw, 18px);
+  line-height: 1.25;
+}
+
+.join-class-homework-heading .join-class-audio-button {
+  position: static;
+  grid-column: 3;
+}
+
+.join-class-parent-container--homework-voiceover .join-class-container {
+  margin-inline: auto;
 }
 
 .join-class-close-button {

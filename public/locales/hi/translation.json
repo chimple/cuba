@@ -2047,6 +2047,7 @@
   "Heading": "शीर्षक",
   "I have completed {{count}} lessons!": "मैंने {{count}} पाठ पूरे कर लिए हैं!",
   "Join your school by entering your details below": "अपने स्कूल से जुड़ने के लिए नीचे जानकारी भरें।",
+  "Join your school: Ask your teacher for the class code and enter it below.": "स्कूल से जुड़ें: टीचर से क्लास कोड लें और नीचे भरें।",
   "JOIN": "जुड़ें",
   "Optional": "वैकल्पिक",
   "Subheading cannot exceed 27 characters.": "उपशीर्षक 27 अक्षरों से अधिक नहीं हो सकता।",
