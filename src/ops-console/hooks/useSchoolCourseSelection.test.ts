@@ -134,6 +134,55 @@ it('removes courses when a selected subject is deselected', async () => {
   expect(result.current.selectedCourseIds).toEqual(['english']);
 });
 
+it('loads curriculum and subject metadata for available courses', async () => {
+  mockApi.getAllCourses.mockResolvedValue([
+    {
+      id: 'english',
+      grade_id: 'grade-1',
+      curriculum_id: 'curriculum-1',
+      subject_id: 'subject-english',
+    },
+    {
+      id: 'maths',
+      grade_id: 'grade-1',
+      curriculum_id: 'curriculum-1',
+      subject_id: 'subject-maths',
+    },
+  ]);
+  mockApi.getCurriculumsByIds.mockResolvedValue([
+    { id: 'curriculum-1', name: 'NCERT' },
+  ]);
+  mockApi.getSubjectsByIds.mockResolvedValue([
+    { id: 'subject-english', name: 'English' },
+    { id: 'subject-maths', name: 'Maths' },
+  ]);
+
+  const { result } = renderHook(() => useSchoolCourseSelection({ api }));
+  await waitFor(() => expect(result.current.isCoursesLoading).toBe(false));
+
+  expect(mockApi.getCurriculumsByIds).toHaveBeenCalledWith(['curriculum-1']);
+  expect(mockApi.getSubjectsByIds).toHaveBeenCalledWith([
+    'subject-english',
+    'subject-maths',
+  ]);
+  expect(result.current.curriculums).toEqual([
+    { id: 'curriculum-1', name: 'NCERT' },
+  ]);
+  expect(result.current.subjects).toEqual([
+    { id: 'subject-english', name: 'English' },
+    { id: 'subject-maths', name: 'Maths' },
+  ]);
+  expect(result.current.courses).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: 'english',
+        curriculum_name: 'NCERT',
+        subject_name: 'English',
+      }),
+    ]),
+  );
+});
+
 it('keeps a subject and its course when deselection would empty a class', async () => {
   mockApi.getAllCourses.mockResolvedValue([
     {

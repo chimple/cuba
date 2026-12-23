@@ -181,3 +181,78 @@ it('sorts selected courses first only on opening and keeps checkbox rows stable 
     screen.queryByRole('checkbox', { name: /English/ }),
   ).not.toBeInTheDocument();
 });
+
+it('filters course rows by the selected curriculum and subject', () => {
+  const courseDefaults = {
+    code: null,
+    color: null,
+    created_at: '',
+    description: null,
+    firebase_id: null,
+    framework_id: null,
+    image: null,
+    is_deleted: false,
+    sort_index: null,
+    updated_at: null,
+  };
+
+  render(
+    <SchoolCourseSelector
+      courses={[
+        {
+          ...courseDefaults,
+          id: 'english',
+          name: 'English',
+          grade_id: 'grade-1',
+          curriculum_id: 'ncert',
+          subject_id: 'english-subject',
+          grade_name: 'Grade 1',
+          curriculum_name: 'NCERT',
+        },
+        {
+          ...courseDefaults,
+          id: 'maths',
+          name: 'Maths',
+          grade_id: 'grade-1',
+          curriculum_id: 'state-board',
+          subject_id: 'maths-subject',
+          grade_name: 'Grade 1',
+          curriculum_name: 'State Board',
+        },
+      ]}
+      grades={[
+        {
+          id: 'grade-1',
+          name: 'Grade 1',
+          description: null,
+          firebase_id: null,
+          image: null,
+          test: null,
+          created_at: '',
+          updated_at: null,
+          is_deleted: false,
+          sort_index: 1,
+        },
+      ]}
+      loading={false}
+      mode="create"
+      selectedCourseIds={[]}
+      selectedGradeIds={['grade-1']}
+      onGradeChange={jest.fn()}
+      onToggle={jest.fn()}
+      curriculums={[{ id: 'ncert', name: 'NCERT' }]}
+      subjects={[{ id: 'english-subject', name: 'English' }]}
+      selectedCurriculumIds={['ncert']}
+      selectedSubjectIds={['english-subject']}
+      onCurriculumChange={jest.fn()}
+      onSubjectChange={jest.fn()}
+    />,
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: /Select Courses/ }));
+
+  expect(screen.getByRole('checkbox', { name: /English/ })).toBeInTheDocument();
+  expect(
+    screen.queryByRole('checkbox', { name: /Maths/ }),
+  ).not.toBeInTheDocument();
+});
