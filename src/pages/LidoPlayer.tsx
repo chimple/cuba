@@ -6,10 +6,10 @@ import Loading from '../components/Loading';
 import ScoreCard from '../components/scorecards/ScoreCard';
 import { useLidoPlayerController } from './useLidoPlayerController';
 import { StorageManager } from '../utility/storageManager';
-import JoinClass from '../components/assignment/JoinClass';
 import { usePostLessonClassEnrollmentPrompt } from '../hooks/usePostLessonClassEnrollmentPrompt';
 import { useLidoPlayerLoading } from './useLidoPlayerLoading';
-import './LidoPlayerEnrollment.css';
+import LidoPlayerEnrollmentOverlay from './LidoPlayerEnrollmentOverlay';
+
 interface LidoPlayerViewProps {
   basePath?: string;
   courseDetail?: TableTypes<'course'>;
@@ -74,8 +74,7 @@ const LidoPlayer: FC = () => {
   } = useLidoPlayerController() as LidoPlayerViewProps;
   const playerRef = useRef<HTMLElement | null>(null);
   const {
-    enrollmentCloseTop,
-    enrollmentScale,
+    enrollmentLayout,
     finishEnrollmentPrompt,
     handleGoalsContinue,
     showEnrollmentPrompt,
@@ -157,21 +156,11 @@ const LidoPlayer: FC = () => {
         />
       )}
       {showEnrollmentPrompt && (
-        <div
-          className="lido-enrollment-overlay"
-          style={
-            {
-              '--class-enrollment-scale': enrollmentScale,
-              '--class-enrollment-close-top': `${enrollmentCloseTop}px`,
-            } as React.CSSProperties
-          }
-        >
-          <JoinClass
-            prompt
-            onClose={() => finishEnrollmentPrompt('dismissed')}
-            onClassJoin={() => finishEnrollmentPrompt('joined')}
-          />
-        </div>
+        <LidoPlayerEnrollmentOverlay
+          layout={enrollmentLayout}
+          onClose={() => finishEnrollmentPrompt('dismissed')}
+          onClassJoin={() => finishEnrollmentPrompt('joined')}
+        />
       )}
       {isReady &&
       (xmlPath || basePath || zipUrl) &&

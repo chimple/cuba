@@ -96,7 +96,21 @@ jest.mock('../components/SkeltonLoading', () => ({
 
 jest.mock('../components/assignment/JoinClass', () => ({
   __esModule: true,
-  default: () => <div>JoinClass Component</div>,
+  default: ({
+    notificationPrompt,
+    autoPlayVoiceover,
+  }: {
+    notificationPrompt?: boolean;
+    autoPlayVoiceover?: boolean;
+  }) => (
+    <div
+      data-testid="join-class-form"
+      data-notification-prompt={String(Boolean(notificationPrompt))}
+      data-auto-play-voiceover={String(Boolean(autoPlayVoiceover))}
+    >
+      JoinClass Component
+    </div>
+  ),
 }));
 
 jest.mock('../components/LessonSlider', () => ({
@@ -267,6 +281,89 @@ describe('AssignmentPage', () => {
     );
 
     expect(await screen.findByText('JoinClass Component')).toBeInTheDocument();
+    expect(screen.getByTestId('join-class-form')).toHaveAttribute(
+      'data-notification-prompt',
+      'true',
+    );
+    expect(screen.getByTestId('join-class-form')).toHaveAttribute(
+      'data-auto-play-voiceover',
+      'false',
+    );
+    expect(
+      document.querySelector('.assignment-enrollment-overlay'),
+    ).toBeInTheDocument();
+  });
+
+  test('shows the narrated card for a matching school enrollment notification', async () => {
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({ id: 's1' });
+    mockApi.getStudentClassesAndSchools.mockResolvedValue({
+      classes: [],
+      schools: [],
+    });
+
+    render(
+      <MemoryRouter>
+        <AssignmentPage
+          assignmentCount={assignmentCount}
+          isActive
+          notificationEnrollmentVisit={{ clickId: 'click-1', studentId: 's1' }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByTestId('join-class-form')).toHaveAttribute(
+      'data-notification-prompt',
+      'true',
+    );
+    expect(screen.getByTestId('join-class-form')).toHaveAttribute(
+      'data-auto-play-voiceover',
+      'true',
+    );
+    expect(
+      document.querySelector('.assignment-enrollment-overlay'),
+    ).toBeInTheDocument();
+  });
+
+  test('plays the enrollment voiceover once after switching profiles', async () => {
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({ id: 's1' });
+    mockApi.getStudentClassesAndSchools.mockResolvedValue({
+      classes: [],
+      schools: [],
+    });
+
+    const renderPage = (isActive: boolean) => (
+      <MemoryRouter>
+        <AssignmentPage
+          assignmentCount={assignmentCount}
+          isActive={isActive}
+          isProfileSwitchReturn
+        />
+      </MemoryRouter>
+    );
+    const { rerender } = render(renderPage(false));
+    expect(await screen.findByTestId('join-class-form')).toHaveAttribute(
+      'data-auto-play-voiceover',
+      'false',
+    );
+
+    rerender(renderPage(true));
+    expect(screen.getByTestId('join-class-form')).toHaveAttribute(
+      'data-auto-play-voiceover',
+      'true',
+    );
+
+    rerender(renderPage(true));
+    expect(screen.getByTestId('join-class-form')).toHaveAttribute(
+      'data-auto-play-voiceover',
+      'true',
+    );
+
+    rerender(renderPage(false));
+    rerender(renderPage(true));
+    expect(screen.getByTestId('join-class-form')).toHaveAttribute(
+      'data-auto-play-voiceover',
+      'false',
+    );
   });
 
   test('shows JoinClass after class lookup when pathway mode is enabled', async () => {

@@ -291,6 +291,8 @@ export enum EVENTS {
   CLASS_ENROLLMENT_SUBMIT_STARTED = 'class_enrollment_submit_started',
   CLASS_ENROLLMENT_SUBMIT_SUCCEEDED = 'class_enrollment_submit_succeeded',
   CLASS_ENROLLMENT_SUBMIT_FAILED = 'class_enrollment_submit_failed',
+  CLASS_ENROLLMENT_VOICEOVER_AUTOPLAY = 'class_enrollment_voiceover_autoplay',
+  CLASS_ENROLLMENT_VOICEOVER_REPLAY = 'class_enrollment_voiceover_replay',
   CLICKS_ANALYTICS = 'clicks_analytics',
   CLICK_ANALYTICS = 'click_analytics',
   EXPERIMENT_VIEWED = 'experiment_viewed',
