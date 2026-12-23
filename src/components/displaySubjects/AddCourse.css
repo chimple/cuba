@@ -17,7 +17,7 @@
   text-align: -webkit-center;
   overflow: hidden scroll;
   margin-top: 1vh;
-  margin-bottom: 20vh;
+  margin-bottom: clamp(16px, 3vh, 32px);
 }
 .add-course-slide {
   max-width: fit-content;

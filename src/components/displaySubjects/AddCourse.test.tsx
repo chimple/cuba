@@ -119,6 +119,29 @@ describe('AddCourse Component', () => {
     });
   });
 
+  test('renders the API curriculum name without special-case conversion', async () => {
+    jest
+      .spyOn(require('../../services/ServiceConfig').ServiceConfig, 'getI')
+      .mockReturnValue({
+        apiHandler: {
+          getAllCurriculums: jest
+            .fn()
+            .mockResolvedValue([{ id: '1', name: 'Karnataka' }]),
+          getAllGrades: jest
+            .fn()
+            .mockResolvedValue([{ id: 'g1', name: 'Grade 1' }]),
+        },
+      });
+
+    render(
+      <AddCourse courses={mockCourses} onSelectedCoursesChange={jest.fn()} />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Karnataka Curriculum')).toHaveLength(2);
+    });
+  });
+
   test('renders course card', async () => {
     render(
       <AddCourse courses={mockCourses} onSelectedCoursesChange={jest.fn()} />,
