@@ -91,6 +91,7 @@ export const TRACKABLE_IDS = {
   DOWNLOAD_ALL_HOMEWORK: 'download_all_homework',
   CONFIRM_JOIN_CLASS: 'confirm_join_class',
   CLASS_ENROLLMENT_PROMPT_CLOSE: 'class-enrollment-prompt-close',
+  CLASS_ENROLLMENT_VOICEOVER_REPLAY: 'class-enrollment-voiceover-button',
   BADGE_CELEBRATION_SHARE: 'share_celebration_badge',
   CONTACT_HELP_BY_EMAIL: 'contact_help_by_email',
   OPEN_HELP_WEBSITE: 'open_help_website',

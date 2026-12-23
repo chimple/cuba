@@ -4,7 +4,10 @@ import userEvent from '@testing-library/user-event';
 import JoinClass from './JoinClass';
 import { ServiceConfig } from '../../services/ServiceConfig';
 import { Util } from '../../utility/util';
+import { AudioUtil } from '../../utility/AudioUtil';
 import { MemoryRouter, Route } from 'react-router';
+import { POST_LESSON_CLASS_ENROLLMENT_PROMPT } from '../../common/constants/rewardsPathway';
+import { SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATIONS_CONFIG } from '../../services/notifications/schoolEnrollmentHomeworkNotificationsConfig';
 
 /* ======================= MOCKS ======================= */
 
@@ -18,16 +21,34 @@ jest.mock('i18next', () => {
   return i18n;
 });
 
+const mockI18nLanguage = { current: 'en' };
+const mockFeatureValues: { current: Record<string, unknown> } = { current: {} };
+
+jest.mock('@growthbook/growthbook-react', () => ({
+  useFeatureValue: (key: string, fallback: unknown) =>
+    mockFeatureValues.current[key] ?? fallback,
+}));
+
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string) => key,
     i18n: {
       changeLanguage: jest.fn(),
+      get language() {
+        return mockI18nLanguage.current;
+      },
     },
   }),
   initReactI18next: {
     type: '3rdParty',
     init: jest.fn(),
+  },
+}));
+
+jest.mock('../../utility/AudioUtil', () => ({
+  AudioUtil: {
+    playAudioOrTts: jest.fn().mockResolvedValue(true),
+    stopAudioUrlOrTtsPlayback: jest.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -82,6 +103,14 @@ const mockStudent = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockI18nLanguage.current = 'en';
+  mockFeatureValues.current = {
+    [POST_LESSON_CLASS_ENROLLMENT_PROMPT]: { voiceoverEnabled: true },
+    [SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATIONS_CONFIG]: {
+      global_enable: false,
+      voiceoverEnabled: false,
+    },
+  };
   mockApi.isSyncInProgress.mockReturnValue(false);
 
   jest.spyOn(ServiceConfig, 'getI').mockReturnValue({
@@ -103,7 +132,9 @@ describe('JoinClass – basic rendering', () => {
     );
 
     expect(
-      await screen.findByText('Join your school by entering your details below'),
+      await screen.findByText(
+        'Join your school by entering your details below',
+      ),
     ).toBeInTheDocument();
   });
 
@@ -215,7 +246,9 @@ describe('JoinClass – invite code lookup', () => {
       </MemoryRouter>,
     );
 
-    const input = screen.getByPlaceholderText('Enter class code given by teacher');
+    const input = screen.getByPlaceholderText(
+      'Enter class code given by teacher',
+    );
 
     await userEvent.type(input, '12ab34');
 
@@ -226,6 +259,237 @@ describe('JoinClass – invite code lookup', () => {
 /* ======================= JOIN FLOW ======================= */
 
 describe('JoinClass – join flow', () => {
+  test('existing GrowthBook configurations stay silent until voiceover is enabled', () => {
+    mockFeatureValues.current = {
+      [POST_LESSON_CLASS_ENROLLMENT_PROMPT]: {
+        enabled: true,
+        maxDisplays: 7,
+        frequencyDays: 1,
+      },
+      [SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATIONS_CONFIG]: {
+        global_enable: false,
+      },
+    };
+
+    render(
+      <MemoryRouter>
+        <JoinClass prompt onClose={jest.fn()} onClassJoin={jest.fn()} />
+      </MemoryRouter>,
+    );
+
+    expect(AudioUtil.playAudioOrTts).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Replay audio' })).toBeNull();
+  });
+
+  test('does not narrate or show the speaker in either flow when voiceover is off', () => {
+    mockFeatureValues.current = {
+      [POST_LESSON_CLASS_ENROLLMENT_PROMPT]: { voiceoverEnabled: false },
+      [SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATIONS_CONFIG]: {
+        global_enable: false,
+        voiceoverEnabled: false,
+      },
+    };
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <JoinClass prompt onClose={jest.fn()} onClassJoin={jest.fn()} />
+      </MemoryRouter>,
+    );
+    expect(AudioUtil.playAudioOrTts).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Replay audio' })).toBeNull();
+    expect(
+      screen.getByText(
+        'Join your school: Ask your teacher for the class code and enter it below.',
+      ),
+    ).toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <JoinClass notificationPrompt onClassJoin={jest.fn()} />
+      </MemoryRouter>,
+    );
+    expect(AudioUtil.playAudioOrTts).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Replay audio' })).toBeNull();
+  });
+
+  test('stops narration when GrowthBook turns off the post-lesson voiceover', async () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <JoinClass prompt onClose={jest.fn()} onClassJoin={jest.fn()} />
+      </MemoryRouter>,
+    );
+    await waitFor(() =>
+      expect(AudioUtil.playAudioOrTts).toHaveBeenCalledTimes(1),
+    );
+
+    mockFeatureValues.current = {
+      ...mockFeatureValues.current,
+      [POST_LESSON_CLASS_ENROLLMENT_PROMPT]: { voiceoverEnabled: false },
+    };
+    rerender(
+      <MemoryRouter>
+        <JoinClass prompt onClose={jest.fn()} onClassJoin={jest.fn()} />
+      </MemoryRouter>,
+    );
+
+    expect(AudioUtil.stopAudioUrlOrTtsPlayback).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Replay audio' })).toBeNull();
+  });
+
+  test('the Homework configuration enables voiceover even with notifications disabled', async () => {
+    mockFeatureValues.current = {
+      [POST_LESSON_CLASS_ENROLLMENT_PROMPT]: { voiceoverEnabled: false },
+      [SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATIONS_CONFIG]: {
+        global_enable: false,
+        voiceoverEnabled: true,
+      },
+    };
+
+    render(
+      <MemoryRouter>
+        <JoinClass notificationPrompt onClassJoin={jest.fn()} />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(AudioUtil.playAudioOrTts).toHaveBeenCalledTimes(1),
+    );
+    expect(
+      screen.getByRole('button', { name: 'Replay audio' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2 }).parentElement,
+    ).toContainElement(screen.getByRole('button', { name: 'Replay audio' }));
+  });
+
+  test('the regular Homework form plays audio only when its speaker is tapped', async () => {
+    mockFeatureValues.current = {
+      ...mockFeatureValues.current,
+      [SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATIONS_CONFIG]: {
+        global_enable: false,
+        voiceoverEnabled: true,
+      },
+    };
+    render(
+      <MemoryRouter>
+        <JoinClass onClassJoin={jest.fn()} />
+      </MemoryRouter>,
+    );
+
+    expect(AudioUtil.playAudioOrTts).not.toHaveBeenCalled();
+    const heading = screen.getByText(
+      'Join your school: Ask your teacher for the class code and enter it below.',
+    );
+    const speaker = screen.getByRole('button', { name: 'Play audio' });
+    expect(heading.parentElement).toContainElement(speaker);
+    await userEvent.click(speaker);
+    await waitFor(() =>
+      expect(AudioUtil.playAudioOrTts).toHaveBeenCalledTimes(1),
+    );
+  });
+
+  test('the Homework overlay waits for a tap on a normal tab visit', async () => {
+    mockFeatureValues.current = {
+      ...mockFeatureValues.current,
+      [SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATIONS_CONFIG]: {
+        global_enable: false,
+        voiceoverEnabled: true,
+      },
+    };
+    render(
+      <MemoryRouter>
+        <JoinClass
+          notificationPrompt
+          autoPlayVoiceover={false}
+          onClassJoin={jest.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(AudioUtil.playAudioOrTts).not.toHaveBeenCalled();
+    const speaker = screen.getByRole('button', { name: 'Play audio' });
+    await userEvent.click(speaker);
+    expect(AudioUtil.playAudioOrTts).toHaveBeenCalledTimes(1);
+  });
+
+  test('narrates the notification card only while that enrollment flow is active', async () => {
+    const onClassJoin = jest.fn();
+    const { rerender } = render(
+      <MemoryRouter>
+        <JoinClass onClassJoin={onClassJoin} />
+      </MemoryRouter>,
+    );
+    expect(AudioUtil.playAudioOrTts).not.toHaveBeenCalled();
+
+    mockFeatureValues.current = {
+      ...mockFeatureValues.current,
+      [SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATIONS_CONFIG]: {
+        global_enable: false,
+        voiceoverEnabled: true,
+      },
+    };
+    rerender(
+      <MemoryRouter>
+        <JoinClass notificationPrompt onClassJoin={onClassJoin} />
+      </MemoryRouter>,
+    );
+    await waitFor(() =>
+      expect(AudioUtil.playAudioOrTts).toHaveBeenCalledTimes(1),
+    );
+    expect(screen.queryByText('Add your school!')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Replay audio' }),
+    ).toBeInTheDocument();
+
+    mockFeatureValues.current = {
+      ...mockFeatureValues.current,
+      [SCHOOL_ENROLLMENT_HOMEWORK_NOTIFICATIONS_CONFIG]: {
+        global_enable: false,
+        voiceoverEnabled: false,
+      },
+    };
+    rerender(
+      <MemoryRouter>
+        <JoinClass onClassJoin={onClassJoin} />
+      </MemoryRouter>,
+    );
+    expect(AudioUtil.stopAudioUrlOrTtsPlayback).toHaveBeenCalled();
+  });
+
+  test.each([
+    ['en', 'join_school_en_v3.mp3'],
+    ['hi', 'join_school_hi_v2.mp3'],
+    ['kn', 'join_school_kn_final_v1.mp3'],
+    ['mr', 'join_school_mr_v3.mp3'],
+    ['pt', 'join_school_pt_african_v2.mp3'],
+  ])(
+    'plays the %s enrollment voiceover and replays it on tap',
+    async (language, file) => {
+      mockI18nLanguage.current = language;
+      render(
+        <MemoryRouter>
+          <JoinClass prompt onClose={jest.fn()} onClassJoin={jest.fn()} />
+        </MemoryRouter>,
+      );
+
+      const audioUrl = `/assets/audios/classEnrollment/${file}`;
+      await waitFor(() =>
+        expect(AudioUtil.playAudioOrTts).toHaveBeenCalledWith(
+          expect.objectContaining({ audioUrl, languageCode: language }),
+        ),
+      );
+      expect(
+        screen.getByText(
+          'Join your school: Ask your teacher for the class code and enter it below.',
+        ),
+      ).toBeInTheDocument();
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Replay audio' }),
+      );
+      expect(AudioUtil.playAudioOrTts).toHaveBeenCalledTimes(2);
+    },
+  );
+
   test('prompt requires a missing child name and allows correction of an invalid code', async () => {
     (Util.getCurrentStudent as jest.Mock).mockReturnValue({
       ...mockStudent,
@@ -494,7 +758,9 @@ describe('JoinClass – edge cases', () => {
     );
 
     expect(
-      await screen.findByText('Join your school by entering your details below'),
+      await screen.findByText(
+        'Join your school by entering your details below',
+      ),
     ).toBeInTheDocument();
   });
 

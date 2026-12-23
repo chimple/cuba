@@ -76,6 +76,7 @@ const Home = () => {
     isLoading,
     onHeaderIconClick,
     pendingAssignmentCount,
+    notificationEnrollmentVisit,
     pendingLiveQuizCount,
     refreshKey,
     isReturnFromSwitchProfileReturn,
@@ -179,7 +180,10 @@ const Home = () => {
   }, [waitingForReturnScene]);
 
   return (
-    <IonPage id="home-page">
+    <IonPage
+      id="home-page"
+      className={isAssignmentVisible ? 'home-page--homework' : undefined}
+    >
       <Loading isLoading={waitingForReturnScene} />
       <IonHeader id="home-header">
         <HomeHeader
@@ -227,6 +231,7 @@ const Home = () => {
                     returningFromHomeworkLesson && showUnlockPending
                   }
                   assignmentCount={setPendingAssignmentCount}
+                  notificationEnrollmentVisit={notificationEnrollmentVisit}
                   onPlayMoreHomework={() => {
                     setCurrentHeader(HOMEHEADERLIST.HOME);
                   }}
