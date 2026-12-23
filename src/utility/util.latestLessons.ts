@@ -22,6 +22,42 @@ export type LatestLessonsReport = Omit<
 export class UtilLatestLessons extends UtilRemoteAssets {
   private static packagedCourseIds: string[] | null | undefined;
 
+  public static async getInstalledExternalBundleIds(): Promise<string[]> {
+    const { files } = await Filesystem.readdir({
+      path: '',
+      directory: Directory.External,
+    });
+    const folders = files.filter((file) => file.type === 'directory');
+    const installed: string[] = [];
+    for (let offset = 0; offset < folders.length; offset += 20) {
+      const batch = folders.slice(offset, offset + 20);
+      const present = await Promise.all(
+        batch.map(async ({ name }) =>
+          (await Util.hasExternalLessonBundle(name)) ? name : null,
+        ),
+      );
+      installed.push(
+        ...present.filter((name): name is string => name !== null),
+      );
+    }
+    return installed;
+  }
+
+  public static async getPackagedBundleIds(): Promise<string[]> {
+    const response = await fetch(
+      `${LOCAL_LESSON_BUNDLES_PATH}lesson-bundle-versions.json`,
+      { cache: 'no-store' },
+    );
+    if (!response.ok) {
+      throw new Error('Packaged lesson bundle list is unavailable.');
+    }
+    const versions: unknown = await response.json();
+    if (!versions || typeof versions !== 'object' || Array.isArray(versions)) {
+      throw new Error('Packaged lesson bundle list is invalid.');
+    }
+    return Object.keys(versions);
+  }
+
   public static async getPackagedCourseIds(): Promise<string[] | null> {
     if (this.packagedCourseIds !== undefined) return this.packagedCourseIds;
     try {

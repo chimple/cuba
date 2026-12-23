@@ -20,19 +20,31 @@ const VIEWPORT_MARGIN = 16;
 
 const getEnrollmentLayout = () => {
   const viewportWidth = Math.max(window.innerWidth, 1);
-  const viewportHeight = Math.max(window.innerHeight, 1);
-  const viewportScale = Math.min(viewportWidth / 800, viewportHeight / 360);
+  const visualViewport = window.visualViewport;
+  const viewportHeight = Math.max(
+    Math.min(window.innerHeight, visualViewport?.height ?? window.innerHeight),
+    1,
+  );
+  const keyboardOpen = window.innerHeight - viewportHeight > 100;
+  const layoutHeight = keyboardOpen ? window.innerHeight : viewportHeight;
+  const viewportScale = Math.min(viewportWidth / 800, layoutHeight / 360);
   const scale =
     viewportScale <= 1
       ? viewportScale
       : Math.min(
           (viewportWidth - VIEWPORT_MARGIN) / 800,
-          (viewportHeight - VIEWPORT_MARGIN) / 360,
+          (layoutHeight - VIEWPORT_MARGIN) / 360,
         );
 
   // Keep the close button near the viewport top while the form stays centered.
-  const closeTop = 16 - (viewportHeight / scale - 360) / 2;
-  return { scale, closeTop };
+  const closeTop = keyboardOpen ? 16 : 16 - (viewportHeight / scale - 360) / 2;
+  return {
+    scale,
+    closeTop,
+    keyboardOpen,
+    viewportHeight,
+    viewportTop: visualViewport?.offsetTop ?? 0,
+  };
 };
 
 type UsePostLessonClassEnrollmentPromptOptions = {
@@ -67,7 +79,13 @@ export const usePostLessonClassEnrollmentPrompt = ({
   useEffect(() => {
     const updateLayout = () => setEnrollmentLayout(getEnrollmentLayout());
     window.addEventListener('resize', updateLayout);
-    return () => window.removeEventListener('resize', updateLayout);
+    window.visualViewport?.addEventListener('resize', updateLayout);
+    window.visualViewport?.addEventListener('scroll', updateLayout);
+    return () => {
+      window.removeEventListener('resize', updateLayout);
+      window.visualViewport?.removeEventListener('resize', updateLayout);
+      window.visualViewport?.removeEventListener('scroll', updateLayout);
+    };
   }, []);
 
   const continueAfterLesson = () => {
@@ -161,8 +179,7 @@ export const usePostLessonClassEnrollmentPrompt = ({
   };
 
   return {
-    enrollmentCloseTop: enrollmentLayout.closeTop,
-    enrollmentScale: enrollmentLayout.scale,
+    enrollmentLayout,
     finishEnrollmentPrompt,
     handleGoalsContinue,
     showEnrollmentPrompt,

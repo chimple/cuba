@@ -10,6 +10,56 @@
   font-weight: bold;
 }
 
+.assignment-main--enrollment-overlay {
+  min-height: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+body.mobile-web-browser
+  .assignment-main-join-class.assignment-main--enrollment-overlay {
+  height: auto;
+  overflow: visible;
+}
+
+.assignment-main--enrollment-overlay .lesson-body,
+.assignment-main--enrollment-overlay .lesson-body > div {
+  width: 100%;
+}
+
+.assignment-enrollment-overlay {
+  display: grid;
+  place-items: center;
+  align-items: safe center;
+  width: 100%;
+  margin-top: 20px;
+  min-height: max(70dvh, 255px);
+  max-height: 100dvh;
+  padding: 0 8px;
+  box-sizing: border-box;
+  background: transparent;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transform: translateY(-24px);
+}
+
+.assignment-enrollment-overlay > .hw-scale {
+  width: min(660px, calc(100vw - 16px));
+}
+
+@media (max-width: 900px) {
+  .assignment-enrollment-overlay {
+    margin-top: 12px;
+  }
+}
+
+@media (max-height: 450px) {
+  .assignment-enrollment-overlay {
+    align-items: start;
+    transform: none;
+  }
+}
+
 .lesson-body {
   align-items: center;
   display: flex;

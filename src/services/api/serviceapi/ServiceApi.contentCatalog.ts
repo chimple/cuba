@@ -61,6 +61,8 @@ export interface ServiceApiContentCatalog {
 
   getSubject(id: string): Promise<TableTypes<'subject'> | undefined>;
 
+  getSubjectsByIds(ids: string[]): Promise<TableTypes<'subject'>[]>;
+
   getCourse(id: string): Promise<TableTypes<'course'> | undefined>;
 
   getCourses(courseIds: string[]): Promise<TableTypes<'course'>[]>;

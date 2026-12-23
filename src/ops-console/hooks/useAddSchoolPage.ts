@@ -17,7 +17,6 @@ import {
   buildInitialSchoolContacts,
   initialSchoolAddress,
 } from './schoolFormInitialValues';
-
 const DEFAULT_COUNTRY = 'INDIA';
 const UDISE_LENGTH = 11;
 const WHATSAPP_BOT_NUMBER_LENGTH = 10;
@@ -40,6 +39,12 @@ export const useAddSchoolPage = () => {
     isCoursesLoading,
     selectedCourseIds,
     selectedGradeIds,
+    curriculums,
+    subjects,
+    selectedCurriculumIds,
+    selectedSubjectIds,
+    setSelectedCurriculumIds,
+    setSelectedSubjectIds,
     setSelectedGradeIds,
     toggleCourse,
   } = useSchoolCourseSelection({ api, editData });
@@ -94,10 +99,8 @@ export const useAddSchoolPage = () => {
     () => getSchoolModelOptionsForProgram(program?.model),
     [program?.model],
   );
-
   useEffect(() => {
     if (!editData) return;
-
     const school = editData.schoolData;
     setSchoolName(school?.name || '');
     setUdise(school?.udise || '');
@@ -121,7 +124,6 @@ export const useAddSchoolPage = () => {
       address: school?.address || '',
       link: school?.location_link || '',
     });
-
     const rawKeyContacts = school?.key_contacts;
     let parsedKeyContacts = [];
     if (rawKeyContacts) {
@@ -135,7 +137,6 @@ export const useAddSchoolPage = () => {
         parsedKeyContacts = [];
       }
     }
-
     if (parsedKeyContacts.length) {
       setContacts(
         [parsedKeyContacts[0] || {}, parsedKeyContacts[1] || {}].map(
@@ -160,9 +161,7 @@ export const useAddSchoolPage = () => {
         ),
       );
     }
-
     setProgram(editData.programData);
-
     async function fetch() {
       // A completed lookup with no FC is valid initial state and differs from
       // an FC lookup that is still in flight.
@@ -181,7 +180,6 @@ export const useAddSchoolPage = () => {
     }
     void fetch();
   }, [editData, api]);
-
   useEffect(() => {
     if (!program || !schoolModel) {
       return;
@@ -243,6 +241,10 @@ export const useAddSchoolPage = () => {
       (contacts[1].fields[1].value?.length === 0 ||
         contacts[1].fields[1].value?.length === 10) &&
       selectedGradeIds.length > 0 &&
+      (!courses.some((course) => Boolean(course.curriculum_id)) ||
+        selectedCurriculumIds.length > 0) &&
+      (!courses.some((course) => Boolean(course.subject_id)) ||
+        selectedSubjectIds.length > 0) &&
       selectedCourseIds.length > 0 &&
       (!isWhatsAppEnabled ||
         whatsAppBotNumber.length === WHATSAPP_BOT_NUMBER_LENGTH) &&
@@ -573,6 +575,12 @@ export const useAddSchoolPage = () => {
     grades,
     selectedCourseIds,
     selectedGradeIds,
+    curriculums,
+    subjects,
+    selectedCurriculumIds,
+    selectedSubjectIds,
+    setSelectedCurriculumIds,
+    setSelectedSubjectIds,
     setFieldCoordinator,
     setProgram,
     setSchoolModel,

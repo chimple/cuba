@@ -6,6 +6,7 @@ export type ClassEnrollmentPromptConfig = {
   enabled: boolean;
   maxDisplays: number;
   frequencyDays: number;
+  voiceoverEnabled?: boolean;
 };
 
 export const DEFAULT_CLASS_ENROLLMENT_PROMPT_CONFIG: ClassEnrollmentPromptConfig =

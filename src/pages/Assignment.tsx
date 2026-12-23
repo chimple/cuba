@@ -1,4 +1,6 @@
 import './Assignment.css';
+import { useRef } from 'react';
+import { useHomeworkEnrollmentScale } from '../hooks/useHomeworkEnrollmentScale';
 import { useAssignmentPage } from '../hooks/useAssignmentPage';
 import { TRACKABLE_IDS, getTrackableProps } from '../analytics/trackable';
 import { HOMEWORK_PATHWAY_SKELETON_HEADER } from '../components/SkeltonLoading';
@@ -8,11 +10,13 @@ import {
 } from '../common/constants';
 import { hasPendingHomeworkStickerFlow } from '../utility/homeworkStickerFlow';
 import { schoolUtil } from '../utility/schoolUtil';
+import { Util } from '../utility/util';
 
 const AssignmentPage = (
   props: Parameters<typeof useAssignmentPage>[0] & {
     isLessonReturn?: boolean;
     showUnlockPending?: boolean;
+    notificationEnrollmentVisit?: { clickId: string; studentId: string } | null;
   },
 ) => {
   const {
@@ -58,6 +62,7 @@ const AssignmentPage = (
     showHomeworkCompleteModal,
     t,
   } = useAssignmentPage(props);
+  const enrollmentScale = useHomeworkEnrollmentScale();
 
   // HomeworkPathway needs the resolved class before it can show its scene.
   const canRenderCurrentAssignmentView =
@@ -73,6 +78,19 @@ const AssignmentPage = (
     isLinked &&
     Boolean(currentClass ?? schoolUtil.getCurrentClass()) &&
     (isHomeworkPathwayOnLocal || !isHomeworkModeResolved);
+  const showNotificationEnrollment =
+    Boolean(props.isActive) &&
+    !isLinked &&
+    props.notificationEnrollmentVisit?.studentId ===
+      Util.getCurrentStudent()?.id;
+  // Home keeps Homework mounted across tab changes, so only the first entry autoplays.
+  const hasEnteredHomework = useRef(false);
+  const hasLeftHomework = useRef(false);
+  if (props.isActive && showContent && !isLinked)
+    hasEnteredHomework.current = true;
+  if (!props.isActive && hasEnteredHomework.current)
+    hasLeftHomework.current = true;
+  const autoPlayVoiceover = Boolean(props.isActive) && !hasLeftHomework.current;
   const hasPendingHomeworkReturnFlow =
     Boolean(sessionStorage.getItem(PENDING_HOMEWORK_REWARD_TRANSITION_KEY)) ||
     hasPendingHomeworkStickerFlow();
@@ -102,7 +120,9 @@ const AssignmentPage = (
 
   return showContent ? (
     <div>
-      <div className={`assignment-main${isLinked ? '' : '-join-class'}`}>
+      <div
+        className={`assignment-main${isLinked ? '' : '-join-class'}${!isLinked ? ' assignment-main--enrollment-overlay' : ''}`}
+      >
         <div className={bodyClass}>
           {!isHomeworkPathwayOnLocal &&
             !showHomeworkCompleteModal &&
@@ -165,11 +185,20 @@ const AssignmentPage = (
 
           <div>
             {!isLinked ? (
-              <JoinClass
-                onClassJoin={() => {
-                  refreshAssignmentPageAfterJoin();
-                }}
-              />
+              <div className="assignment-enrollment-overlay">
+                <div className="hw-scale" style={{ zoom: enrollmentScale }}>
+                  <JoinClass
+                    key={
+                      showNotificationEnrollment
+                        ? props.notificationEnrollmentVisit?.clickId
+                        : 'homework'
+                    }
+                    notificationPrompt
+                    autoPlayVoiceover={autoPlayVoiceover}
+                    onClassJoin={refreshAssignmentPageAfterJoin}
+                  />
+                </div>
+              </div>
             ) : showActivationLessonBanner ? (
               <ActivationLessonBanner
                 source={SOURCE.LEARNING_PATHWAY_HOMEWORK}

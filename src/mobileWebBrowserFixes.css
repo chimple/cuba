@@ -429,7 +429,9 @@ body.mobile-web-browser *::after {
   }
 
   body.mobile-web-browser
-    .join-class-parent-container:not(.join-class-parent-container--prompt) {
+    .join-class-parent-container:not(.join-class-parent-container--prompt):not(
+      .join-class-parent-container--notification
+    ) {
     min-height: 100%;
     justify-content: flex-start;
     margin-top: 0;
@@ -437,28 +439,36 @@ body.mobile-web-browser *::after {
   }
 
   body.mobile-web-browser
-    .join-class-parent-container:not(.join-class-parent-container--prompt)
+    .join-class-parent-container:not(.join-class-parent-container--prompt):not(
+      .join-class-parent-container--notification
+    )
     .assignment-join-class-container-scroll {
     overflow: visible;
     padding-bottom: 12px;
   }
 
   body.mobile-web-browser
-    .join-class-parent-container:not(.join-class-parent-container--prompt)
+    .join-class-parent-container:not(.join-class-parent-container--prompt):not(
+      .join-class-parent-container--notification
+    )
     h2 {
     font-size: clamp(17px, 3.6vmin, 26px);
     margin: 0 0 2px;
   }
 
   body.mobile-web-browser
-    .join-class-parent-container:not(.join-class-parent-container--prompt)
+    .join-class-parent-container:not(.join-class-parent-container--prompt):not(
+      .join-class-parent-container--notification
+    )
     .join-class-container
     .with-icon-input-wrapper {
     margin: clamp(10px, 2.6dvh, 16px) auto;
   }
 
   body.mobile-web-browser
-    .join-class-parent-container:not(.join-class-parent-container--prompt)
+    .join-class-parent-container:not(.join-class-parent-container--prompt):not(
+      .join-class-parent-container--notification
+    )
     .join-class-container
     .with-icon-input-box {
     height: clamp(42px, 10dvh, 54px);
@@ -466,7 +476,9 @@ body.mobile-web-browser *::after {
   }
 
   body.mobile-web-browser
-    .join-class-parent-container:not(.join-class-parent-container--prompt)
+    .join-class-parent-container:not(.join-class-parent-container--prompt):not(
+      .join-class-parent-container--notification
+    )
     .join-class-message {
     height: 16px;
     margin: -2px 0 2px;
@@ -474,7 +486,9 @@ body.mobile-web-browser *::after {
   }
 
   body.mobile-web-browser
-    .join-class-parent-container:not(.join-class-parent-container--prompt)
+    .join-class-parent-container:not(.join-class-parent-container--prompt):not(
+      .join-class-parent-container--notification
+    )
     .join-class-confirm-button {
     width: clamp(160px, 22vw, 220px);
     height: clamp(40px, 8dvh, 52px);
@@ -482,7 +496,9 @@ body.mobile-web-browser *::after {
   }
 
   body.mobile-web-browser
-    .join-class-parent-container:not(.join-class-parent-container--prompt)
+    .join-class-parent-container:not(.join-class-parent-container--prompt):not(
+      .join-class-parent-container--notification
+    )
     .join-class-confirm-text {
     line-height: clamp(40px, 8dvh, 52px);
   }

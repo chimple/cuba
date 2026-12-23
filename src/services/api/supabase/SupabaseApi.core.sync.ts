@@ -479,6 +479,18 @@ export class SupabaseApiCoreSync extends SupabaseApiCoreFoundation {
         res = await this.supabase.from(tableName).delete().eq('id', id);
         break;
 
+      case MUTATE_TYPES.UPSERT:
+        if (tableName !== TABLES.UserCampaignRewards) {
+          throw new Error(`Upsert is not supported for ${tableName}`);
+        }
+        res = await this.supabase
+          .from(tableName)
+          .upsert(
+            data as Database['public']['Tables']['user_campaign_rewards']['Insert'],
+            { onConflict: 'campaign_id,student_id' },
+          );
+        break;
+
       default:
         break;
     }

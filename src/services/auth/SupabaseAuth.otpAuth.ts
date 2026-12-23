@@ -137,6 +137,7 @@ export class SupabaseAuthOtpAuth extends SupabaseAuthSessionRefresh {
           Object.values(TABLES),
           REFRESH_TABLES_ON_LOGIN,
           isFirstSync,
+          true,
         );
       }
       try {
@@ -255,6 +256,7 @@ export class SupabaseAuthOtpAuth extends SupabaseAuthSessionRefresh {
           Object.values(TABLES),
           REFRESH_TABLES_ON_LOGIN,
           isFirstSync,
+          true,
         );
       }
 

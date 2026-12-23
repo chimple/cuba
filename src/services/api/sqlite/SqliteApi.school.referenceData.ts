@@ -18,6 +18,18 @@ export class SqliteApiSchoolReferenceData extends SqliteApiSchoolProfiles {
     return res?.values ?? [];
   }
 
+  async getSubjectsByIds(ids: string[]): Promise<TableTypes<'subject'>[]> {
+    await this.ensureInitialized();
+    if (!ids.length) return [];
+
+    const placeholders = ids.map(() => '?').join(',');
+    const res = await this._db?.query(
+      `SELECT * FROM ${TABLES.Subject} WHERE id IN (${placeholders}) AND is_deleted = 0 ORDER BY name ASC`,
+      ids,
+    );
+    return res?.values ?? [];
+  }
+
   async getAllLanguages(): Promise<TableTypes<'language'>[]> {
     await this.ensureInitialized();
     const res = await this._db?.query('select * from ' + TABLES.Language);

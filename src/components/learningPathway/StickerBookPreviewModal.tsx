@@ -35,6 +35,7 @@ interface StickerBookPreviewModalProps {
     offsetY: number;
     endScale: number;
   } | null;
+  onDragStickerShown?: () => void;
 }
 const StickerBookPreviewModal: FC<StickerBookPreviewModalProps> = ({
   data,
@@ -43,6 +44,7 @@ const StickerBookPreviewModal: FC<StickerBookPreviewModalProps> = ({
   mode = 'preview',
   launchMotion = null,
   flyoutMotion = null,
+  onDragStickerShown,
 }) => {
   const [scale, setScale] = useState(1);
   const audioConfig = useMemo(
@@ -146,6 +148,7 @@ const StickerBookPreviewModal: FC<StickerBookPreviewModalProps> = ({
     data,
     variant,
     onClose,
+    onDragStickerShown,
     mode,
     scale,
   });

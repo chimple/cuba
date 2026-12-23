@@ -9,6 +9,8 @@ type AudioButtonProps = {
   backgroundColor?: string;
   size?: number | string;
   type?: 'button' | 'submit' | 'reset';
+  id?: string;
+  trackableId?: string;
 };
 
 const AudioButton: React.FC<AudioButtonProps> = ({
@@ -19,14 +21,18 @@ const AudioButton: React.FC<AudioButtonProps> = ({
   backgroundColor = 'transparent',
   size = 44,
   type = 'button',
+  id,
+  trackableId,
 }) => {
   const resolvedSize = typeof size === 'number' ? `${size}px` : size;
+  const resolvedId = id ?? 'common-audio-button';
 
   return (
     <button
       type={type}
-      id={'common-audio-button'}
-      className={`audio-button ${className}`.trim()}
+      id={resolvedId}
+      className={`audio-button ${resolvedId} ${className}`}
+      data-trackable-id={trackableId}
       onClick={onClick}
       disabled={disabled}
       aria-label={ariaLabel}

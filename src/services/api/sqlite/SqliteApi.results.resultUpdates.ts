@@ -55,6 +55,12 @@ export class SqliteApiResultsResultUpdates extends SqliteApiCourseMedia {
     const normalizedTimeSpent = Number.isFinite(Number(timeSpent))
       ? Math.round(Number(timeSpent))
       : 0;
+    let currentAuthId: string | null = null;
+    try {
+      currentAuthId = await this.getOwnerAuthId();
+    } catch {
+      // Keep the result locally even if auth state is temporarily unavailable.
+    }
     const resultId = uuidv4();
     const newResult: TableTypes<'result'> = {
       id: resultId,
@@ -85,7 +91,7 @@ export class SqliteApiResultsResultUpdates extends SqliteApiCourseMedia {
       subject_id: subject_id ?? null,
       subject_ability: subject_ability ?? null,
       activities_scores: activities_scores ?? null,
-      user_id: user_id ?? null,
+      user_id: user_id ?? currentAuthId,
       status: (status ?? null) as TableTypes<'result'>['status'],
       source: source ?? null,
     };

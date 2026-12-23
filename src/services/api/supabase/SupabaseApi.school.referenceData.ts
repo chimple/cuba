@@ -42,6 +42,24 @@ export class SupabaseApiSchoolReferenceData extends SupabaseApiSchoolProfiles {
     return data ?? [];
   }
 
+  async getSubjectsByIds(ids: string[]): Promise<TableTypes<'subject'>[]> {
+    if (!this.supabase || ids.length === 0) return [];
+
+    const { data, error } = await this.supabase
+      .from(TABLES.Subject)
+      .select('*')
+      .in('id', ids)
+      .eq('is_deleted', false)
+      .order('name', { ascending: true });
+
+    if (error) {
+      logger.error('Error fetching subjects by IDs:', error);
+      return [];
+    }
+
+    return data ?? [];
+  }
+
   async getAllLanguages(): Promise<TableTypes<'language'>[]> {
     if (!this.supabase) return [];
 

@@ -10,11 +10,15 @@ import {
 } from '@mui/material';
 import { t } from 'i18next';
 import type { TableTypes } from '../../../common/constants';
+import { SchoolCurriculumSubjectFields } from './SchoolCurriculumSubjectFields';
 
 export type SchoolCourseOption = TableTypes<'course'> & {
   grade_name: string;
   curriculum_name: string;
+  subject_name?: string;
 };
+
+type NamedOption = { id: string; name: string };
 
 type SchoolCourseSelectorProps = {
   courses: SchoolCourseOption[];
@@ -26,6 +30,12 @@ type SchoolCourseSelectorProps = {
   selectedGradeIds: string[];
   onGradeChange: (gradeIds: string[]) => void;
   onToggle: (courseId: string) => void;
+  curriculums?: NamedOption[];
+  subjects?: NamedOption[];
+  selectedCurriculumIds?: string[];
+  selectedSubjectIds?: string[];
+  onCurriculumChange?: (ids: string[]) => void;
+  onSubjectChange?: (ids: string[]) => void;
 };
 
 export const SchoolCourseSelector = ({
@@ -38,6 +48,12 @@ export const SchoolCourseSelector = ({
   selectedGradeIds,
   onGradeChange,
   onToggle,
+  curriculums = [],
+  subjects = [],
+  selectedCurriculumIds = [],
+  selectedSubjectIds = [],
+  onCurriculumChange,
+  onSubjectChange,
 }: SchoolCourseSelectorProps) => {
   const [coursesOpen, setCoursesOpen] = useState(false);
   const [selectedCourseIdsOnOpen, setSelectedCourseIdsOnOpen] = useState<
@@ -49,12 +65,31 @@ export const SchoolCourseSelector = ({
     (a, b) => (a.sort_index ?? Infinity) - (b.sort_index ?? Infinity),
   );
 
+  const hasCurriculumSubjectFlow = Boolean(
+    onCurriculumChange && onSubjectChange,
+  );
+  const visibleSubjects = subjects.filter((subject) =>
+    courses.some(
+      (course) =>
+        course.subject_id === subject.id &&
+        (!selectedCurriculumIds.length ||
+          selectedCurriculumIds.includes(course.curriculum_id ?? '')),
+    ),
+  );
+
   // Keep rows in place while open; refresh selected-first order on reopening.
   const selectedIds = new Set(selectedCourseIdsOnOpen);
   const visibleCourses = orderedGrades
     .flatMap((grade) =>
       selectedGradeIds.includes(grade.id)
-        ? courses.filter((course) => course.grade_id === grade.id)
+        ? courses.filter(
+            (course) =>
+              course.grade_id === grade.id &&
+              (!selectedCurriculumIds.length ||
+                selectedCurriculumIds.includes(course.curriculum_id ?? '')) &&
+              (!selectedSubjectIds.length ||
+                selectedSubjectIds.includes(course.subject_id ?? '')),
+          )
         : [],
     )
     .sort(
@@ -87,6 +122,18 @@ export const SchoolCourseSelector = ({
       </Typography>
 
       <Box className="add-school-course-filters">
+        {hasCurriculumSubjectFlow && (
+          <SchoolCurriculumSubjectFields
+            loading={loading}
+            curriculums={curriculums}
+            selectedCurriculumIds={selectedCurriculumIds}
+            selectedSubjectIds={selectedSubjectIds}
+            visibleSubjects={visibleSubjects}
+            onCurriculumChange={onCurriculumChange}
+            onSubjectChange={onSubjectChange}
+          />
+        )}
+
         <Box className="add-school-course-field">
           <FormLabel id="school-grades-label" sx={{ color: '#111827' }}>
             {t('Grade')} <span className="add-school-requird">*</span>
@@ -98,7 +145,10 @@ export const SchoolCourseSelector = ({
             fullWidth
             value={selectedGradeIds}
             displayEmpty
-            disabled={loading}
+            disabled={
+              loading ||
+              (hasCurriculumSubjectFlow && !selectedSubjectIds.length)
+            }
             renderValue={(selected) =>
               selected.length
                 ? `${selected.length} ${t('Grades selected')}`
@@ -137,7 +187,12 @@ export const SchoolCourseSelector = ({
             id="add-school-course-select-trigger"
             className="add-school-course-select-trigger"
             aria-expanded={coursesOpen}
-            disabled={loading || !selectedGradeIds.length}
+            disabled={
+              loading ||
+              !selectedGradeIds.length ||
+              (hasCurriculumSubjectFlow &&
+                (!selectedCurriculumIds.length || !selectedSubjectIds.length))
+            }
             onClick={() => {
               if (!coursesOpen) {
                 setSelectedCourseIdsOnOpen([...selectedCourseIds]);
