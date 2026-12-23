@@ -1,4 +1,5 @@
 import './Assignment.css';
+import { useRef } from 'react';
 import { useHomeworkEnrollmentScale } from '../hooks/useHomeworkEnrollmentScale';
 import { useAssignmentPage } from '../hooks/useAssignmentPage';
 import { TRACKABLE_IDS, getTrackableProps } from '../analytics/trackable';
@@ -82,6 +83,14 @@ const AssignmentPage = (
     !isLinked &&
     props.notificationEnrollmentVisit?.studentId ===
       Util.getCurrentStudent()?.id;
+  // Home keeps Homework mounted across tab changes, so only the first entry autoplays.
+  const hasEnteredHomework = useRef(false);
+  const hasLeftHomework = useRef(false);
+  if (props.isActive && showContent && !isLinked)
+    hasEnteredHomework.current = true;
+  if (!props.isActive && hasEnteredHomework.current)
+    hasLeftHomework.current = true;
+  const autoPlayVoiceover = Boolean(props.isActive) && !hasLeftHomework.current;
   const hasPendingHomeworkReturnFlow =
     Boolean(sessionStorage.getItem(PENDING_HOMEWORK_REWARD_TRANSITION_KEY)) ||
     hasPendingHomeworkStickerFlow();
@@ -185,7 +194,7 @@ const AssignmentPage = (
                         : 'homework'
                     }
                     notificationPrompt
-                    autoPlayVoiceover={Boolean(props.isActive)}
+                    autoPlayVoiceover={autoPlayVoiceover}
                     onClassJoin={refreshAssignmentPageAfterJoin}
                   />
                 </div>
