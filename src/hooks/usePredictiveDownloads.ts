@@ -4,7 +4,6 @@ import {
   CLASS_JOINED_EVENT,
   COURSE_CHANGED,
   EVENTS,
-  LidoActivityEndKey,
   LidoGameCompletedKey,
   LidoGameExitKey,
   LidoGameStartKey,
@@ -74,7 +73,6 @@ export const usePredictiveDownloads = (): void => {
     window.addEventListener(LidoGameStartKey, refresh);
     window.addEventListener(LidoGameCompletedKey, refresh);
     window.addEventListener(LidoGameExitKey, refresh);
-    window.addEventListener(LidoActivityEndKey, refresh);
     return () => {
       window.clearInterval(interval);
       if (refreshTimeout !== undefined) {
@@ -86,7 +84,6 @@ export const usePredictiveDownloads = (): void => {
       window.removeEventListener(LidoGameStartKey, refresh);
       window.removeEventListener(LidoGameCompletedKey, refresh);
       window.removeEventListener(LidoGameExitKey, refresh);
-      window.removeEventListener(LidoActivityEndKey, refresh);
     };
   }, [student]);
 };
