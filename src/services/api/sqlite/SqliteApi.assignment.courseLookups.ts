@@ -37,16 +37,29 @@ export class SqliteApiAssignmentCourseLookups extends SqliteApiSchoolReferenceDa
     courseId: string,
   ): Promise<TableTypes<'lesson'>[]> {
     await this.ensureInitialized();
+    const languageId = await this.resolveCourseLanguageId(courseId);
+    const localeId = this.currentStudent?.locale_id;
     const query = `
-    SELECT l.* FROM ${TABLES.Chapter} as c
-    JOIN ${TABLES.ChapterLesson} cl ON cl.chapter_id = c.id
-    JOIN ${TABLES.Lesson} l ON l.id = cl.lesson_id
-    WHERE c.course_id = '${courseId}'
+    SELECT l.* FROM ${TABLES.Chapter} AS c
+    JOIN ${TABLES.ChapterLesson} AS cl ON cl.chapter_id = c.id
+    JOIN ${TABLES.Lesson} AS l ON l.id = cl.lesson_id
+    WHERE c.course_id = ?
       AND c.is_deleted = 0
       AND cl.is_deleted = 0
       AND l.is_deleted = 0
+      AND (
+        (cl.language_id IS NULL AND cl.locale_id IS NULL)
+        ${languageId ? 'OR (cl.language_id = ? AND cl.locale_id IS NULL)' : ''}
+        ${localeId ? 'OR (cl.language_id IS NULL AND cl.locale_id = ?)' : ''}
+        ${languageId && localeId ? 'OR (cl.language_id = ? AND cl.locale_id = ?)' : ''}
+      )
+    ORDER BY c.sort_index ASC, cl.sort_index ASC
     `;
-    const res = await this._db?.query(query);
+    const values: string[] = [courseId];
+    if (languageId) values.push(languageId);
+    if (localeId) values.push(localeId);
+    if (languageId && localeId) values.push(languageId, localeId);
+    const res = await this._db?.query(query, values);
     return res?.values ?? [];
   }
 

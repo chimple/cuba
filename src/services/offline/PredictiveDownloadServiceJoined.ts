@@ -279,14 +279,9 @@ export class PredictiveDownloadServiceJoined {
     limit: number,
   ): Promise<string[]> {
     const api = ServiceConfig.getI().apiHandler;
-    const chapters = await api.getChaptersForCourse(course.id);
-    let orderedLessonIds = (
-      await Promise.all(
-        chapters.map((chapter) => api.getLessonsForChapter(chapter.id)),
-      )
-    )
-      .flat()
-      .map((lesson) => lesson.id);
+    let orderedLessonIds = (await api.getAllLessonsForCourse(course.id)).map(
+      (lesson) => lesson.id,
+    );
 
     const coursePath = learningPath?.courses?.courseList?.find(
       (path) => path.course_id === course.id,

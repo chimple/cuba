@@ -4,7 +4,6 @@ import {
   CLASS_JOINED_EVENT,
   COURSE_CHANGED,
   EVENTS,
-  LidoActivityEndKey,
   LidoGameCompletedKey,
   LidoGameExitKey,
   LidoGameStartKey,
@@ -14,6 +13,7 @@ import { logger } from '../utility/logger';
 import { StorageManager } from '../utility/storageManager';
 
 const PREDICTIVE_REFRESH_INTERVAL_MS = 2 * 60 * 1000;
+const PREDICTIVE_REFRESH_DEBOUNCE_MS = 1000;
 let predictiveServicePromise:
   | Promise<typeof import('../services/offline/PredictiveDownloadService')>
   | undefined;
@@ -32,7 +32,12 @@ export const usePredictiveDownloads = (): void => {
       return;
     }
 
-    const refresh = (): void => {
+    logger.info('[***] Hook active', {
+      page: window.location.pathname,
+    });
+
+    let refreshTimeout: number | undefined;
+    const runRefresh = (): void => {
       predictiveServicePromise ??=
         import('../services/offline/PredictiveDownloadService').catch(
           (error) => {
@@ -48,6 +53,15 @@ export const usePredictiveDownloads = (): void => {
           logger.warn('[Predictive Downloads] refresh failed', error),
         );
     };
+    const refresh = (): void => {
+      if (refreshTimeout !== undefined) {
+        window.clearTimeout(refreshTimeout);
+      }
+      refreshTimeout = window.setTimeout(() => {
+        refreshTimeout = undefined;
+        runRefresh();
+      }, PREDICTIVE_REFRESH_DEBOUNCE_MS);
+    };
     refresh();
     const interval = window.setInterval(
       refresh,
@@ -59,16 +73,17 @@ export const usePredictiveDownloads = (): void => {
     window.addEventListener(LidoGameStartKey, refresh);
     window.addEventListener(LidoGameCompletedKey, refresh);
     window.addEventListener(LidoGameExitKey, refresh);
-    window.addEventListener(LidoActivityEndKey, refresh);
     return () => {
       window.clearInterval(interval);
+      if (refreshTimeout !== undefined) {
+        window.clearTimeout(refreshTimeout);
+      }
       window.removeEventListener(EVENTS.LESSON_END, refresh);
       window.removeEventListener(COURSE_CHANGED, refresh);
       window.removeEventListener(CLASS_JOINED_EVENT, refresh);
       window.removeEventListener(LidoGameStartKey, refresh);
       window.removeEventListener(LidoGameCompletedKey, refresh);
       window.removeEventListener(LidoGameExitKey, refresh);
-      window.removeEventListener(LidoActivityEndKey, refresh);
     };
   }, [student]);
 };
