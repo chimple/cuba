@@ -95,6 +95,12 @@ const AddSchoolPage: React.FC = () => {
           selectedGradeIds={controller.selectedGradeIds}
           onGradeChange={controller.setSelectedGradeIds}
           onToggle={controller.toggleCourse}
+          curriculums={controller.curriculums}
+          subjects={controller.subjects}
+          selectedCurriculumIds={controller.selectedCurriculumIds}
+          selectedSubjectIds={controller.selectedSubjectIds}
+          onCurriculumChange={controller.setSelectedCurriculumIds}
+          onSubjectChange={controller.setSelectedSubjectIds}
         />
 
         <AddSchoolAddressSection

@@ -19,6 +19,7 @@ const mockApi = {
   getAllCourses: jest.fn(),
   getAllGrades: jest.fn(),
   getCurriculumsByIds: jest.fn(),
+  getSubjectsByIds: jest.fn(),
   getCoursesBySchoolId: jest.fn(),
   getClassesBySchoolId: jest.fn(),
   getCoursesByClassId: jest.fn(),
@@ -57,6 +58,7 @@ beforeEach(() => {
     { id: 'grade-4', name: 'Grade 4', sort_index: 4 },
   ]);
   mockApi.getCurriculumsByIds.mockResolvedValue([]);
+  mockApi.getSubjectsByIds.mockResolvedValue([]);
   mockApi.getCoursesBySchoolId.mockResolvedValue([
     { course_id: 'course-1' },
     { course_id: 'unavailable-course' },
@@ -73,6 +75,49 @@ beforeEach(() => {
     { users: [coordinator] },
   ]);
   mockApi.createSchool.mockResolvedValue({ id: 'school-1' });
+});
+
+it('loads curriculum and subject selections for the school course section', async () => {
+  mockLocation.state = {
+    schoolData: {
+      id: 'school-1',
+      name: 'School',
+      udise: '12345678901',
+      model: 'at_home',
+      group1: 'State',
+      group2: 'District',
+      group3: 'Block',
+      key_contacts: [{ name: 'Contact', phone: '9876543210' }],
+    },
+    programData: program,
+  };
+  mockApi.getAllCourses.mockResolvedValue([
+    {
+      id: 'course-1',
+      grade_id: 'grade-1',
+      curriculum_id: 'curriculum-1',
+      subject_id: 'subject-1',
+      is_deleted: false,
+    },
+  ]);
+  mockApi.getCurriculumsByIds.mockResolvedValue([
+    { id: 'curriculum-1', name: 'NCERT' },
+  ]);
+  mockApi.getSubjectsByIds.mockResolvedValue([
+    { id: 'subject-1', name: 'English' },
+  ]);
+
+  const { result } = renderHook(() => useAddSchoolPage());
+  await waitFor(() => expect(result.current.isCoursesLoading).toBe(false));
+
+  expect(result.current.curriculums).toEqual([
+    { id: 'curriculum-1', name: 'NCERT' },
+  ]);
+  expect(result.current.subjects).toEqual([
+    { id: 'subject-1', name: 'English' },
+  ]);
+  expect(result.current.selectedCurriculumIds).toEqual(['curriculum-1']);
+  expect(result.current.selectedSubjectIds).toEqual(['subject-1']);
 });
 
 it.each(['create', 'edit'])(
