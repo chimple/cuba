@@ -119,6 +119,37 @@ describe('AddCourse Component', () => {
     });
   });
 
+  test('uses the approved Karnataka curriculum display heading', async () => {
+    jest
+      .spyOn(require('../../services/ServiceConfig').ServiceConfig, 'getI')
+      .mockReturnValue({
+        apiHandler: {
+          getAllCurriculums: jest
+            .fn()
+            .mockResolvedValue([{ id: '1', name: 'Karnataka State Board' }]),
+          getAllGrades: jest
+            .fn()
+            .mockResolvedValue([{ id: 'g1', name: 'Grade 1' }]),
+        },
+      });
+
+    render(
+      <AddCourse courses={mockCourses} onSelectedCoursesChange={jest.fn()} />,
+    );
+
+    await waitFor(() => {
+      expect(
+        document.querySelector('.add-course-subject-header'),
+      ).toHaveTextContent('Karnataka Curriculum');
+      expect(
+        document.querySelector('.add-course-curriculum-label-desktop'),
+      ).toHaveTextContent('Karnataka Curriculum');
+      expect(
+        document.querySelector('.add-course-curriculum-label-mobile'),
+      ).toHaveTextContent('Karnataka State Board Curriculum');
+    });
+  });
+
   test('renders course card', async () => {
     render(
       <AddCourse courses={mockCourses} onSelectedCoursesChange={jest.fn()} />,
@@ -1245,7 +1276,9 @@ describe('AddCourse Component', () => {
     );
 
     await screen.findByText('Science');
-    expect(screen.getAllByText('Chimple Curriculum')).toHaveLength(3);
+    expect(
+      document.querySelectorAll('.add-course-curriculum-label-mobile'),
+    ).toHaveLength(2);
   });
 
   test('calls curriculum and grade APIs even when courses prop is empty', async () => {

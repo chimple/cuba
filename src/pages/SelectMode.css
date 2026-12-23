@@ -278,9 +278,9 @@
 }
 
 .class-container {
-  --display-students-card-width: clamp(180px, min(20vw, 28vh), 188px);
+  --display-students-card-width: clamp(180px, min(20vw, 32vh), 258px);
   --display-students-card-height: calc(
-    var(--display-students-card-width) * 0.92
+    var(--display-students-card-width) * 0.775
   );
   position: relative;
 
@@ -344,8 +344,7 @@
   min-height: var(--display-students-card-height);
   height: auto;
   margin: 0;
-  padding: clamp(12px, 1.4vh, 16px) clamp(10px, 1.2vw, 14px)
-    clamp(10px, 1.2vh, 14px);
+  padding: clamp(8px, 1.1vh, 12px) clamp(10px, 1.2vw, 14px);
 
   box-sizing: border-box;
   justify-self: center;
@@ -358,28 +357,31 @@
 }
 
 .school-mode-student-avatar {
-  width: clamp(55px, 4.4vw, 58px);
-  height: clamp(55px, 4.4vw, 58px);
-  margin-bottom: 6px;
+  width: clamp(58px, 6vw, 80px);
+  height: clamp(58px, 6vw, 80px);
+  margin-bottom: clamp(4px, 0.5vh, 6px);
 }
 
 .school-mode-student-name {
   display: block;
 
   width: 100%;
-  max-width: calc(var(--display-students-card-width) - 32px);
-  margin: 0 0 clamp(8px, 0.9vh, 10px);
+  max-width: calc(var(--display-students-card-width) - 24px);
+  margin: 0 0 clamp(5px, 0.7vh, 8px);
   overflow: hidden;
 
   color: #182a4f;
 
   font-family: 'Baloo 2', 'BalooRegular', cursive;
   font-weight: 400;
-  font-size: clamp(8px, 1vw, 13px);
-  line-height: normal;
+  font-size: clamp(16px, 1.5vw, 20px);
+  line-height: 1.35;
   text-align: center;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .play-button-shadow {
@@ -404,8 +406,8 @@
   justify-content: center;
   align-items: center;
 
-  width: clamp(90px, 6.8vw, 88px);
-  height: 45px;
+  width: clamp(96px, 8vw, 108.56px);
+  height: clamp(48px, 7.08vh, 56.64px);
   padding: 8px clamp(14px, 1.8vw, 20px);
   overflow: hidden;
 
@@ -419,7 +421,7 @@
 
   font-family: 'Baloo 2', 'BalooRegular', cursive;
   font-weight: 700;
-  font-size: clamp(16px, 1vw, 13px);
+  font-size: clamp(16px, 1.25vw, 18px);
   font-style: normal;
   line-height: 1;
 

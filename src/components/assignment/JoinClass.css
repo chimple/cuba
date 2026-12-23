@@ -11,17 +11,27 @@
 }
 
 .join-class-parent-container h2 {
-  font-size: clamp(19px, 2.2vw, 36px);
+  font-size: clamp(24px, 3vw, 40px);
   font-weight: 600;
   color: #182a4f;
-  margin-bottom: 0;
+  margin: 0 0 clamp(12px, 2vh, 20px);
+  line-height: 1.2;
 }
 
 .join-class-container {
   background-color: transparent;
   text-align: center;
-  width: clamp(360px, 45vw, 700px);
+  width: min(680px, calc(100vw - 32px));
   justify-self: center !important;
+}
+
+.join-class-container .with-icon-input-wrapper {
+  width: 100%;
+  margin: clamp(10px, 1.5vh, 16px) auto;
+}
+
+.join-class-container .with-icon-input-box {
+  height: clamp(52px, 7vh, 78px);
 }
 
 .join-class-message {
@@ -33,8 +43,8 @@
 }
 
 .join-class-confirm-button {
-  width: 220px;
-  height: 60px;
+  width: clamp(220px, 24vw, 260px);
+  height: clamp(56px, 7vh, 64px);
   flex-shrink: 0;
   border-radius: 10px;
   border: none;
@@ -48,7 +58,7 @@
   transform: translateY(2px);
 }
 .join-class-confirm-text {
-  line-height: 60px;
+  line-height: 1;
   display: inline-block;
   text-transform: uppercase;
 }
@@ -72,4 +82,88 @@
   height: auto;
   transition: transform 0.3s ease-in-out;
   position: relative;
+}
+
+/* The phone layout keeps the base rules above. Tablet and desktop join flows
+   use the available content area below the app navigation instead of the
+   previous 110vh branch height. */
+@media (min-width: 768px) {
+  .assignment-main-join-class {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .assignment-main-join-class > .lesson-body {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .join-class-parent-container {
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+    justify-content: flex-start;
+    margin-top: 0;
+    padding: clamp(32px, 4vh, 48px) 0 clamp(48px, 7vh, 80px);
+    box-sizing: border-box;
+  }
+
+  .join-class-parent-container h2 {
+    font-size: clamp(28px, 3.5vw, 44px);
+    font-weight: 700;
+    margin-bottom: clamp(24px, 3vh, 32px);
+  }
+
+  .join-class-container .with-icon-input-wrapper {
+    margin: clamp(16px, 2vh, 20px) auto;
+  }
+
+  .join-class-container .with-icon-input-box {
+    height: clamp(64px, 8vh, 88px);
+    padding: clamp(10px, 1.2vw, 16px) clamp(16px, 1.8vw, 24px);
+  }
+
+  .join-class-container .with-icon-input-label {
+    top: -14px !important;
+    font-size: clamp(16px, 1.25vw, 20px);
+    font-weight: 600;
+  }
+
+  .join-class-container .with-icon-icon-area {
+    width: clamp(48px, 3.5vw, 58px);
+  }
+
+  .join-class-container .with-icon-icon-area img {
+    width: clamp(32px, 2.5vw, 40px);
+    height: auto;
+  }
+
+  .join-class-container .with-icon-divider {
+    height: clamp(36px, 4vh, 44px);
+    margin: 0 clamp(16px, 1.8vw, 24px);
+  }
+
+  .join-class-container .with-icon-text-input {
+    font-size: clamp(18px, 1.35vw, 22px);
+  }
+
+  .join-class-container .with-icon-text-input::placeholder {
+    font-size: clamp(18px, 1.35vw, 22px);
+  }
+
+  .join-class-container .with-icon-status {
+    width: 24px;
+    height: 24px;
+  }
+
+  .join-class-container {
+    /* Keep the approved horizontal width and alignment unchanged. */
+    width: min(700px, calc(100vw - 64px));
+  }
+
+  .join-class-confirm-button {
+    width: clamp(240px, 22vw, 286px);
+    height: clamp(60px, 7vh, 72px);
+    font-size: clamp(28px, 2.6vw, 36px);
+  }
 }
