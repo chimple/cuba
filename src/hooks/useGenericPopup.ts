@@ -4,7 +4,6 @@ import { useFeatureValue } from '@growthbook/growthbook-react';
 import { GENERIC_POP_UP, SHOW_GENERIC_POPUP } from '../common/constants';
 import PopupManager from '../components/GenericPopUp/GenericPopUpManager';
 import { PopupConfig } from '../components/GenericPopUp/GenericPopUpType';
-import { logger } from '../utility/logger';
 
 type PopupLocalizedContent = PopupConfig['content'][string];
 
@@ -26,7 +25,6 @@ export const useGenericPopup = () => {
   useLayoutEffect(() => {
     const handler = (event: Event) => {
       const customEvent = event as CustomEvent<PopupEventDetail>;
-      logger.info('POPUP EVENT RECEIVED', customEvent.detail);
       setPopupData(customEvent.detail);
     };
 

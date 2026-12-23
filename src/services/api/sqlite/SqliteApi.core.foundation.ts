@@ -432,11 +432,9 @@ export class SqliteApiCoreFoundation {
     for (const table of tableNames) {
       const tableDel = `DELETE FROM "${table}";`;
       const res = await this._db.query(tableDel);
-      logger.info(res);
     }
     const vaccum = `VACUUM;`;
     const resv = await this._db.query(vaccum);
-    logger.info(resv);
   }
 
   async getChaptersForCourse(

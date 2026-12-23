@@ -58,11 +58,6 @@ export const fetchCampaignProviderData = async (
     if (periskopeData.labelData.providerErrors > 0) {
       campaignProviderCache.delete(cacheKey);
     }
-    logger.info('Campaign WhatsApp report loaded from Periskope.', {
-      campaignId,
-      chatCount: periskopeData.chats.length,
-      providerErrors: periskopeData.labelData.providerErrors,
-    });
     return periskopeData;
   } catch (error) {
     campaignProviderCache.delete(cacheKey);

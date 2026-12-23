@@ -158,7 +158,6 @@ export class SqliteApiAssignmentStudentProgress extends SqliteApiAssignmentTeach
 
     try {
       const res = await this._db?.query(query, [userId]);
-      logger.warn('data or result', res?.values);
       if (res?.values && res.values.length > 0) {
         const { coins, streak } = res.values[0];
         return { coins, streak };

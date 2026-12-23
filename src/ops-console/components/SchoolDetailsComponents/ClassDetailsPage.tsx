@@ -132,7 +132,6 @@ const ClassDetailsPage: React.FC<Props> = ({
       setShowAddModal(false);
 
       // Optional: you can show a toast/notification here
-      logger.info('Note created:', created);
     } catch (err) {
       logger.error('Failed to create class note:', err);
       // close modal anyway, or keep open if you want user to retry — here we close

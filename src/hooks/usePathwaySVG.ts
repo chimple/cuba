@@ -91,7 +91,6 @@ export function usePathwaySVG({
     }
     setPathwayLoading?.(true);
     try {
-      const startTime = performance.now();
       const currentStudent = Util.getCurrentStudent();
       if (!currentStudent) {
         stopPathwayLoading();
@@ -433,7 +432,6 @@ export function usePathwaySVG({
         course,
         currentIndex,
         didScheduleStickerCompletionPopup,
-        endTimeStart: startTime,
         flowerActive,
         flowerInactive,
         halo,

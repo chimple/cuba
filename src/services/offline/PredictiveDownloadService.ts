@@ -86,12 +86,6 @@ export class PredictiveDownloadService {
   private static refreshRequested = false;
 
   public static refresh(): Promise<void> {
-    const currentStudent = Util.getCurrentStudent();
-    logger.info('[***] Refresh requested', {
-      page:
-        typeof window === 'undefined' ? 'unknown' : window.location.pathname,
-      hasStudent: Boolean(currentStudent?.id),
-    });
     if (this.running) {
       this.refreshRequested = true;
       return this.running;
@@ -109,7 +103,6 @@ export class PredictiveDownloadService {
   private static async run(): Promise<void> {
     try {
       if (!Capacitor.isNativePlatform()) {
-        logger.info('[***] Skipped', { reason: 'not_native' });
         return;
       }
 
@@ -117,7 +110,7 @@ export class PredictiveDownloadService {
       // it with a stale cached student or the parent's auth user.
       const currentStudent = Util.getCurrentStudent();
       if (!currentStudent?.id) {
-        logger.info('[***] Skipped', {
+        logger.debug('[***] Skipped', {
           reason: 'student_not_authenticated',
         });
         return;

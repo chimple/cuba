@@ -84,7 +84,6 @@ export const useActivitiesPageData = (school: any) => {
               .map((act: any) => act.visit_id)
               .filter((id: any) => id !== null),
           );
-          logger.info('Unique visit IDs for date', key, ':', visitIds);
           const visitDetailsList = await api.getSchoolVisitById(
             Array.from(visitIds) as string[],
           );

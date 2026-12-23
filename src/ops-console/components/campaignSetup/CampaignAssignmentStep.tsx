@@ -119,12 +119,6 @@ export const CampaignAssignmentStep: React.FC<CampaignAssignmentStepProps> = ({
       campaignId,
     );
 
-    logger.info('Campaign assignment drafts generated', {
-      campaignId,
-      selectedSchoolIds,
-      selectedGradeIds: selectedGrades.map((grade) => grade.id),
-      assignments: assignmentDrafts,
-    });
     onAssignmentsChange(assignmentDrafts);
   }, [
     campaignId,

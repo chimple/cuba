@@ -160,9 +160,7 @@ export class Util extends UtilHomeworkAudio {
 
       const cleaned = versionStr.trim(); // 🔥 IMPORTANT
       const version = parseInt(cleaned, 10);
-
       logger.warn(`[Version] Raw: "${versionStr}" Parsed: ${version}`);
-
       return isNaN(version) ? 1 : version;
     } catch (err) {
       logger.warn(
