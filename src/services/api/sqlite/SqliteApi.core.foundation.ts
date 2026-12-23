@@ -263,6 +263,20 @@ export class SqliteApiCoreFoundation {
     throw lastError;
   }
 
+  protected async releaseAbandonedTransaction(): Promise<void> {
+    try {
+      const options = { database: this.DB_NAME };
+      if (!(await CapacitorSQLite.isTransactionActive(options)).result) return;
+      await CapacitorSQLite.rollbackTransaction(options);
+      logger.warn('SqliteApi rolled back an abandoned SQLite transaction.');
+    } catch (error) {
+      logger.info(
+        'SqliteApi found no open SQLite connection to release.',
+        error,
+      );
+    }
+  }
+
   protected async init(): Promise<void> {
     SupabaseApi.getInstance();
     const platform = Capacitor.getPlatform();
@@ -276,6 +290,8 @@ export class SqliteApiCoreFoundation {
       await customElements.whenDefined('jeep-sqlite');
 
       await this._sqlite.initWebStore();
+    } else {
+      await this.releaseAbandonedTransaction();
     }
 
     let ret: capSQLiteResult | undefined;
@@ -371,10 +387,11 @@ export class SqliteApiCoreFoundation {
       throw error;
     }
 
+    let db: SQLiteDBConnection;
     if (ret && ret.result && isConn) {
-      this._db = await this._sqlite.retrieveConnection(this.DB_NAME, false);
+      db = await this._sqlite.retrieveConnection(this.DB_NAME, false);
     } else {
-      this._db = await this._sqlite.createConnection(
+      db = await this._sqlite.createConnection(
         this.DB_NAME,
         false,
         'no-encryption',
@@ -383,11 +400,12 @@ export class SqliteApiCoreFoundation {
       );
     }
     try {
-      await this._db?.open();
+      await db?.open();
     } catch (err) {
       logger.error('?? ~ SqliteApi ~ init ~ err:', err);
       throw err;
     }
+    this._db = db;
     await this.setUpDatabase();
   }
 
