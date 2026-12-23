@@ -336,9 +336,6 @@ export function usePathwaySVG({
       setCurrentCourse(courseData);
       setCurrentChapter(chapterData);
 
-      // Start rebuilding Home immediately, but do not make the sticker popup wait
-      // for its unrelated cache, asset and SVG work. On lower-end devices those
-      // reads can occupy several seconds after a lesson return.
       const lessonsPromise = Promise.all(
         course.path
           .slice(startIndex, pathEndIndex + 1)
@@ -359,6 +356,25 @@ export function usePathwaySVG({
         stickerCompletionPromise,
         rewardCheckPromise,
       ]);
+      const [
+        lessons,
+        [
+          pathwaySVG,
+          flowerActive,
+          flowerInactive,
+          playedLessonSVG,
+          mysteryBox1,
+          mysteryBox2,
+          mysteryBox3,
+          halo,
+        ],
+        resolvedLessonImageUrls,
+      ] = await Promise.all([
+        lessonsPromise,
+        pathwayAssetsPromise,
+        resolvedLessonImageUrlsPromise,
+      ]);
+
       const shouldWaitForRewardAnimationBeforeSticker =
         typeof newRewardIdFromCheck === 'string' && isRewardFeatureEnabled;
 
@@ -379,43 +395,26 @@ export function usePathwaySVG({
         }
       }
 
-      // Auto-open sticker preview after a pathway completes (set in Util.updateLearningPath).
+      // Open the automatic sticker popup only after Home's scene assets are
+      // ready. This preserves the pre-#5143 ordering and avoids competing
+      // loading work during the popup's reveal animation.
       if (
         shouldOpenCelebrationPopup &&
-        !shouldWaitForRewardAnimationBeforeSticker
+        !shouldWaitForRewardAnimationBeforeSticker &&
+        stickerPreviewPayload &&
+        !didScheduleStickerCompletionPopup
       ) {
-        if (stickerPreviewPayload && !didScheduleStickerCompletionPopup) {
-          setTimeout(
-            () =>
-              onStickerPreviewReady(
-                stickerPreviewPayload,
-                'pathway_completion_auto',
-              ),
-            0,
-          );
-        }
+        setTimeout(
+          () =>
+            onStickerPreviewReady(
+              stickerPreviewPayload,
+              'pathway_completion_auto',
+            ),
+          0,
+        );
       }
 
-      const [
-        lessons,
-        [
-          pathwaySVG,
-          flowerActive,
-          flowerInactive,
-          playedLessonSVG,
-          mysteryBox1,
-          mysteryBox2,
-          mysteryBox3,
-          halo,
-        ],
-        resolvedLessonImageUrls,
-      ] = await Promise.all([
-        lessonsPromise,
-        pathwayAssetsPromise,
-        resolvedLessonImageUrlsPromise,
-      ]);
-
-      // These assets are needed for the scene, but not for opening the popup.
+      // Finish the remaining scene assets before rendering Home.
       const [resolvedHaloSrc, resolvedPointerSrc, resolvedStickerImageSrc] =
         await Promise.all([
           typeof halo === 'string' ? getCachedImageSrc(halo) : null,
