@@ -25,6 +25,7 @@ export interface UsePathwaySVGParams {
     data: StickerBookModalData,
     trigger: 'sticker_click' | 'pathway_completion_auto',
   ) => void;
+  onPendingStickerPreviewDetected: () => void;
   onStickerCompletionReady: (data: StickerBookModalData) => void;
 }
 
