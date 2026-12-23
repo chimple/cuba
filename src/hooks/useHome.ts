@@ -1,7 +1,4 @@
-import {
-  getCachedHomeActivationEligibility,
-  getHomeActivationEligibility,
-} from './getHomeActivationEligibility';
+import { getCachedHomeActivationEligibility } from './getHomeActivationEligibility';
 import { IonPage, IonHeader, useIonViewWillEnter } from '@ionic/react';
 import { FC, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -36,6 +33,7 @@ import PopupManager from '../components/GenericPopUp/GenericPopUpManager';
 import ActivationLessonBanner from '../components/activationLesson/ActivationLessonBanner';
 import logger from '../utility/logger';
 import { useActivationLessonCompletionListener } from '../utility/activationLessonProgress';
+import { useActivationLesson } from './useActivationLesson';
 import {
   fetchLessonsById,
   HomeworkPathwayLesson,
@@ -70,11 +68,6 @@ export const useHome = () => {
   const [pendingLiveQuizCount, setPendingLiveQuizCount] = useState<number>(0);
   const [pendingAssignmentCount, setPendingAssignmentCount] =
     useState<number>(0);
-  const [activationStudentId, setActivationStudentId] = useState<string | null>(
-    cachedActivationEligibility === undefined ? null : initialStudentId,
-  );
-  const [showActivationLessonBanner, setShowActivationLessonBanner] =
-    useState<boolean>(cachedActivationEligibility ?? false);
   const history = useHistory();
   const { setGbUpdated } = useGbContext();
   const isRewardFeatureOn = useFeatureIsOn(IS_REWARD_FEATURE_ON);
@@ -83,9 +76,18 @@ export const useHome = () => {
     true,
   );
   const location = useLocation<Record<string, boolean | undefined>>();
+  const api = ServiceConfig.getI().apiHandler;
+  const {
+    activationLesson,
+    activationStudentId,
+    resolveActivationEligibility,
+    setShowActivationLessonBanner,
+    showActivationLessonBanner,
+  } = useActivationLesson(initialStudentId, cachedActivationEligibility, api);
   const urlParams = new URLSearchParams(location.search);
   const isReturnFromSwitchProfileReturn =
     location.state?.fromSwitchProfileReturn === true;
+  const isActivationLessonReturn = location.state?.isDefaultLesson === true;
   const isReturnFromLidoOrSwitchProfile =
     location.state?.fromLido === true ||
     isReturnFromSwitchProfileReturn ||
@@ -267,13 +269,6 @@ export const useHome = () => {
     setRefreshKey((oldKey) => oldKey + 1);
     window.removeEventListener('JoinClassListner', handleJoinClassEvent);
   };
-  const resolveActivationEligibility = async (student: TableTypes<'user'>) => {
-    setShowActivationLessonBanner(
-      await getHomeActivationEligibility(student.id, api),
-    );
-    setActivationStudentId(student.id);
-  };
-
   const initData = async () => {
     const selectedStudent = Util.getCurrentStudent();
     if (!selectedStudent) {
@@ -373,8 +368,6 @@ export const useHome = () => {
       localStorage.setItem(IS_CONECTED, JSON.stringify(parsedConectedData));
     }
   }
-
-  const api = ServiceConfig.getI().apiHandler;
 
   useEffect(
     () => () => {
@@ -543,10 +536,12 @@ export const useHome = () => {
     refreshKey,
     isReturnFromSwitchProfileReturn,
     isReturnFromLidoOrSwitchProfile,
+    isActivationLessonReturn,
     setCurrentHeader,
     setPendingAssignmentCount,
     setPendingLiveQuizCount,
     showActivationLessonBanner,
+    activationLesson,
     isActivationResolved: activationStudentId === Util.getCurrentStudent()?.id,
   };
 };

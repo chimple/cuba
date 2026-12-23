@@ -8,6 +8,7 @@ import logger from '../../utility/logger';
 import { Util } from '../../utility/util';
 import './ActivationLessonBanner.css';
 import { parsePath } from 'history';
+import type { TableTypes } from '../../common/constants';
 
 const ENTRY_SOUND_EFFECT = '/assets/audios/common/generic_sound_effect.mp3';
 const ACTIVATION_COUNTDOWN_SECONDS = 5;
@@ -18,10 +19,12 @@ const ACTIVATION_CHAPTER_ID = '51468247-e4b9-4d8f-9e01-d46acdc4ffb5';
 
 interface ActivationLessonBannerProps {
   source: SOURCE;
+  lesson?: TableTypes<'lesson'>;
 }
 
 const ActivationLessonBanner: React.FC<ActivationLessonBannerProps> = ({
   source,
+  lesson,
 }) => {
   const history = useHistory();
   const [secondsLeft, setSecondsLeft] = useState(ACTIVATION_COUNTDOWN_SECONDS);
@@ -99,12 +102,17 @@ const ActivationLessonBanner: React.FC<ActivationLessonBannerProps> = ({
       const api = ServiceConfig.getI().apiHandler;
 
       try {
-        const lessons = await api.getLessonsForChapter(ACTIVATION_CHAPTER_ID);
-        const playableLessons = lessons.filter((lesson) =>
-          Boolean(Util.getLessonBundleId(lesson)),
-        );
+        let selectedLesson = lesson;
+        if (!selectedLesson) {
+          const lessons = await api.getLessonsForChapter(ACTIVATION_CHAPTER_ID);
+          const playableLessons = lessons.filter((candidate) =>
+            Boolean(Util.getLessonBundleId(candidate)),
+          );
+          selectedLesson =
+            playableLessons[Math.floor(Math.random() * playableLessons.length)];
+        }
 
-        if (playableLessons.length === 0) {
+        if (!selectedLesson) {
           logger.warn(
             '[ActivationLessonBanner] No playable lessons found for activation chapter',
             { chapterId: ACTIVATION_CHAPTER_ID },
@@ -112,22 +120,20 @@ const ActivationLessonBanner: React.FC<ActivationLessonBannerProps> = ({
           return;
         }
 
-        const randomLesson =
-          playableLessons[Math.floor(Math.random() * playableLessons.length)];
-        const playableLessonId = Util.getLessonBundleId(randomLesson);
+        const playableLessonId = Util.getLessonBundleId(selectedLesson);
 
         if (!playableLessonId) {
           return;
         }
 
-        const params = `?courseid=${randomLesson.cocos_subject_code}&chapterid=${randomLesson.cocos_chapter_code}&lessonid=${playableLessonId}`;
+        const params = `?courseid=${selectedLesson.cocos_subject_code}&chapterid=${selectedLesson.cocos_chapter_code}&lessonid=${playableLessonId}`;
         launchTimeoutRef.current = window.setTimeout(() => {
           history.push({
             ...parsePath(PAGES.LIDO_PLAYER + params),
             state: {
               lessonId: playableLessonId,
               courseDocId: CHIMPLE_DIGITAL_SKILLS,
-              lesson: JSON.stringify(randomLesson),
+              lesson: JSON.stringify(selectedLesson),
               reward: true,
               isDefaultLesson: true,
               source,
@@ -144,7 +150,7 @@ const ActivationLessonBanner: React.FC<ActivationLessonBannerProps> = ({
     };
 
     void launchRandomLesson();
-  }, [history, isBannerImageReady, secondsLeft, source]);
+  }, [history, isBannerImageReady, lesson, secondsLeft, source]);
 
   return (
     <div className="activation-lesson-banner">
