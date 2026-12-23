@@ -357,8 +357,6 @@ export function useColoringBoard() {
       page_path: getAppPathname(),
       source: PAGES.COLORING_BOARD,
     });
-    logger.info('save');
-
     const serializedSvg = serializeLiveSvg();
     if (!serializedSvg) return;
 

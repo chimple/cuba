@@ -35,7 +35,6 @@ export const resolveLessonZipUrl = async (
         `${lessonId}.zip`,
         baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`,
       ).toString();
-      logger.warn('[LidoPlayer] Trying ZIP URL', { lessonId, baseUrl, zipUrl });
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 5000);
 

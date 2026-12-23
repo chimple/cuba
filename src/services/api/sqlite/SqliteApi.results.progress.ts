@@ -178,7 +178,6 @@ export class SqliteApiResultsProgress extends SqliteApiResultsCourseSelection {
   );
     `;
     const res = await this._db?.query(query);
-    logger.info('🚀 ~ SqliteApi ~ getStudentResultInMap ~ res:', res?.values);
     const resultMap: { [lessonDocId: string]: TableTypes<'result'> } = {};
     for (const data of mergeFailedPathwayResults(
       studentId,

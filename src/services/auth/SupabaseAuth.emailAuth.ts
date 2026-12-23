@@ -367,7 +367,7 @@ export class SupabaseAuthEmailAuth {
       if (user) this._currentUser = user;
       return this._currentUser;
     } else {
-      logger.info('Refreshing session');
+      logger.debug('Refreshing session');
       // Recover session on cold app reopen before deciding user is logged out.
       await this.doRefreshSession();
       const authData = await this.resolveSessionWithRetryDeduped();

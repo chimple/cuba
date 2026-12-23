@@ -1,7 +1,6 @@
 import { IS_REWARD_FEATURE_ON, EVENTS } from '../common/constants';
 import { TRACKABLE_ID_ATTRIBUTE, TRACKABLE_IDS } from '../analytics/trackable';
 import { Util } from '../utility/util';
-import logger from '../utility/logger';
 import { t } from 'i18next';
 import { createSVGImage, placeElement } from './pathwaySvgAssets';
 import { buildInactivePathwayNode } from './pathwaySvgInactiveNode';
@@ -16,7 +15,6 @@ export function renderPathwaySvgScene(params: any) {
     course,
     currentIndex,
     didScheduleStickerCompletionPopup,
-    endTimeStart,
     flowerActive,
     flowerInactive,
     halo,
@@ -584,8 +582,6 @@ export function renderPathwaySvgScene(params: any) {
       setRiveContainer(riveDiv);
     }
 
-    const endTime = performance.now();
-    logger.info(`SVG loaded in ${(endTime - endTimeStart).toFixed(2)}ms`);
     svg.setAttribute('data-pathway-ready', 'true');
     onSceneRendered?.();
     stopPathwayLoading();

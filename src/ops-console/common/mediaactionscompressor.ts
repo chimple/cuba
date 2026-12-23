@@ -110,11 +110,6 @@ export async function compressMediaForUpload(
         videoQuality: options.videoQuality ?? 'medium',
       });
       if (compressed.size >= file.size) {
-        logger.info(
-          `[${logTag}] kept original (compressed larger): ${file.name} (${formatBytes(
-            file.size,
-          )} -> ${formatBytes(compressed.size)})`,
-        );
         onProgress?.(1);
         return file;
       }
@@ -146,11 +141,6 @@ export async function compressMediaForUpload(
         imageQuality: options.imageQuality ?? 0.72,
       });
       if (compressed.size >= file.size) {
-        logger.info(
-          `[${logTag}] compression skipped (no size reduction): ${file.name} (${formatBytes(
-            file.size,
-          )} -> ${formatBytes(compressed.size)})`,
-        );
         onProgress?.(1);
         return file;
       }

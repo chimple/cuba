@@ -70,17 +70,20 @@ export class SqliteApiCoreLifecycle extends SqliteApiCoreFoundation {
             this.BUNDLED_IMPORT_APP_VERSION_KEY,
             await this.getCurrentAppVersionMarker(),
           );
-          logger.info('?? ~ SqliteApi ~ setUpDatabase ~ resImport:', resImport);
+          logger.debug(
+            '?? ~ SqliteApi ~ setUpDatabase ~ resImport:',
+            resImport,
+          );
 
           if (!Capacitor.isNativePlatform()) {
             window.location.replace(BASE_NAME || '/');
             return;
           }
         } catch (error) {
-          logger.info('?? ~ SqliteApi ~ setUpDatabase ~ error:', error);
+          logger.error('?? ~ SqliteApi ~ setUpDatabase ~ error:', error);
         }
       } catch (error) {
-        logger.info('?? ~ SqliteApi ~ setUpDatabase ~ error:', error);
+        logger.error('?? ~ SqliteApi ~ setUpDatabase ~ error:', error);
       }
     } else {
       try {
@@ -326,10 +329,6 @@ export class SqliteApiCoreLifecycle extends SqliteApiCoreFoundation {
       localStorage.setItem(
         this.BUNDLED_IMPORT_APP_VERSION_KEY,
         currentAppVersion,
-      );
-      logger.info(
-        '?? ~ SqliteApi ~ importBundledDataAfterUpgrade ~ imported tables:',
-        importedTableNames,
       );
     } catch (error) {
       logger.error(

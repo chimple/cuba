@@ -101,19 +101,15 @@ export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
           logger.warn('? All retries failed. Truncating local tables...');
           if (!this._db) return { resultRowsChanged: false };
           const query = `PRAGMA foreign_keys=OFF;`;
-          const result = await this._db.query(query);
-          logger.info(result);
+          await this._db.query(query);
           for (const table of orderedTableNames) {
             const tableDel = `DELETE FROM "${table}";`;
-            const res = await this._db.query(tableDel);
-            logger.info(res);
+            await this._db.query(tableDel);
           }
           const vaccum = `VACUUM;`;
-          const resv = await this._db.query(vaccum);
-          logger.info(resv);
+          await this._db.query(vaccum);
           const querys = `PRAGMA foreign_keys=ON;`;
-          const results = await this._db.query(querys);
-          logger.info(results);
+          await this._db.query(querys);
           const userWantsRetry = await this.showToastWithRetry(
             'Sync failed. Retry now?',
           );

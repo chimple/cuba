@@ -25,16 +25,12 @@ class PopupManager {
   /** -------- Trigger Entry Points -------- */
 
   onAppOpen(config: PopupConfig) {
-    logger.info('onAppOpen Triggered for Popup1:', config.id);
-
     if (config.triggers.type === GENERIC_POPUP_TRIGGER_CONDITION.APP_OPEN) {
-      logger.info('onAppOpen Triggered for Popup:', config.id);
       this.tryShowPopup(config);
     }
   }
 
   onGameComplete(config: PopupConfig) {
-    logger.info('onGameComplete Triggered for Popup:', config.id ?? 'unknown');
     if (
       !config?.triggers ||
       config.triggers.type !== GENERIC_POPUP_TRIGGER_CONDITION.GAME_COMPLETE
@@ -48,7 +44,6 @@ class PopupManager {
   }
 
   onTimeElapsed(config: PopupConfig) {
-    logger.info('onTimeElapsed Triggered for Popup:', config.id);
     if (config.triggers.type !== GENERIC_POPUP_TRIGGER_CONDITION.TIME_ELAPSED)
       return;
     if (this.isPopupActive) return;
@@ -62,7 +57,6 @@ class PopupManager {
   private tryShowPopup(config: PopupConfig) {
     if (!config.isActive) return;
     if (this.isPopupActive || (window as any).isAnyPopupOpen?.()) {
-      logger.info('Popup blocked: another popup active');
       return;
     }
 

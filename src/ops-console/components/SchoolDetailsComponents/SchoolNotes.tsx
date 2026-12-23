@@ -128,14 +128,7 @@ const SchoolNotes: React.FC = () => {
         offset,
         sortMode === 'nameAsc' ? 'createdBy' : 'createdAt',
       );
-      logger.info('RAW API NOTES (current user role):', res.data);
-
       const mapped = res.data.map((r: ApiNote) => mapApiNote(r));
-
-      logger.info('[UI] Mapped notes:', {
-        mappedLength: mapped.length,
-        sampleMapped: mapped[0],
-      });
 
       // Store full dataset
       setNotes(mapped);
