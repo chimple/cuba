@@ -90,6 +90,7 @@ const JoinClass = (props: Parameters<typeof useJoinClass>[0]) => {
               : null}
         </div>
         <button
+          id="join-class-confirm-button"
           className="join-class-confirm-button"
           {...getTrackableProps(TRACKABLE_IDS.CONFIRM_JOIN_CLASS)}
           onClick={onJoin}
