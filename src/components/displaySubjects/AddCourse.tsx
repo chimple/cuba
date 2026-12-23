@@ -95,9 +95,6 @@ const AddCourse: FC<{
     }
   };
 
-  const getCurriculumDisplayName = (name: string) =>
-    name === 'Karnataka State Board' ? t('Karnataka') : t(name);
-
   const renderSubjectCard = (curr: string, currt: string) => {
     return (
       <div className="add-course-subject-slider-content">
@@ -178,14 +175,7 @@ const AddCourse: FC<{
 
                     {currt ? (
                       <div id="add-course-ignore">
-                        <p className="add-course-curriculum-label-mobile">
-                          {currt} Curriculum
-                        </p>
-                        <p className="add-course-curriculum-label-desktop">
-                          {getCurriculumDisplayName(currt) +
-                            ' ' +
-                            t('Curriculum')}
-                        </p>
+                        <p>{currt} Curriculum</p>
                       </div>
                     ) : null}
                   </div>
@@ -213,9 +203,7 @@ const AddCourse: FC<{
               return (
                 <div key={curriculum.id}>
                   <div className="add-course-subject-header">
-                    {getCurriculumDisplayName(curriculum.name) +
-                      ' ' +
-                      t('Curriculum')}
+                    {t(curriculum.name) + ' ' + t('Curriculum')}
                   </div>
                   {renderSubjectCard(curriculum.id, curriculum.name)}
                 </div>
