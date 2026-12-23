@@ -40,7 +40,7 @@ const STICKER_REWARD_BOX_TILT_CLASS =
   'PathwayStructure-end-reward-box--sticker-clicked';
 const CROWD_CHEER_AUDIO_URL = '/assets/audios/common/crowd_cheer.mp3';
 const PATHWAY_LOADING_DELAY_MS = 300;
-const STICKER_REVEAL_FAILURE_TIMEOUT_MS = 8000;
+const PENDING_STICKER_PREVIEW_TIMEOUT_MS = 8000;
 type DailyRewardAudioClipName = 'reward_01' | 'reward_02';
 
 const getStickerCollectMascotAudioPath = (languageCode?: string) => {
@@ -62,7 +62,7 @@ export const usePathwayStructureController = () => {
     React.useState<StickerBookModalData | null>(null);
   const [isStickerPreviewOpen, setIsStickerPreviewOpen] =
     React.useState<boolean>(false);
-  const stickerRevealFailureTimerRef = React.useRef<number | null>(null);
+  const pendingStickerPreviewTimerRef = React.useRef<number | null>(null);
   const [stickerPreviewTrigger, setStickerPreviewTrigger] = React.useState<
     'sticker_click' | 'pathway_completion_auto'
   >('sticker_click');
@@ -163,7 +163,6 @@ export const usePathwayStructureController = () => {
   const playMascotAudioFromLocalPathRef = React.useRef(
     playMascotAudioFromLocalPath,
   );
-
   React.useEffect(() => {
     playMascotAudioFromLocalPathRef.current = playMascotAudioFromLocalPath;
   }, [playMascotAudioFromLocalPath]);
@@ -171,7 +170,6 @@ export const usePathwayStructureController = () => {
   React.useEffect(() => {
     currentMascotStateValueRef.current = mascotProps.stateValue;
   }, [mascotProps.stateValue]);
-
   React.useEffect(() => {
     const loadingDelayState = pathwayLoadingDelayRef.current;
     return () => {
@@ -181,22 +179,33 @@ export const usePathwayStructureController = () => {
       }
     };
   }, []);
-
-  const clearStickerRevealFailureTimer = React.useCallback(() => {
-    if (stickerRevealFailureTimerRef.current !== null) {
-      window.clearTimeout(stickerRevealFailureTimerRef.current);
-      stickerRevealFailureTimerRef.current = null;
+  const clearPendingStickerPreviewTimer = React.useCallback(() => {
+    if (pendingStickerPreviewTimerRef.current !== null) {
+      window.clearTimeout(pendingStickerPreviewTimerRef.current);
+      pendingStickerPreviewTimerRef.current = null;
     }
   }, []);
-
   React.useEffect(() => {
-    if (!isStickerPreviewOpen) clearStickerRevealFailureTimer();
-  }, [clearStickerRevealFailureTimer, isStickerPreviewOpen]);
+    if (!isStickerPreviewOpen) clearPendingStickerPreviewTimer();
+  }, [clearPendingStickerPreviewTimer, isStickerPreviewOpen]);
 
   React.useEffect(
-    () => () => clearStickerRevealFailureTimer(),
-    [clearStickerRevealFailureTimer],
+    () => () => clearPendingStickerPreviewTimer(),
+    [clearPendingStickerPreviewTimer],
   );
+
+  const handlePendingStickerPreviewDetected = React.useCallback(() => {
+    clearPendingStickerPreviewTimer();
+    pendingStickerPreviewTimerRef.current = window.setTimeout(() => {
+      setIsStickerPreviewOpen(false);
+      clearPathwayStickerSessionForSource(
+        AUTO_OPEN_STICKER_PREVIEW_KEY,
+        'learning_pathway',
+      );
+      sessionStorage.removeItem(REWARD_LEARNING_PATH);
+      window.dispatchEvent(new CustomEvent(COURSE_CHANGED));
+    }, PENDING_STICKER_PREVIEW_TIMEOUT_MS);
+  }, [clearPendingStickerPreviewTimer]);
 
   const handlePathwayLoadingChange = React.useCallback((isLoading: boolean) => {
     if (isLoading) {
@@ -338,24 +347,14 @@ export const usePathwayStructureController = () => {
           source: data.source,
           trigger,
         });
-        clearStickerRevealFailureTimer();
-        stickerRevealFailureTimerRef.current = window.setTimeout(() => {
-          setIsStickerPreviewOpen(false);
-          clearPathwayStickerSessionForSource(
-            AUTO_OPEN_STICKER_PREVIEW_KEY,
-            'learning_pathway',
-          );
-          sessionStorage.removeItem(REWARD_LEARNING_PATH);
-          window.dispatchEvent(new CustomEvent(COURSE_CHANGED));
-        }, STICKER_REVEAL_FAILURE_TIMEOUT_MS);
       }
     },
-    [clearStickerRevealFailureTimer, containerRef],
+    [containerRef],
   );
 
   const handleStickerPreviewVisible = React.useCallback(() => {
-    clearStickerRevealFailureTimer();
-  }, [clearStickerRevealFailureTimer]);
+    clearPendingStickerPreviewTimer();
+  }, [clearPendingStickerPreviewTimer]);
 
   const handleStickerCompletionReadyInternal = React.useCallback(
     (data: StickerBookModalData) => {
@@ -477,6 +476,7 @@ export const usePathwayStructureController = () => {
     isRewardPathLoaded,
     checkAndUpdateReward,
     onStickerPreviewReady: handleStickerPreviewReady,
+    onPendingStickerPreviewDetected: handlePendingStickerPreviewDetected,
     onStickerCompletionReady: handleStickerCompletionReadyInternal,
     setPathwayLoading: handlePathwayLoadingChange,
   });

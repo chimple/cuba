@@ -67,6 +67,7 @@ export function usePathwaySVG({
   isRewardPathLoaded,
   setPathwayLoading,
   onStickerPreviewReady,
+  onPendingStickerPreviewDetected,
   onStickerCompletionReady,
 }: UsePathwaySVGParams) {
   const api = ServiceConfig.getI().apiHandler;
@@ -256,6 +257,10 @@ export function usePathwaySVG({
         isStickerBookCelebrationPopupOn &&
         Boolean(overrideParsed);
 
+      if (shouldOpenCelebrationPopup) {
+        onPendingStickerPreviewDetected();
+      }
+
       if (overrideParsed && !shouldOpenCelebrationPopup) {
         sessionStorage.removeItem(AUTO_OPEN_STICKER_PREVIEW_KEY);
         const learningReward = parsePathwayStickerSession(
@@ -394,9 +399,20 @@ export function usePathwaySVG({
         }
       }
 
-      // Open the automatic sticker popup only after Home's scene assets are
-      // ready. This preserves the pre-#5143 ordering and avoids competing
-      // loading work during the popup's reveal animation.
+      // Finish the remaining scene assets before rendering Home.
+      const [resolvedHaloSrc, resolvedPointerSrc, resolvedStickerImageSrc] =
+        await Promise.all([
+          typeof halo === 'string' ? getCachedImageSrc(halo) : null,
+          getCachedImageSrc('/pathwayAssets/touchpointer.svg'),
+          typeof stickerPreviewPayload?.nextStickerImage === 'string'
+            ? getCachedImageSrc(stickerPreviewPayload.nextStickerImage)
+            : null,
+        ]);
+
+      if (!isCurrentRequest()) return;
+
+      // Keep the pre-#5143 ordering: wait for every Home asset, including the
+      // final cached images, before starting the automatic sticker popup.
       if (
         shouldOpenCelebrationPopup &&
         !shouldWaitForRewardAnimationBeforeSticker &&
@@ -413,17 +429,6 @@ export function usePathwaySVG({
         );
       }
 
-      // Finish the remaining scene assets before rendering Home.
-      const [resolvedHaloSrc, resolvedPointerSrc, resolvedStickerImageSrc] =
-        await Promise.all([
-          typeof halo === 'string' ? getCachedImageSrc(halo) : null,
-          getCachedImageSrc('/pathwayAssets/touchpointer.svg'),
-          typeof stickerPreviewPayload?.nextStickerImage === 'string'
-            ? getCachedImageSrc(stickerPreviewPayload.nextStickerImage)
-            : null,
-        ]);
-
-      if (!isCurrentRequest()) return;
       renderPathwaySvgScene({
         isCurrentRequest,
         activeIndex,
@@ -526,6 +531,7 @@ export function usePathwaySVG({
     isStickerBookCompletionPopupOn,
     isStickerBookPreviewOn,
     onStickerCompletionReady,
+    onPendingStickerPreviewDetected,
     onStickerPreviewReady,
     rewardBoxVariant,
     setCurrentChapter,
