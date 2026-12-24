@@ -78,6 +78,8 @@ export class SqliteApiCoreFoundation {
   protected _syncInProgress = false;
   protected _syncRequestedAgain = false;
   protected _retryRefreshTables: TABLES[] = [];
+  protected _lessonAssetCheckRunning = false;
+  protected _lessonAssetCheckRequested = false;
   protected _postSyncAssetPrefetchScheduled = false;
   protected _postSyncAssetPrefetchRequestedAt: number | null = null;
   protected _shouldImportBundledDataAfterUpgrade = false;

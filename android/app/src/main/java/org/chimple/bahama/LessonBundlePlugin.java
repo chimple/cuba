@@ -78,6 +78,24 @@ public class LessonBundlePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void listPackagedBundles(PluginCall call) {
+        capabilityExecutor.execute(() -> {
+            try {
+                String folder = getBridge().getServerBasePath() + "/assets/lessonBundles";
+                String[] names = folder.startsWith("/")
+                        ? new File(folder).list()
+                        : getContext().getAssets().list(folder);
+
+                JSObject result = new JSObject();
+                result.put("names", names == null ? new JSArray() : new JSArray(names));
+                call.resolve(result);
+            } catch (Exception exception) {
+                call.reject("Unable to list packaged lesson bundles", exception);
+            }
+        });
+    }
+
+    @PluginMethod
     public void downloadAndExtract(PluginCall call) {
         String lessonId = call.getString("lessonId");
         JSArray zipUrls = call.getArray("zipUrls");

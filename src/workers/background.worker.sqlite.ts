@@ -25,7 +25,25 @@ const normalizeSqliteValue = (value: unknown): unknown => {
 };
 
 const MAX_SQLITE_BIND_PARAMS = 900;
-const USER_CAMPAIGN_REWARDS_TABLE = 'user_campaign_rewards';
+const CONFLICT_COLUMNS_BY_TABLE: Record<string, string[]> = {
+  user_badge_progress: ['user_id'],
+  user_campaign_rewards: ['campaign_id', 'student_id'],
+};
+
+export const buildSyncConflictClause = (
+  tableName: string,
+  fieldNames: string[],
+): string => {
+  const conflictColumns = CONFLICT_COLUMNS_BY_TABLE[tableName] ?? ['id'];
+  const conflictTarget = conflictColumns.join(', ');
+  const updateSetClause = fieldNames
+    .filter((name) => !conflictColumns.includes(name))
+    .map((name) => `${name} = excluded.${name}`)
+    .join(', ');
+  return updateSetClause
+    ? `ON CONFLICT(${conflictTarget}) DO UPDATE SET ${updateSetClause}`
+    : `ON CONFLICT(${conflictTarget}) DO NOTHING`;
+};
 
 const getRowFieldNames = (
   row: Record<string, unknown>,
@@ -45,26 +63,12 @@ const buildUpsertStatement = (
     .map(() => placeholdersPerRow)
     .join(', ');
   const values = rowValuesList.flat();
-  const conflictColumns =
-    tableName === USER_CAMPAIGN_REWARDS_TABLE
-      ? ['campaign_id', 'student_id']
-      : ['id'];
-  const updateColumns = fieldNames.filter(
-    (name) => !conflictColumns.includes(name),
-  );
-  const updateSetClause = updateColumns
-    .map((name) => `${name} = excluded.${name}`)
-    .join(', ');
-  const conflictTarget = conflictColumns.join(', ');
-  const onConflictClause = updateSetClause
-    ? `ON CONFLICT(${conflictTarget}) DO UPDATE SET ${updateSetClause}`
-    : `ON CONFLICT(${conflictTarget}) DO NOTHING`;
 
   return {
     statement: `
           INSERT INTO ${tableName} (${fieldNames.join(', ')})
           VALUES ${valuesPlaceholders}
-          ${onConflictClause};
+          ${buildSyncConflictClause(tableName, fieldNames)};
         `,
     values,
   };
