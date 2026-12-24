@@ -1,5 +1,12 @@
+import { Capacitor } from '@capacitor/core';
 import { TABLES } from '../../../common/constants';
 import { SqliteApiCorePushSync } from './SqliteApi.core.pushSync';
+import {
+  buildPendingLessonCheckStatements,
+  checkPendingLessonAssets,
+  findLocalLessonAssets,
+  PENDING_LESSON_CHECK_SCHEMA,
+} from './lessonAssetSync';
 
 // The production class hierarchy loops back through SqliteApi user lookups.
 // Exercise syncDbNow with its inherited operations stubbed below.
@@ -8,6 +15,10 @@ jest.mock('./SqliteApi.core.sync', () => ({
 }));
 jest.mock('../../ServiceConfig', () => ({ ServiceConfig: {} }));
 jest.mock('../../../utility/util', () => ({ Util: {} }));
+jest.mock('@capacitor/filesystem', () => ({
+  ...jest.requireActual('@capacitor/filesystem'),
+  Filesystem: { readdir: jest.fn() },
+}));
 
 const createSyncHarness = () => {
   const api = Object.create(
@@ -34,6 +45,8 @@ const createSyncHarness = () => {
     executeQuery,
     pushResultsSafely,
   });
+  const checkPreviousLessonAssets = jest.fn().mockResolvedValue(undefined);
+  Object.assign(api, { checkPreviousLessonAssets });
 
   return {
     api,
@@ -41,6 +54,7 @@ const createSyncHarness = () => {
     pushChanges,
     pushResultsSafely,
     executeQuery,
+    checkPreviousLessonAssets,
   };
 };
 
@@ -55,6 +69,62 @@ describe('syncDbNow without runtime table setup', () => {
     await expect(api.syncDbNow([TABLES.Assignment])).resolves.toBe(true);
     expect(pullChanges).toHaveBeenCalledTimes(1);
     expect(pushChanges).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks old lesson files only after the sync has finished', async () => {
+    const { api, pushResultsSafely, checkPreviousLessonAssets } =
+      createSyncHarness();
+    checkPreviousLessonAssets.mockImplementation(() => {
+      expect(pushResultsSafely).toHaveBeenCalledTimes(1);
+      expect(Reflect.get(api, '_syncInProgress')).toBe(false);
+      return new Promise(() => {});
+    });
+
+    await expect(api.syncDbNow([TABLES.Assignment])).resolves.toBe(true);
+    expect(checkPreviousLessonAssets).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not check old lesson files when the sync fails', async () => {
+    const { api, pullChanges, checkPreviousLessonAssets } = createSyncHarness();
+    pullChanges.mockRejectedValue(new Error('offline'));
+
+    await expect(api.syncDbNow([TABLES.Assignment])).rejects.toThrow('offline');
+    expect(checkPreviousLessonAssets).not.toHaveBeenCalled();
+  });
+
+  it('pushes but keeps the last sync time when the download fails', async () => {
+    const {
+      api,
+      pullChanges,
+      pushChanges,
+      executeQuery,
+      checkPreviousLessonAssets,
+    } = createSyncHarness();
+    pullChanges.mockResolvedValue({
+      resultRowsChanged: false,
+      pullFailed: true,
+    });
+
+    await expect(api.syncDbNow([TABLES.Assignment])).resolves.toBe(true);
+    expect(pushChanges).toHaveBeenCalledTimes(1);
+    expect(executeQuery).not.toHaveBeenCalled();
+    expect(checkPreviousLessonAssets).not.toHaveBeenCalled();
+  });
+
+  it('waits for a queued sync before checking old lesson files', async () => {
+    jest.useFakeTimers();
+    const { api, pullChanges, checkPreviousLessonAssets } = createSyncHarness();
+    pullChanges.mockImplementationOnce(async () => {
+      await api.syncDbNow([TABLES.Assignment]);
+      return { resultRowsChanged: false };
+    });
+
+    await api.syncDbNow([TABLES.Assignment]);
+    expect(checkPreviousLessonAssets).not.toHaveBeenCalled();
+
+    await jest.runAllTimersAsync();
+    expect(pullChanges).toHaveBeenCalledTimes(2);
+    expect(checkPreviousLessonAssets).toHaveBeenCalledTimes(1);
   });
 
   it('queues an overlapping sync and releases the lock', async () => {
@@ -150,5 +220,193 @@ describe('syncDbNow without runtime table setup', () => {
     expect(pushChanges).toHaveBeenNthCalledWith(2, expect.any(Array), true);
     expect(pushResultsSafely).toHaveBeenCalledTimes(1);
     expect(Reflect.get(api, '_syncInProgress')).toBe(false);
+  });
+});
+
+describe('pending old lesson file checks', () => {
+  const createDatabase = async () => {
+    const initSqlJs = jest.requireActual('sql.js') as () => Promise<{
+      Database: new () => {
+        run: (statement: string, values?: unknown[]) => void;
+        exec: (statement: string) => {
+          columns: string[];
+          values: unknown[][];
+        }[];
+      };
+    }>;
+    const database = new (await initSqlJs()).Database();
+    const rows = (statement: string) => {
+      const result = database.exec(statement)[0];
+      return (result?.values ?? []).map((values) =>
+        Object.fromEntries(
+          result.columns.map((column, index) => [column, values[index]]),
+        ),
+      );
+    };
+    database.run(PENDING_LESSON_CHECK_SCHEMA);
+    database.run(
+      'CREATE TABLE lesson (id TEXT, previous_lido_lesson_id TEXT, previous_cocos_lesson_id TEXT)',
+    );
+    return {
+      run: database.run.bind(database),
+      rows,
+      db: { query: jest.fn(async (sql: string) => ({ values: rows(sql) })) },
+      execute: async (statement: string, values: unknown[]) =>
+        database.run(statement, values),
+    };
+  };
+  const save = (
+    run: (statement: string, values: unknown[]) => void,
+    assetId: string,
+    fallbackId: string,
+  ) =>
+    buildPendingLessonCheckStatements([
+      {
+        lessonId: 'lesson',
+        column: 'previous_lido_lesson_id',
+        assetId,
+        fallbackId,
+      },
+    ]).forEach(({ statement, values }) => run(statement, values));
+
+  beforeEach(() => {
+    global.fetch = jest.fn(async (path) => ({
+      ok: String(path).includes('/A.zip'),
+    })) as unknown as typeof fetch;
+  });
+
+  it('restores the oldest file that exists after several syncs', async () => {
+    const { run, rows, db, execute } = await createDatabase();
+    run("INSERT INTO lesson VALUES ('lesson', 'C', NULL)");
+    save(run, 'B', 'A');
+    save(run, 'C', 'B');
+
+    await checkPendingLessonAssets(db as never, execute);
+
+    expect(rows('SELECT previous_lido_lesson_id AS id FROM lesson')).toEqual([
+      { id: 'A' },
+    ]);
+    expect(rows('SELECT * FROM pending_lesson_asset_check')).toEqual([]);
+  });
+
+  it('keeps the list when the check is interrupted', async () => {
+    const { run, rows, db, execute } = await createDatabase();
+    run("INSERT INTO lesson VALUES ('lesson', 'B', NULL)");
+    save(run, 'B', 'A');
+
+    await expect(
+      checkPendingLessonAssets(db as never, async () => {
+        throw new Error('app closed');
+      }),
+    ).rejects.toThrow('app closed');
+    expect(rows('SELECT * FROM pending_lesson_asset_check')).toHaveLength(1);
+
+    await checkPendingLessonAssets(db as never, execute);
+    expect(rows('SELECT * FROM pending_lesson_asset_check')).toEqual([]);
+  });
+});
+
+describe('failed download from the server', () => {
+  const { SqliteApiCoreSync } = jest.requireActual('./SqliteApi.core.sync');
+  const { SupabaseApiCoreSync } = jest.requireActual(
+    '../supabase/SupabaseApi.core.sync',
+  );
+  const pull = async (isFirstSync: boolean) => {
+    const query = jest.fn().mockResolvedValue({ values: [] });
+    const getTablesData = jest.fn().mockRejectedValue(new Error('offline'));
+    const showToastWithRetry = jest.fn().mockResolvedValue(false);
+    const result = SqliteApiCoreSync.prototype.pullChanges.call(
+      {
+        _db: { query },
+        _tablesNeedingFullSync: new Set(),
+        _serverApi: { getTablesData },
+        showToastWithRetry,
+      },
+      [TABLES.Assignment],
+      isFirstSync,
+    );
+    await jest.runAllTimersAsync();
+    return { result: await result, query, getTablesData };
+  };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('reports a failed pull without writing anything', async () => {
+    const { result, query } = await pull(false);
+
+    expect(result).toEqual({ resultRowsChanged: false, pullFailed: true });
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps local data when every first sync attempt fails', async () => {
+    const { result, query, getTablesData } = await pull(true);
+
+    expect(result).toEqual({ resultRowsChanged: false, pullFailed: true });
+    expect(getTablesData).toHaveBeenCalledTimes(5);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats a server error as a failure', async () => {
+    Reflect.set(
+      jest.requireMock('../../../utility/util').Util,
+      'logEvent',
+      jest.fn(),
+    );
+    const rpc = jest
+      .fn()
+      .mockResolvedValue({ data: null, error: new Error('offline') });
+
+    await expect(
+      SupabaseApiCoreSync.prototype.getTablesData.call({ supabase: { rpc } }, [
+        TABLES.Assignment,
+      ]),
+    ).rejects.toThrow('offline');
+  });
+});
+
+describe('finding old lesson files on a device', () => {
+  const useDevice = (listPackagedBundleFiles: jest.Mock) => {
+    jest.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+    jest
+      .requireMock('@capacitor/filesystem')
+      .Filesystem.readdir.mockResolvedValue({
+        files: [{ name: 'downloaded', type: 'directory' }],
+      });
+    global.fetch = jest.fn();
+    const { Util } = jest.requireMock('../../../utility/util');
+    Object.assign(Util, {
+      listPackagedBundleFiles,
+      hasExternalLessonBundle: jest.fn().mockResolvedValue(true),
+    });
+    return Util;
+  };
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('finds them without requesting each file', async () => {
+    const Util = useDevice(jest.fn().mockResolvedValue(['packaged.zip']));
+
+    await expect(
+      findLocalLessonAssets(['packaged', 'downloaded', 'missing']),
+    ).resolves.toEqual(new Set(['packaged', 'downloaded']));
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(Util.hasExternalLessonBundle).toHaveBeenCalledTimes(1);
+  });
+
+  it('postpones the check when the app files cannot be listed', async () => {
+    useDevice(jest.fn().mockRejectedValue(new Error('not implemented')));
+
+    await expect(findLocalLessonAssets(['missing'])).rejects.toThrow(
+      'not implemented',
+    );
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 });

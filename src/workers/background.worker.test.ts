@@ -129,6 +129,30 @@ describe('background.worker', () => {
     );
   });
 
+  test('matches badge progress on user_id so the server id wins', async () => {
+    const onmessage = await loadWorker();
+    await onmessage({
+      data: {
+        id: '3b',
+        type: 'PREPARE_SYNC_BATCHES',
+        payload: {
+          tables: {
+            user_badge_progress: [{ id: 'server-id', user_id: 'u1' }],
+          },
+          tableColumns: { user_badge_progress: ['id', 'user_id'] },
+          defaultBatchSize: 5,
+          userTableName: 'user',
+          userTableBatchSize: 5,
+        },
+      },
+    });
+    const response = (globalThis as unknown as { postMessage: jest.Mock })
+      .postMessage.mock.calls[0][0];
+    expect(
+      response.result.tableBatches.user_badge_progress[0][0].statement,
+    ).toContain('ON CONFLICT(user_id) DO UPDATE SET id = excluded.id');
+  });
+
   test('rejects invalid table names in sync payload', async () => {
     const onmessage = await loadWorker();
     await onmessage({

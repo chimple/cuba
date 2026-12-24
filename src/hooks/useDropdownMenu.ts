@@ -1,4 +1,4 @@
-import { FC, useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   COURSE_CHANGED,
   PATHWAY_COURSE_CHANGE_STARTED,
@@ -26,11 +26,12 @@ const learningDropdownSnapshotKey = (studentId: string) =>
   `learning_dropdown_snapshot_${studentId}`;
 
 const getLearningDropdownPreview = (
-  student: ReturnType<typeof Util.getCurrentStudent>,
+  studentId?: string,
+  learningPath?: string | null,
 ): { courses: CourseDetails[]; selectedIndex: number } | null => {
-  if (!student?.id || !student.learning_path) return null;
+  if (!studentId || !learningPath) return null;
   try {
-    const path = JSON.parse(student.learning_path) as {
+    const path = JSON.parse(learningPath) as {
       courses?: {
         currentCourseIndex?: number;
         courseList?: Array<{
@@ -42,7 +43,7 @@ const getLearningDropdownPreview = (
     };
     const entries = path.courses?.courseList ?? [];
     const saved = JSON.parse(
-      localStorage.getItem(learningDropdownSnapshotKey(student.id)) ?? '[]',
+      localStorage.getItem(learningDropdownSnapshotKey(studentId)) ?? '[]',
     ) as CourseDetails[];
     const savedById = new Map(
       saved
@@ -98,6 +99,7 @@ export const useDropdownMenu = ({
 }: DropdownMenuProps) => {
   const currentStudentAtRender = Util.getCurrentStudent();
   const studentId = currentStudentAtRender?.id;
+  const learningPathAtRender = currentStudentAtRender?.learning_path;
   const classId =
     homeworkClassId === undefined
       ? Util.getCurrentClass()?.id
@@ -109,9 +111,13 @@ export const useDropdownMenu = ({
   const cachedCourseDetails = homeworkSnapshotKey
     ? homeworkDropdownSnapshots.get(homeworkSnapshotKey)
     : undefined;
-  const learningPreview = syncWithLearningPath
-    ? getLearningDropdownPreview(currentStudentAtRender)
-    : null;
+  const learningPreview = useMemo(
+    () =>
+      syncWithLearningPath
+        ? getLearningDropdownPreview(studentId, learningPathAtRender)
+        : null,
+    [syncWithLearningPath, studentId, learningPathAtRender],
+  );
   const initialCourseDetails =
     cachedCourseDetails ?? learningPreview?.courses ?? [];
   const [expanded, setExpanded] = useState<boolean>(false);
@@ -200,16 +206,7 @@ export const useDropdownMenu = ({
           const course = await api.getCourse(courseId);
           if (!course) return null;
 
-          const [gradeDoc, curriculumDoc] = await Promise.all([
-            course.grade_id
-              ? api.getGradeById(course.grade_id)
-              : Promise.resolve(null),
-            course.curriculum_id
-              ? api.getCurriculumById(course.curriculum_id)
-              : Promise.resolve(null),
-          ]);
-
-          return { course, grade: gradeDoc, curriculum: curriculumDoc };
+          return { course };
         } catch (err) {
           logger.error('Failed to fetch homework course', err);
           return null;
@@ -329,19 +326,8 @@ export const useDropdownMenu = ({
             const course = await api.getCourse(entry.course_id);
             if (!course) return null;
 
-            const [gradeDoc, curriculumDoc] = await Promise.all([
-              course.grade_id
-                ? api.getGradeById(course.grade_id)
-                : Promise.resolve(null),
-              course.curriculum_id
-                ? api.getCurriculumById(course.curriculum_id)
-                : Promise.resolve(null),
-            ]);
-
             return {
               course,
-              grade: gradeDoc,
-              curriculum: curriculumDoc,
               displayName: entry.display_name,
             };
           } catch (error) {
@@ -366,7 +352,16 @@ export const useDropdownMenu = ({
         try {
           localStorage.setItem(
             learningDropdownSnapshotKey(currentStudent.id),
-            JSON.stringify(detailedCourses),
+            JSON.stringify(
+              detailedCourses.map(({ course, displayName }) => ({
+                course: {
+                  id: course.id,
+                  name: course.name,
+                  image: course.image,
+                },
+                displayName,
+              })),
+            ),
           );
         } catch (error) {
           logger.warn('Unable to cache learning pathway courses', error);
@@ -521,19 +516,27 @@ export const useDropdownMenu = ({
   };
 
   const handleToggleExpand = () => {
-    if (hideArrow) return;
-    requestAnimationFrame(() => setExpanded((prev) => !prev));
+    if (hideArrow || disabled) return;
+    setExpanded((prev) => !prev);
   };
 
   useEffect(() => {
     if (!expanded || !selected) return;
-    requestAnimationFrame(() => {
+    const frame = requestAnimationFrame(() => {
       const ref = itemRefs.current[selected.course.id];
-      ref?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const scrollContainer = ref?.parentElement?.parentElement;
+      if (ref && scrollContainer) {
+        scrollContainer.scrollTop = Math.max(
+          0,
+          ref.offsetTop -
+            scrollContainer.offsetTop -
+            (scrollContainer.clientHeight - ref.clientHeight) / 2,
+        );
+      }
     });
-  }, [expanded]);
+    return () => cancelAnimationFrame(frame);
+  }, [expanded, selected]);
 
-  // Dropdown icons load when rendered; preloading every courseDetails update repeats image and filesystem work.
   return {
     SelectIconImage,
     courseDetails,

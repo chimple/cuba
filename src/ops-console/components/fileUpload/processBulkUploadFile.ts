@@ -19,11 +19,11 @@ const gradeLevelMap: Record<string, string> = {
   '3': 'Grade 3',
 };
 
-const curriculumMap: Record<string, string> = {
+export const curriculumMap: Record<string, string> = {
   NCERT: 'NCERT',
   Chimple: 'Chimple',
-  Karnataka: 'Karnataka State Board',
-  'Karnataka State Board': 'Karnataka State Board',
+  Karnataka: 'Karnataka',
+  'Karnataka State Board': 'Karnataka',
   Haryana: 'Haryana',
   'Uttar Pradesh': 'Uttar Pradesh',
   Maharashtra: 'Maharashtra',

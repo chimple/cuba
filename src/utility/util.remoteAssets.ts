@@ -39,6 +39,7 @@ type LessonBundleDownloadResult = {
 };
 
 type LessonBundlePlugin = {
+  listPackagedBundles: () => Promise<{ names: string[] }>;
   downloadAndExtract: (
     options: LessonBundleDownloadOptions,
   ) => Promise<LessonBundleDownloadResult>;
@@ -149,6 +150,12 @@ export interface HotUpdateState {
   isAuto: boolean;
 }
 export class UtilRemoteAssets extends UtilLessonDownloads {
+  public static async listPackagedBundleFiles(): Promise<string[]> {
+    const plugin = getLessonBundlePlugin();
+    if (!plugin) throw new Error('LessonBundle plugin unavailable.');
+    return (await plugin.listPackagedBundles()).names;
+  }
+
   static [key: string]: any;
 
   private static packagedLessonVersions: Record<string, number> | null = null;
