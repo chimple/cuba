@@ -19,6 +19,7 @@ import {
   REMOTE_CONFIG_KEYS,
 } from '../services/RemoteConfig';
 import { StorageManager } from '../utility/storageManager';
+import { LessonBundleVersionManifest } from './lessonBundleVersionManifest';
 import { runBackgroundWorkerTask } from '../workers/backgroundWorkerClient';
 import logger from './logger';
 import { getAndroidBundlePath } from './androidBundlePath';
@@ -230,38 +231,73 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
               let localVersion = 0;
               let packagedVersion = 0;
 
-              // 🔥 EXISTENCE + VERSION CHECK (MAIN CHANGE)
-              try {
-                // Only the presence of config.json matters here; avoid reading
-                // its contents through the native bridge on every cache hit.
-                try {
-                  await Filesystem.stat({
-                    path: lessonId + '/config.json',
-                    directory: Directory.External,
-                  });
-                } catch {
-                  await Filesystem.stat({
-                    path: lessonId + '/index.xml',
-                    directory: Directory.External,
-                  });
-                }
-
-                localVersion = await this.getLocalLessonVersion(lessonId);
-
-                if (localVersion >= dbVersion) {
-                  // ✅ UP-TO-DATE → SKIP
-                  setGameUrl(androidPath);
-                  if (downloadSource === 'requested') {
-                    this.markUserRequestedDownload(lessonId);
+              // Predictive refreshes reuse one manifest entry per bundle so
+              // they do not cross the native bridge for config/version checks
+              // after the entry has been recorded.
+              if (downloadSource === 'predictive') {
+                const manifestVersion =
+                  await LessonBundleVersionManifest.getVersion(lessonId);
+                if (manifestVersion !== undefined) {
+                  localVersion = manifestVersion ?? 0;
+                } else {
+                  try {
+                    try {
+                      await Filesystem.stat({
+                        path: `${lessonId}/config.json`,
+                        directory: Directory.External,
+                      });
+                    } catch {
+                      await Filesystem.stat({
+                        path: `${lessonId}/index.xml`,
+                        directory: Directory.External,
+                      });
+                    }
+                    localVersion = await this.getLocalLessonVersion(lessonId);
+                    await LessonBundleVersionManifest.setVersion(
+                      lessonId,
+                      localVersion,
+                    );
+                  } catch {
+                    await LessonBundleVersionManifest.setVersion(
+                      lessonId,
+                      null,
+                    );
                   }
-                  this.storeLessonIdToLocalStorage(
-                    lessonId,
-                    DOWNLOADED_LESSON_ID,
-                  );
-                  return true;
                 }
-              } catch (error) {
-                // Continue with packaged or remote bundle resolution.
+              } else {
+                try {
+                  try {
+                    await Filesystem.stat({
+                      path: `${lessonId}/config.json`,
+                      directory: Directory.External,
+                    });
+                  } catch {
+                    await Filesystem.stat({
+                      path: `${lessonId}/index.xml`,
+                      directory: Directory.External,
+                    });
+                  }
+                  localVersion = await this.getLocalLessonVersion(lessonId);
+                } catch {
+                  // Continue with packaged or remote bundle resolution.
+                }
+              }
+
+              if (localVersion >= dbVersion) {
+                await LessonBundleVersionManifest.setVersion(
+                  lessonId,
+                  localVersion,
+                );
+                // ✅ UP-TO-DATE → SKIP
+                setGameUrl(androidPath);
+                if (downloadSource === 'requested') {
+                  this.markUserRequestedDownload(lessonId);
+                }
+                this.storeLessonIdToLocalStorage(
+                  lessonId,
+                  DOWNLOADED_LESSON_ID,
+                );
+                return true;
               }
 
               // ✅ KEEP THIS (local bundle fallback — IMPORTANT)
@@ -347,6 +383,7 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
               if (!nativeBundleResult?.byteLength) {
                 return false;
               }
+              await LessonBundleVersionManifest.setVersion(lessonId, dbVersion);
               // ✅ KEEP ORIGINAL METADATA + EVENTS
               const lessonData = this.readDownloadedLessonMetadata();
               lessonData[lessonId] = {
