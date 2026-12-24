@@ -12,12 +12,14 @@ export const useStickerBookPreviewScene = ({
   isDropSuccessful,
   renderData,
   svgMarkup,
+  needsSerializedScene,
 }: {
   fallbackParsedSvg: ParsedSvg | null;
   isDragVariant: boolean;
   isDropSuccessful: boolean;
   renderData: StickerBookModalData;
   svgMarkup: string;
+  needsSerializedScene: boolean;
 }) => {
   const sanitizedCollectedStickers = useMemo(() => {
     // Keep previously collected stickers visible in both preview and drag
@@ -53,16 +55,26 @@ export const useStickerBookPreviewScene = ({
       sceneNextStickerId,
       svgMarkup,
     });
-  }, [fallbackParsedSvg, sceneCollectedStickers, sceneNextStickerId, svgMarkup]);
+  }, [
+    fallbackParsedSvg,
+    sceneCollectedStickers,
+    sceneNextStickerId,
+    svgMarkup,
+  ]);
 
   const sceneSvgMarkup = useMemo<string | null>(() => {
-    if (!svgMarkup) return null;
+    if (!svgMarkup || !needsSerializedScene) return null;
     return serializeStickerPreviewSceneSvg({
       sceneCollectedStickers,
       sceneNextStickerId,
       svgMarkup,
     });
-  }, [sceneCollectedStickers, sceneNextStickerId, svgMarkup]);
+  }, [
+    sceneCollectedStickers,
+    sceneNextStickerId,
+    svgMarkup,
+    needsSerializedScene,
+  ]);
 
   return {
     sceneCollectedStickers,

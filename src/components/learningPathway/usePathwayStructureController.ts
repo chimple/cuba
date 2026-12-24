@@ -113,10 +113,8 @@ export const usePathwayStructureController = () => {
   });
 
   const {
-    // refs
     containerRef,
 
-    // modal
     modalOpen,
     modalText,
     setModalOpen,
@@ -231,6 +229,8 @@ export const usePathwayStructureController = () => {
     const blockPreviousCourse = () => {
       setIsCourseChangeInProgress(true);
       if (containerRef.current) {
+        // Remove the previous course while the new scene loads.
+        containerRef.current.replaceChildren();
         containerRef.current.style.pointerEvents = 'none';
       }
     };
