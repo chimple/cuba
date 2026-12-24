@@ -47,7 +47,7 @@ const DropdownMenu = (props: Parameters<typeof useDropdownMenu>[0]) => {
                   enableOfflineDownload={false}
                   disableLoader={true}
                   imageWidth="10vh"
-                  imageHeight="auto"
+                  imageHeight="10vh"
                 />
               </div>
             </div>
@@ -90,8 +90,7 @@ const DropdownMenu = (props: Parameters<typeof useDropdownMenu>[0]) => {
                           'assets/icons/DefaultIcon.png'
                         }
                         enableOfflineDownload={false}
-                        showLoaderFromStart={true}
-                        minimumLoaderVisibleMs={250}
+                        disableLoader={true}
                         imageWidth="30px"
                         imageHeight="30px"
                       />
@@ -115,6 +114,8 @@ const DropdownMenu = (props: Parameters<typeof useDropdownMenu>[0]) => {
                   ? '/assets/icons/ArrowDropUp.svg'
                   : '/assets/icons/ArrowDropDown.svg'
               }
+              imageWidth="100%"
+              imageHeight="24px"
             />
           </div>
         )}
