@@ -183,6 +183,7 @@ describe('PathwayStructure', () => {
 
     act(() => window.dispatchEvent(new Event(PATHWAY_COURSE_CHANGE_STARTED)));
     expect(pathway).toHaveStyle({ pointerEvents: 'none' });
+    expect(pathway.querySelector('svg')).toBeNull();
   });
 
   test('shows only the pathway skeleton while mascot and reward stay visible', () => {
