@@ -15,6 +15,7 @@ import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { LiveUpdate } from '@capawesome/capacitor-live-update';
 import { SqliteApiCoreFoundation } from './SqliteApi.core.foundation';
+import { PENDING_LESSON_CHECK_SCHEMA } from './lessonAssetSync';
 
 type ImportJsonTable = {
   name: string;
@@ -126,6 +127,7 @@ export class SqliteApiCoreLifecycle extends SqliteApiCoreFoundation {
     await this.ensureLessonAssetColumns();
     await this.ensureRewardSchema();
     await this.ensureCampaignRewardSchema();
+    await this._db.query(PENDING_LESSON_CHECK_SCHEMA);
     localStorage.setItem(CURRENT_SQLITE_VERSION, this.DB_VERSION.toString());
 
     await this.checkAndSyncData();

@@ -354,6 +354,7 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
       return true;
     }
     this._syncInProgress = true;
+    let syncCompleted = false;
     try {
       if (refreshTables.length > 0) {
         const refresh_tables = "'" + refreshTables.join("', '") + "'";
@@ -389,9 +390,12 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
       const reducedTimestamp = new Date(currentTimestamp); // clone it
       reducedTimestamp.setMinutes(reducedTimestamp.getMinutes() - 1);
       const formattedTimestamp = reducedTimestamp.toISOString();
-      this.executeQuery(
-        `UPDATE pull_sync_info SET last_pulled = '${formattedTimestamp}'  WHERE table_name IN (${tables})`,
-      );
+      if (!syncResult.pullFailed) {
+        this.executeQuery(
+          `UPDATE pull_sync_info SET last_pulled = '${formattedTimestamp}'  WHERE table_name IN (${tables})`,
+        );
+        syncCompleted = true;
+      }
       return res;
     } finally {
       try {
@@ -403,6 +407,9 @@ export class SqliteApiCorePushSync extends SqliteApiCoreOwnerSync {
         logger.error('Result sync cleanup failed', error);
       } finally {
         this._syncInProgress = false;
+      }
+      if (syncCompleted && !this._syncRequestedAgain) {
+        void this.checkPreviousLessonAssets();
       }
       if (this._syncRequestedAgain) {
         logger.info(

@@ -10,8 +10,14 @@ import logger from '../../../utility/logger';
 import { Util } from '../../../utility/util';
 import type { SqlStatement } from '../../../workers/background.worker.types';
 import { runBackgroundWorkerStreamingSync } from '../../../workers/backgroundWorkerClient';
+import { buildSyncConflictClause } from '../../../workers/background.worker.sqlite';
 import { ServiceConfig } from '../../ServiceConfig';
-import { hasLocalLessonAsset, preserveLessonAssetIds } from './lessonAssetSync';
+import {
+  buildPendingLessonCheckStatements,
+  checkPendingLessonAssets,
+  preserveLessonAssetIds,
+  UnverifiedLessonAsset,
+} from './lessonAssetSync';
 export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
   [key: string]: any;
   public async uploadSchoolVisitMediaFile(params: {
@@ -39,7 +45,7 @@ export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
     tableNames: TABLES[],
     isFirstSync?: boolean,
     isRefreshSync = false,
-  ): Promise<{ resultRowsChanged: boolean }> {
+  ): Promise<{ resultRowsChanged: boolean; pullFailed?: boolean }> {
     if (!this._db) return { resultRowsChanged: false };
 
     const isInitialFetch = isFirstSync;
@@ -98,18 +104,7 @@ export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
             attempt += 1;
             continue;
           }
-          logger.warn('? All retries failed. Truncating local tables...');
-          if (!this._db) return { resultRowsChanged: false };
-          const query = `PRAGMA foreign_keys=OFF;`;
-          await this._db.query(query);
-          for (const table of orderedTableNames) {
-            const tableDel = `DELETE FROM "${table}";`;
-            await this._db.query(tableDel);
-          }
-          const vaccum = `VACUUM;`;
-          await this._db.query(vaccum);
-          const querys = `PRAGMA foreign_keys=ON;`;
-          await this._db.query(querys);
+          logger.warn('? All retries failed. Keeping local data.');
           const userWantsRetry = await this.showToastWithRetry(
             'Sync failed. Retry now?',
           );
@@ -119,15 +114,20 @@ export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
             continue;
           }
           logger.warn('? User canceled final retry.');
-          return { resultRowsChanged: false };
+          return { resultRowsChanged: false, pullFailed: true };
         }
       }
     } else {
-      data = await this._serverApi.getTablesData(
-        orderedTableNames,
-        lastPullTables,
-        isInitialFetch,
-      );
+      try {
+        data = await this._serverApi.getTablesData(
+          orderedTableNames,
+          lastPullTables,
+          isInitialFetch,
+        );
+      } catch (error) {
+        logger.warn('Pull failed, keeping the last sync time', error);
+        return { resultRowsChanged: false, pullFailed: true };
+      }
     }
 
     const lastPulled = new Date().toISOString();
@@ -248,55 +248,34 @@ export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
       }
     };
 
-    const lessonAssetAvailability = new Map<
-      string,
-      { lido: boolean; cocos: boolean }
-    >();
-    await Promise.all(
-      Array.from(lessonAssetCandidates.entries()).map(
-        async ([lessonId, candidate]) => {
-          const [lido, cocos] = await Promise.all([
-            candidate.lido ? hasLocalLessonAsset(candidate.lido) : false,
-            candidate.cocos ? hasLocalLessonAsset(candidate.cocos) : false,
-          ]);
-          lessonAssetAvailability.set(lessonId, { lido, cocos });
-        },
-      ),
-    );
+    const unverifiedAssets: UnverifiedLessonAsset[] = [];
     const lessonAssetIdStatements: SqlStatement[] = [];
     for (const lesson of data.get(TABLES.Lesson) ?? []) {
       if (!lesson?.id) continue;
       const candidate = lessonAssetCandidates.get(lesson.id) ?? {};
-      const availability = lessonAssetAvailability.get(lesson.id) ?? {
-        lido: false,
-        cocos: false,
-      };
-      if (availability.lido && candidate.lido) {
-        lesson.previous_lido_lesson_id = candidate.lido;
-      }
-      if (availability.cocos && candidate.cocos) {
-        lesson.previous_cocos_lesson_id = candidate.cocos;
+      for (const [column, assetId] of [
+        ['previous_lido_lesson_id', candidate.lido],
+        ['previous_cocos_lesson_id', candidate.cocos],
+      ] as const) {
+        if (!assetId) continue;
+        unverifiedAssets.push({
+          lessonId: lesson.id,
+          column,
+          assetId,
+          fallbackId: lesson[column] ?? null,
+        });
+        lesson[column] = assetId;
       }
       lessonAssetIdStatements.push({
         statement: `
           UPDATE lesson
-             SET previous_lido_lesson_id = CASE
-                   WHEN ? = 1 AND ? IS NOT NULL THEN ?
-                   ELSE previous_lido_lesson_id
-                 END,
-                 previous_cocos_lesson_id = CASE
-                   WHEN ? = 1 AND ? IS NOT NULL THEN ?
-                   ELSE previous_cocos_lesson_id
-                 END,
+             SET previous_lido_lesson_id = COALESCE(?, previous_lido_lesson_id),
+                 previous_cocos_lesson_id = COALESCE(?, previous_cocos_lesson_id),
                  lido_lesson_id = ?,
                  cocos_lesson_id = ?
            WHERE id = ?`,
         values: [
-          availability.lido ? 1 : 0,
           candidate.lido ?? null,
-          candidate.lido ?? null,
-          availability.cocos ? 1 : 0,
-          candidate.cocos ?? null,
           candidate.cocos ?? null,
           lesson.lido_lesson_id ?? null,
           lesson.cocos_lesson_id ?? null,
@@ -357,26 +336,10 @@ export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
             const valuesPlaceholders = currentRows
               .map(() => placeholdersPerRow)
               .join(', ');
-            const conflictColumns =
-              tableName === TABLES.UserCampaignRewards
-                ? ['campaign_id', 'student_id']
-                : ['id'];
-            const updateSetClause = currentFieldNames
-              .filter((field) => !conflictColumns.includes(field))
-              .map((field) => `${field} = excluded.${field}`)
-              .join(', ');
-            const conflictTarget = conflictColumns.join(', ');
-            const statement = updateSetClause
-              ? `
+            const statement = `
             INSERT INTO ${tableName} (${currentFieldNames.join(', ')})
             VALUES ${valuesPlaceholders}
-            ON CONFLICT(${conflictTarget}) DO UPDATE SET
-            ${updateSetClause}
-            `
-              : `
-            INSERT INTO ${tableName} (${currentFieldNames.join(', ')})
-            VALUES ${valuesPlaceholders}
-            ON CONFLICT(${conflictTarget}) DO NOTHING;
+            ${buildSyncConflictClause(tableName, currentFieldNames)};
             `;
             batchQueries.push({ statement, values: currentRows.flat() });
             currentFieldNames = null;
@@ -417,6 +380,7 @@ export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
         }
       }
 
+      await writeSyncBatch(buildPendingLessonCheckStatements(unverifiedAssets));
       await writeSyncBatch(pullSyncStatements);
       await commitSyncWriteTransaction();
 
@@ -545,6 +509,27 @@ export class SqliteApiCoreSync extends SqliteApiCoreBundledImport {
     if (data.get(TABLES.School)?.length) await Util.updateSchStdAttb();
 
     return { resultRowsChanged };
+  }
+
+  protected async checkPreviousLessonAssets(): Promise<void> {
+    if (this._lessonAssetCheckRunning) {
+      this._lessonAssetCheckRequested = true;
+      return;
+    }
+    this._lessonAssetCheckRunning = true;
+    try {
+      do {
+        this._lessonAssetCheckRequested = false;
+        if (!this._db) return;
+        await checkPendingLessonAssets(this._db, (statement, values) =>
+          this.executeQuery(statement, values),
+        );
+      } while (this._lessonAssetCheckRequested && !this._syncInProgress);
+    } catch (error) {
+      logger.warn('[LessonSync] Old lesson asset check failed', error);
+    } finally {
+      this._lessonAssetCheckRunning = false;
+    }
   }
 
   async getTableColumns(tableName: string): Promise<string[] | undefined> {

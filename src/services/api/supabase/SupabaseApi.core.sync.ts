@@ -377,6 +377,7 @@ export class SupabaseApiCoreSync extends SupabaseApiCoreFoundation {
     tablesLastModifiedTime: Map<string, string> = new Map(),
     isInitialFetch = false,
   ): Promise<Map<string, Json[]>> {
+    let failureLogged = false;
     try {
       const data = new Map<string, Json[]>();
       const DEFAULT_LAST_MODIFIED = '2024-01-01T00:00:00.000Z';
@@ -419,6 +420,10 @@ export class SupabaseApiCoreSync extends SupabaseApiCoreFoundation {
           error_hint: res?.error?.hint || null,
           error_message: res?.error?.message || null,
         });
+        if (!res || res.error) {
+          failureLogged = true;
+          throw res?.error ?? new Error('sql_sync_all returned no response');
+        }
       } else {
         logger.info('sync pull completed', {
           tableCount: syncTableNames.length,
@@ -434,6 +439,7 @@ export class SupabaseApiCoreSync extends SupabaseApiCoreFoundation {
       });
       return data;
     } catch (err: unknown) {
+      if (failureLogged) throw err;
       let parent_user;
       try {
         parent_user = await ServiceConfig.getI().authHandler.getCurrentUser();
