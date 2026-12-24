@@ -19,7 +19,14 @@ export const useHomeworkEnrollmentScale = () => {
   const [scale, setScale] = useState(getHomeworkEnrollmentScale);
 
   useEffect(() => {
-    const updateScale = () => setScale(getHomeworkEnrollmentScale());
+    const updateScale = () => {
+      const visualHeight = window.visualViewport?.height ?? window.innerHeight;
+      const keyboardOpen = window.innerHeight - visualHeight > 100;
+
+      // Keep the Homework form at its pre-keyboard scale. The visual viewport
+      // becomes shorter when the keyboard opens, but the form must not zoom out.
+      if (!keyboardOpen) setScale(getHomeworkEnrollmentScale());
+    };
     window.addEventListener('resize', updateScale);
     window.visualViewport?.addEventListener('resize', updateScale);
     return () => {

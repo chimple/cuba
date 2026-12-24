@@ -1,9 +1,9 @@
 import { useJoinClass } from '../../hooks/useJoinClass';
 import './JoinClass.css';
 import { TRACKABLE_IDS, getTrackableProps } from '../../analytics/trackable';
-import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { useEffect, useState } from 'react';
 import AudioButton from '../common/AudioButton';
 import { normalizeAudioLanguageCode } from '../../utility/audioUtilHelpers';
 import { useClassEnrollmentVoiceoverEnabled } from './useClassEnrollmentVoiceoverEnabled';
@@ -59,6 +59,7 @@ const JoinClass = (props: JoinClassProps) => {
     props.prompt || props.notificationPrompt || hasEnrollmentVoiceover;
   const isHomeworkVoiceover =
     hasEnrollmentVoiceover && !props.prompt && !props.notificationPrompt;
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const shouldAutoPlay =
     props.prompt ||
     (props.notificationPrompt && props.autoPlayVoiceover !== false);
@@ -68,6 +69,38 @@ const JoinClass = (props: JoinClassProps) => {
       : 'Join your school by entering your details below',
   );
   const languageCode = normalizeAudioLanguageCode(i18n?.language);
+
+  useEffect(() => {
+    // Homework uses notificationPrompt but needs the same keyboard-aware
+    // positioning as the regular form. Keep the after-play prompt on its
+    // dedicated overlay layout.
+    if (isEnrollmentFlow && !props.notificationPrompt) return;
+    const container = containerRef.current;
+    const updateKeyboardState = () => {
+      const visualHeight = window.visualViewport?.height ?? window.innerHeight;
+      setKeyboardOpen(window.innerHeight - visualHeight > 100);
+    };
+    const handleFocusIn = () => {
+      // Focus precedes the visual-viewport resize on the first keyboard open.
+      // Apply the Homework position immediately instead of waiting for resize.
+      setKeyboardOpen(true);
+    };
+    updateKeyboardState();
+    container?.addEventListener('focusin', handleFocusIn);
+    const handleViewportResize = () => {
+      updateKeyboardState();
+    };
+    window.visualViewport?.addEventListener('resize', handleViewportResize);
+    window.addEventListener('resize', handleViewportResize);
+    return () => {
+      container?.removeEventListener('focusin', handleFocusIn);
+      window.visualViewport?.removeEventListener(
+        'resize',
+        handleViewportResize,
+      );
+      window.removeEventListener('resize', handleViewportResize);
+    };
+  }, [containerRef, isEnrollmentFlow, props.notificationPrompt]);
   const playEnrollmentAudio = useClassEnrollmentAudio({
     enabled: hasEnrollmentVoiceover,
     autoPlay: Boolean(shouldAutoPlay),
@@ -75,65 +108,6 @@ const JoinClass = (props: JoinClassProps) => {
     languageCode,
     text: subheading,
   });
-
-  useEffect(() => {
-    if (!isEnrollmentFlow || !containerRef.current) return;
-    const container = containerRef.current;
-    let visibilityTimer: number | undefined;
-
-    const keepFocusedControlVisible = () => {
-      const focused = document.activeElement;
-      if (!(focused instanceof HTMLElement) || !container.contains(focused)) {
-        return;
-      }
-      const viewport = window.visualViewport;
-      const visibleTop = viewport?.offsetTop ?? 0;
-      const visibleBottom =
-        visibleTop + (viewport?.height ?? window.innerHeight);
-      const focusedBounds = focused.getBoundingClientRect();
-      if (
-        focusedBounds.top < visibleTop + 12 ||
-        focusedBounds.bottom > visibleBottom - 12
-      ) {
-        focused.scrollIntoView?.({ block: 'center' });
-      }
-
-      const classCodeInput = container.querySelector(
-        '.with-icon-input-wrapper:nth-child(2) input',
-      );
-      const joinButton = container.querySelector<HTMLButtonElement>(
-        '#confirm_join_class',
-      );
-      if (
-        isFormValid &&
-        focused === classCodeInput &&
-        joinButton &&
-        joinButton.getBoundingClientRect().bottom > visibleBottom - 12
-      ) {
-        joinButton.scrollIntoView?.({ block: 'end' });
-      }
-    };
-
-    const scheduleVisibilityCheck = () => {
-      window.clearTimeout(visibilityTimer);
-      visibilityTimer = window.setTimeout(keepFocusedControlVisible, 200);
-    };
-
-    container.addEventListener('focusin', scheduleVisibilityCheck);
-    window.visualViewport?.addEventListener('resize', scheduleVisibilityCheck);
-    window.addEventListener('resize', scheduleVisibilityCheck);
-    if (isFormValid) scheduleVisibilityCheck();
-
-    return () => {
-      window.clearTimeout(visibilityTimer);
-      container.removeEventListener('focusin', scheduleVisibilityCheck);
-      window.visualViewport?.removeEventListener(
-        'resize',
-        scheduleVisibilityCheck,
-      );
-      window.removeEventListener('resize', scheduleVisibilityCheck);
-    };
-  }, [containerRef, isEnrollmentFlow, isFormValid]);
 
   const audioButton = hasEnrollmentVoiceover ? (
     <AudioButton
@@ -148,7 +122,7 @@ const JoinClass = (props: JoinClassProps) => {
 
   return (
     <div
-      className={`join-class-parent-container${props.prompt ? ' join-class-parent-container--prompt' : ''}${props.notificationPrompt ? ' join-class-parent-container--notification' : ''}${isHomeworkVoiceover ? ' join-class-parent-container--homework-voiceover' : ''}`}
+      className={`join-class-parent-container${props.prompt ? ' join-class-parent-container--prompt' : ''}${props.notificationPrompt ? ' join-class-parent-container--notification' : ''}${isHomeworkVoiceover ? ' join-class-parent-container--homework-voiceover' : ''}${keyboardOpen ? ' join-class-parent-container--keyboard-open' : ''}`}
     >
       {joiningClass &&
         createPortal(

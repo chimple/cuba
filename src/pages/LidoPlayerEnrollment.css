@@ -7,8 +7,9 @@
   justify-content: center;
   background: #fffdef;
   overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow-y: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
 }
 
 .lido-enrollment-overlay--keyboard {
