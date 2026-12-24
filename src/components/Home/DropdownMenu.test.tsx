@@ -18,7 +18,12 @@ import {
 import logger from '../../utility/logger';
 
 jest.mock('../displaySubjects/SelectIconImage', () => (props: any) => (
-  <img alt="select-icon" src={props.defaultSrc || 'default.png'} />
+  <img
+    alt="select-icon"
+    src={props.defaultSrc || 'default.png'}
+    style={{ width: props.imageWidth, height: props.imageHeight }}
+    data-disable-loader={props.disableLoader}
+  />
 ));
 
 jest.mock('../../utility/util');
@@ -469,6 +474,55 @@ describe('DropdownMenu', () => {
 
     render(<DropdownMenu />);
     expect(screen.getAllByText('Maths')).toHaveLength(2);
+  });
+
+  test('loads only the course fields used by the learning-path dropdown', async () => {
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'dropdown-fetch-student',
+      learning_path: JSON.stringify({
+        courses: {
+          currentCourseIndex: 0,
+          courseList: [{ course_id: 'c1', display_name: 'Maths' }],
+        },
+      }),
+    });
+    mockApi.getCourse.mockResolvedValue({
+      id: 'c1',
+      name: 'Grade Math',
+      grade_id: 'g1',
+      curriculum_id: 'cur-1',
+    });
+
+    render(<DropdownMenu />);
+
+    await waitFor(() => expect(mockApi.getCourse).toHaveBeenCalledWith('c1'));
+    expect(mockApi.getGradeById).not.toHaveBeenCalled();
+    expect(mockApi.getCurriculumById).not.toHaveBeenCalled();
+  });
+
+  test('reserves icon space before opening and expands on the click', async () => {
+    primeHomeworkCourses();
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+      id: 'dropdown-fixed-icons-student',
+    });
+    const { container } = render(<DropdownMenu syncWithLearningPath={false} />);
+    await screen.findByText('Grade Math');
+
+    const rowIcon = container.querySelector<HTMLImageElement>(
+      '.dropdownmenu-menu-item img',
+    );
+    const selectedIcon = container.querySelector<HTMLImageElement>(
+      '.dropdownmenu-menu-selected img',
+    );
+    expect(rowIcon).toHaveStyle({ width: '30px', height: '30px' });
+    expect(rowIcon).toHaveAttribute('data-disable-loader', 'true');
+    expect(selectedIcon).toHaveStyle({ width: '10vh', height: '10vh' });
+
+    const dropdown = container.querySelector(
+      '.dropdownmenu-dropdown-container',
+    )!;
+    fireEvent.click(dropdown);
+    expect(dropdown).toHaveClass('dropdownmenu-expanded');
   });
 
   test('filters out live quiz assignments in homework mode', async () => {
