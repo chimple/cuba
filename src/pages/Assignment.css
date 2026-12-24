@@ -38,8 +38,9 @@ body.mobile-web-browser
   padding: 0 8px;
   box-sizing: border-box;
   background: transparent;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
   transform: translateY(-24px);
 }
 

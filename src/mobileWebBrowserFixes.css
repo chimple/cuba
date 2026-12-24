@@ -433,9 +433,17 @@ body.mobile-web-browser *::after {
       .join-class-parent-container--notification
     ) {
     min-height: 100%;
+    height: auto;
+    overflow: hidden;
     justify-content: flex-start;
     margin-top: 0;
-    padding-bottom: 12px;
+    padding: 12px 0 calc(24px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+  }
+
+  body.mobile-web-browser
+    .join-class-parent-container--keyboard-open:focus-within {
+    transform: translateY(-clamp(8px, 4dvh, 24px));
   }
 
   body.mobile-web-browser
@@ -444,7 +452,7 @@ body.mobile-web-browser *::after {
     )
     .assignment-join-class-container-scroll {
     overflow: visible;
-    padding-bottom: 12px;
+    padding: 8px 0 calc(8px + env(safe-area-inset-bottom, 0px));
   }
 
   body.mobile-web-browser
@@ -472,6 +480,8 @@ body.mobile-web-browser *::after {
     .join-class-container
     .with-icon-input-box {
     height: clamp(42px, 10dvh, 54px);
+    min-height: 42px;
+    flex-shrink: 0;
     padding-block: 6px;
   }
 
@@ -480,8 +490,10 @@ body.mobile-web-browser *::after {
       .join-class-parent-container--notification
     )
     .join-class-message {
-    height: 16px;
-    margin: -2px 0 2px;
+    min-height: 16px;
+    height: auto;
+    margin: 4px 0 6px;
+    line-height: 18px;
     font-size: clamp(11px, 2.2vmin, 14px);
   }
 
@@ -492,6 +504,7 @@ body.mobile-web-browser *::after {
     .join-class-confirm-button {
     width: clamp(160px, 22vw, 220px);
     height: clamp(40px, 8dvh, 52px);
+    min-height: 40px;
     font-size: clamp(20px, 4vmin, 30px);
   }
 

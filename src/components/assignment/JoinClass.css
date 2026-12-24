@@ -30,9 +30,12 @@
 
 .join-class-message {
   font-size: 15px;
-  margin-top: -10px;
+  margin-top: 4px;
   margin-bottom: 5px;
-  height: 22px;
+  min-height: 22px;
+  height: auto;
+  line-height: 20px;
+  overflow-wrap: anywhere;
   color: #182a4f;
 }
 
@@ -81,10 +84,16 @@
 }
 
 .assignment-join-class-container-scroll {
-  overflow-y: auto;
+  overflow: visible;
   height: auto;
+  min-height: 0;
   transition: transform 0.3s ease-in-out;
   position: relative;
+}
+
+.join-class-container .with-icon-input-wrapper,
+.join-class-confirm-button {
+  flex-shrink: 0;
 }
 
 .join-class-parent-container--prompt {
@@ -166,10 +175,10 @@
   margin-right: 22px;
 }
 .join-class-parent-container--prompt .join-class-message {
-  margin-top: -15px;
+  margin-top: 4px;
   font-size: 14px;
   line-height: 20px;
-  transform: translateY(-6px);
+  min-height: 20px;
 }
 .join-class-parent-container--prompt .join-class-status-icon--error {
   filter: brightness(0) saturate(100%) invert(36%) sepia(98%) saturate(2869%)
@@ -310,8 +319,9 @@
   position: relative;
   left: 50%;
   width: min(500px, calc(100vw - 48px));
-  height: 24px;
-  margin: -12px 0 2px;
+  min-height: 24px;
+  height: auto;
+  margin: 4px 0 6px;
   line-height: 20px;
   transform: translateX(-50%);
   overflow-wrap: anywhere;
@@ -325,7 +335,7 @@
 
 @media (max-width: 560px) {
   .join-class-parent-container--notification .join-class-message {
-    height: 40px;
+    min-height: 40px;
   }
 }
 
