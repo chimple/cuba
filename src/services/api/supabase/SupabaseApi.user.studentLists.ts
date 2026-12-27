@@ -13,13 +13,11 @@ export interface SupabaseApiUserStudentLists {
 export class SupabaseApiUserStudentLists extends SupabaseApiUserLookups {
   async getUsersByIds(userIds: string[]): Promise<TableTypes<'user'>[]> {
     if (!this.supabase || userIds.length === 0) return [];
-
     const { data: users, error } = await this.supabase
       .from(TABLES.User)
       .select('*')
       .in('id', userIds)
       .eq('is_deleted', false);
-
     if (error) {
       logger.error('Error fetching users by IDs:', error);
       return [];
@@ -27,7 +25,6 @@ export class SupabaseApiUserStudentLists extends SupabaseApiUserLookups {
 
     return users || [];
   }
-
   async getStudentInfoBySchoolId(
     schoolId: string,
     page: number = 1,
@@ -39,11 +36,9 @@ export class SupabaseApiUserStudentLists extends SupabaseApiUserLookups {
       logger.warn('Supabase not initialized.');
       return { data: [], total: 0 };
     }
-    // Empty program class scopes should return an empty page without querying.
     if (!classId && classIds && classIds.length === 0) {
       return { data: [], total: 0 };
     }
-
     const offset = (page - 1) * limit;
 
     const normalizedClassId =
@@ -56,19 +51,14 @@ export class SupabaseApiUserStudentLists extends SupabaseApiUserLookups {
             .map((classIdItem) => String(classIdItem).trim())
             .filter((classIdItem) => classIdItem.length > 0)
         : undefined;
-
     if (!normalizedClassId && classIds && normalizedClassIds?.length === 0) {
       return { data: [], total: 0 };
     }
-
-    // Query classes first and filter class_user by class_id list.
-    // This avoids expensive class_user -> class join scans that can timeout.
-    let schoolClassQuery = this.supabase // fetch classes for the school
+    let schoolClassQuery = this.supabase
       .from(TABLES.Class)
       .select('id, name')
       .eq('school_id', schoolId)
       .eq('is_deleted', false);
-
     if (normalizedClassId) {
       schoolClassQuery = schoolClassQuery.eq('id', normalizedClassId);
     } else if (normalizedClassIds && normalizedClassIds.length > 0) {
@@ -87,7 +77,7 @@ export class SupabaseApiUserStudentLists extends SupabaseApiUserLookups {
     }
 
     const classMap = new Map<string, string>(
-      (schoolClasses || []).map((c) => [String(c.id), String(c.name || '')]), // store clsId and clsName in a map of that particular school
+      (schoolClasses || []).map((c) => [String(c.id), String(c.name || '')]),
     );
     const allowedClassIds = normalizedClassId
       ? classMap.has(normalizedClassId)
@@ -95,7 +85,7 @@ export class SupabaseApiUserStudentLists extends SupabaseApiUserLookups {
         : []
       : normalizedClassIds && normalizedClassIds.length > 0
         ? normalizedClassIds.filter((classIdItem) => classMap.has(classIdItem))
-        : Array.from(classMap.keys()); // if classId is provided, use it only if it's valid for the school; otherwise use all class IDs for the school
+        : Array.from(classMap.keys());
 
     if (allowedClassIds.length === 0) {
       return { data: [], total: 0 };
@@ -144,10 +134,8 @@ export class SupabaseApiUserStudentLists extends SupabaseApiUserLookups {
       .order('name', { ascending: true, foreignTable: TABLES.User })
       .order('id', { ascending: true, foreignTable: TABLES.User })
       .range(offset, offset + limit - 1);
-
     const totalStudents =
       typeof totalStudentsRaw === 'number' ? totalStudentsRaw : 0;
-
     if (pagedStudentsError) {
       logger.error(
         'Error fetching paged students for school:',
@@ -274,7 +262,6 @@ export class SupabaseApiUserStudentLists extends SupabaseApiUserLookups {
           if (!sid || !parent) return;
 
           const currentParents = parentsByStudentId.get(sid) ?? [];
-          // Deduplicate by contact values to keep merged contacts clean.
           const alreadyAdded = currentParents.some(
             (existingParent) =>
               (existingParent.id && existingParent.id === parent.id) ||
@@ -316,7 +303,6 @@ export class SupabaseApiUserStudentLists extends SupabaseApiUserLookups {
           classSection: section,
           parent,
           parents,
-          // Needed by student detail flows that rely on class id/name shape.
           classWithidname: {
             id: classIdValue,
             class_name: className,
@@ -354,6 +340,7 @@ export class SupabaseApiUserStudentLists extends SupabaseApiUserLookups {
       user:user_id (
         *,
         parent_links:parent_user!student_id (
+          is_deleted,
           parent:parent_id (
             *
           )
@@ -364,7 +351,7 @@ export class SupabaseApiUserStudentLists extends SupabaseApiUserLookups {
       )
       .eq('role', 'student')
       .eq('is_deleted', false)
-      .eq('class_id', classId); // Filter by classId
+      .eq('class_id', classId);
 
     if (excludeStudentId) {
       query = query.neq('user_id', excludeStudentId);
@@ -450,9 +437,11 @@ export class SupabaseApiUserStudentLists extends SupabaseApiUserLookups {
       return { user: null, parents: [] };
     }
     const parentLinks = (data.parent_links ?? []) as object[] as Array<{
+      is_deleted?: boolean | null;
       parent?: TableTypes<'user'> | null;
     }>;
     const parents = parentLinks
+      .filter((link) => link.is_deleted !== true)
       .map((link) => link.parent)
       .filter((parent): parent is TableTypes<'user'> => Boolean(parent));
 
@@ -506,5 +495,106 @@ export class SupabaseApiUserStudentLists extends SupabaseApiUserLookups {
     }
 
     return data.map((row: any) => row.parent).filter(Boolean);
+  }
+
+  async removeParentPhoneFromStudent(
+    studentId: string,
+    parentId: string,
+    classId: string,
+  ): Promise<void> {
+    if (!this.supabase) throw new Error('Supabase is not initialized.');
+
+    const now = new Date().toISOString();
+    const { data: activeLinks, error: linkFetchError } = await this.supabase
+      .from('parent_user')
+      .select('id')
+      .eq('student_id', studentId)
+      .eq('parent_id', parentId)
+      .eq('is_deleted', false);
+
+    if (linkFetchError) {
+      throw new Error(
+        `Failed to find parent-student link: ${linkFetchError.message}`,
+      );
+    }
+    if (!activeLinks?.length) {
+      throw new Error(
+        'The selected phone number is no longer linked to this student.',
+      );
+    }
+
+    const { data: studentParentLinks, error: studentLinksError } =
+      await this.supabase
+        .from('parent_user')
+        .select('id')
+        .eq('student_id', studentId)
+        .eq('is_deleted', false);
+    if (studentLinksError) throw studentLinksError;
+    if ((studentParentLinks ?? []).length <= 1) {
+      throw new Error(
+        'At least one parent phone number must remain connected to the student.',
+      );
+    }
+
+    const { error: parentLinkError } = await this.supabase
+      .from('parent_user')
+      .update({ is_deleted: true, updated_at: now })
+      .eq('student_id', studentId)
+      .eq('parent_id', parentId)
+      .eq('is_deleted', false);
+    if (parentLinkError) {
+      throw new Error(
+        `Failed to remove parent phone number: ${parentLinkError.message}`,
+      );
+    }
+
+    const { data: otherLinks, error: otherLinksError } = await this.supabase
+      .from('parent_user')
+      .select('student_id')
+      .eq('parent_id', parentId)
+      .eq('is_deleted', false)
+      .neq('student_id', studentId);
+    if (otherLinksError) {
+      throw new Error(
+        `Failed to check other student links: ${otherLinksError.message}`,
+      );
+    }
+
+    const otherStudentIds = Array.from(
+      new Set(
+        (otherLinks ?? []).map((link) => link.student_id).filter(Boolean),
+      ),
+    );
+    let hasOtherStudentInClass = false;
+    if (otherStudentIds.length > 0) {
+      const { data: classLinks, error: classLinksError } = await this.supabase
+        .from('class_user')
+        .select('id')
+        .eq('class_id', classId)
+        .eq('role', 'student')
+        .eq('is_deleted', false)
+        .in('user_id', otherStudentIds);
+      if (classLinksError) {
+        throw new Error(
+          `Failed to check parent class links: ${classLinksError.message}`,
+        );
+      }
+      hasOtherStudentInClass = Boolean(classLinks?.length);
+    }
+
+    if (!hasOtherStudentInClass) {
+      const { error: parentClassLinkError } = await this.supabase
+        .from('class_user')
+        .update({ is_deleted: true, updated_at: now })
+        .eq('class_id', classId)
+        .eq('user_id', parentId)
+        .eq('role', 'parent')
+        .eq('is_deleted', false);
+      if (parentClassLinkError) {
+        throw new Error(
+          `Failed to remove parent class link: ${parentClassLinkError.message}`,
+        );
+      }
+    }
   }
 }

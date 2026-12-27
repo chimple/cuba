@@ -9,9 +9,6 @@ import {
   StudentInfo,
 } from '../../../common/constants';
 import logger from '../../../utility/logger';
-import { normalizePhone10 } from '../../pages/NewUserPageOps';
-import verifiedIcon from '../../assets/icons/verifiedicon.svg';
-import ErrorIcon from '../../assets/icons/erroricon.svg';
 import DeleteIcon from '../../assets/icons/deleteicon.svg';
 import type { MessageConfig } from './FormCard';
 import type { DisplayStudent } from './SchoolStudents.types';
@@ -24,6 +21,15 @@ import {
   DUPLICATE_STUDENT_PROFILE_MESSAGE,
   parseStudentProfileContact,
 } from '../../utils/studentProfileContact';
+import { mergeExistingStudent } from './mergeExistingStudent';
+import { mergeStudentRecords } from './mergeStudentRecords';
+
+const normalizePhoneKey = (value: unknown): string => {
+  const digits = String(value ?? '').replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+  return digits;
+};
 
 type UseSchoolStudentActionsParams = {
   api: any;
@@ -53,6 +59,9 @@ export const useSchoolStudentActions = ({
   const [openPopup, setOpenPopup] = useState(false);
   const [isAddStudentModalOpen, setIsAddStudentModalOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<MessageConfig | undefined>();
+  const [editErrorMessage, setEditErrorMessage] = useState<
+    MessageConfig | undefined
+  >();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [studentData, setStudentData] = useState<StudentInfo>();
   const [studentStatus, setStudentStatus] =
@@ -69,7 +78,6 @@ export const useSchoolStudentActions = ({
     useState<StudentInfo | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isMergingStudent, setIsMergingStudent] = useState(false);
-  const [showSuccessPopup, setShowSuccessPopup] = useState(false);
   const [studentProfileContact, setStudentProfileContact] = useState('');
   const [studentProfileClassId, setStudentProfileClassId] = useState('');
   const [selectedExistingStudentId, setSelectedExistingStudentId] = useState<
@@ -84,6 +92,10 @@ export const useSchoolStudentActions = ({
     text: '',
     autoCloseSeconds: 0,
   });
+
+  useEffect(() => {
+    if (isEditStudentModalOpen) setEditErrorMessage(undefined);
+  }, [isEditStudentModalOpen]);
 
   const getRandomAvatar = () => {
     if (AVATARS.length === 0) return '';
@@ -128,6 +140,8 @@ export const useSchoolStudentActions = ({
   const handleEditSubmit = async (values: Record<string, string>) => {
     if (!editStudentData) return;
 
+    setEditErrorMessage(undefined);
+
     const user = editStudentData.user;
     const selectedClassId = String(values.classAndSection ?? '').trim();
     const selectedConnectivity = values.studentConnectivity || null;
@@ -167,18 +181,88 @@ export const useSchoolStudentActions = ({
       user.language_id || user.language_id!,
     ] as const;
 
-    await api.updateStudentFromSchoolMode(
-      ...baseArgs,
-      user.student_id || user.student_id!,
-      selectedClassId,
-      normalizePhone10(values.phone),
-      selectedConnectivity,
-      connectivityOnly,
-    );
+    try {
+      await api.updateStudentFromSchoolMode(
+        ...baseArgs,
+        user.student_id || user.student_id!,
+        selectedClassId,
+        undefined,
+        selectedConnectivity,
+        connectivityOnly,
+      );
 
-    setIsEditStudentModalOpen(false);
-    fetchStudents(debouncedSearchTerm);
+      const existingPhoneKeys = new Set(
+        (editStudentData.parents ?? [])
+          .map((parent) => normalizePhoneKey(parent.phone))
+          .filter((phone) => phone.length === 10),
+      );
+      const addedPhones = Array.from(
+        new Set(
+          String(values.phone ?? '')
+            .split('/')
+            .map((value) => normalizePhoneKey(value))
+            .filter(
+              (phone) => phone.length === 10 && !existingPhoneKeys.has(phone),
+            ),
+        ),
+      );
+      for (const phone of addedPhones) {
+        await api.linkParentContactToStudent(user.id, selectedClassId, phone);
+      }
+
+      const submittedPhoneKeys = new Set(
+        String(values.phone ?? '')
+          .split('/')
+          .map((value) => normalizePhoneKey(value))
+          .filter(Boolean),
+      );
+      const removedParents = (editStudentData.parents ?? []).filter(
+        (parent) =>
+          Boolean(parent.id) &&
+          Boolean(normalizePhoneKey(parent.phone)) &&
+          !submittedPhoneKeys.has(normalizePhoneKey(parent.phone)),
+      );
+
+      for (const parent of removedParents) {
+        await api.removeParentPhoneFromStudent(
+          user.id,
+          parent.id,
+          selectedClassId,
+        );
+      }
+
+      setIsEditStudentModalOpen(false);
+      await fetchStudents(debouncedSearchTerm);
+    } catch (error) {
+      logger.error('Failed to update student details:', error);
+      setEditErrorMessage({
+        text:
+          error instanceof Error
+            ? error.message
+            : 'Failed to update student details.',
+        type: 'error',
+      });
+    }
   };
+
+  const handleMergeExistingStudent = (
+    sourceStudentId: string,
+    newPhones: string[] = [],
+  ): Promise<void> =>
+    mergeExistingStudent(
+      {
+        api,
+        editStudentData,
+        schoolId,
+        debouncedSearchTerm,
+        fetchStudents,
+        setEditErrorMessage,
+        setIsEditStudentModalOpen,
+        setIsMergingStudent,
+      },
+      sourceStudentId,
+      newPhones,
+    );
 
   const handleCloseAddStudentModal = useCallback(() => {
     modalSession.current += 1;
@@ -442,76 +526,35 @@ export const useSchoolStudentActions = ({
     }
   };
 
-  async function handleMergeStudents(student: any): Promise<void> {
-    try {
-      if (!mergePrimaryStudent) return;
-      const oldId = student?.user?.id;
-      const newId = mergePrimaryStudent.id;
-      const fromName = student?.user?.fullName || student?.user?.name;
-      const toName = mergePrimaryStudent.name;
-      if (!oldId || !newId) {
-        logger.error('Invalid student IDs');
-        return;
-      }
-      if (oldId === newId) {
-        logger.error('Cannot merge same student');
-        return;
-      }
-
-      setIsMergingStudent(true);
-      const mergeResult = await api.mergeStudentRequest(oldId, newId);
-      if (mergeResult.success) {
-        const mergeMessage = t(
-          "{{fromName}}\nhas been merged into {{toName}}'s profile",
-          { fromName: fromName ?? '', toName: toName ?? '' },
-        );
-        setPopup({
-          open: true,
-          image: verifiedIcon,
-          heading: 'Successfully Merged',
-          text: mergeMessage,
-          autoCloseSeconds: 5,
-        });
-        invalidateStudentListCache();
-        await fetchStudents(debouncedSearchTerm);
-      } else {
-        setPopup({
-          open: true,
-          image: ErrorIcon,
-          heading: 'Something went wrong',
-          text: mergeResult.message || t('Failed to merge student profile.'),
-          autoCloseSeconds: 5,
-        });
-      }
-      setShowSuccessPopup(true);
-      setIsMergeStudentModalOpen(false);
-      setMergePrimaryStudent(null);
-    } catch (error: any) {
-      logger.error('Merge failed:', error);
-      setPopup({
-        open: true,
-        image: ErrorIcon,
-        heading: 'Something went wrong',
-        text: error?.message || t('Unexpected error while merging.'),
-        autoCloseSeconds: 5,
-      });
-      setShowSuccessPopup(true);
-      setIsMergeStudentModalOpen(false);
-      setMergePrimaryStudent(null);
-    } finally {
-      setIsMergingStudent(false);
-    }
-  }
+  const handleMergeStudents = (student: {
+    user?: { id?: string; fullName?: string; name?: string };
+  }): Promise<void> =>
+    mergeStudentRecords(
+      {
+        api,
+        mergePrimaryStudent,
+        setIsMergingStudent,
+        setPopup,
+        invalidateStudentListCache,
+        fetchStudents,
+        debouncedSearchTerm,
+        setIsMergeStudentModalOpen,
+        setMergePrimaryStudent,
+      },
+      student,
+    );
 
   return {
     deleteTargetStudent,
     editStudentData,
     errorMessage,
+    editErrorMessage,
     handleAddNewStudent,
     handleAddStudentFieldChange,
     handleCloseAddStudentModal,
     handleConfirmDelete,
     handleEditSubmit,
+    handleMergeExistingStudent,
     handleInteractClick,
     handleMergeStudents,
     handleLinkExistingStudent,
@@ -534,7 +577,6 @@ export const useSchoolStudentActions = ({
     setMergePrimaryStudent,
     setOpenPopup,
     setPopup,
-    showSuccessPopup,
     studentData,
     studentStatus,
     studentProfileClassId,

@@ -170,4 +170,16 @@ export class SqliteApiProgramClassManagement extends SqliteApiProgramDiscovery {
       contact,
     );
   }
+
+  public async linkParentContactToStudent(
+    studentId: string,
+    classId: string,
+    contact: string,
+  ): Promise<void> {
+    return this._serverApi.linkParentContactToStudent(
+      studentId,
+      classId,
+      contact,
+    );
+  }
 }

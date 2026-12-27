@@ -2,6 +2,27 @@ import logger from '../../../utility/logger';
 import { SqliteApiUserStudentLists } from './SqliteApi.user.studentLists';
 
 export class SqliteApiUserStudentMerge extends SqliteApiUserStudentLists {
+  async recordStudentMergeHistory(params: {
+    sourceStudentId: string;
+    targetStudentId: string;
+    schoolId?: string | null;
+    classId?: string | null;
+    mergeSource?: string | null;
+  }): Promise<void> {
+    return this._serverApi.recordStudentMergeHistory(params);
+  }
+
+  async validateStudentMergeProfileLimit(
+    sourceStudentId: string,
+    targetStudentId: string,
+    additionalContacts: string[] = [],
+  ): Promise<void> {
+    return this._serverApi.validateStudentMergeProfileLimit(
+      sourceStudentId,
+      targetStudentId,
+      additionalContacts,
+    );
+  }
   [key: string]: any;
   async mergeStudentRequest(
     existingStudentId: string,

@@ -11,6 +11,7 @@ type Props = {
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
   message?: MessageConfig | string;
   disabled: boolean;
+  submitDisabled?: boolean;
   isEditMode: boolean;
   isDirty: boolean;
   onFieldChange: (name: string, value: string, dialCode?: string) => void;
@@ -23,6 +24,7 @@ type Props = {
   id?: string;
   className?: string;
   'data-trackable-id'?: string;
+  onRequestPhoneRemoval?: (phone: string, onConfirm: () => void) => void;
 };
 
 export const FormCardContent = ({
@@ -33,6 +35,7 @@ export const FormCardContent = ({
   onSubmit,
   message,
   disabled,
+  submitDisabled = false,
   isEditMode,
   isDirty,
   onFieldChange,
@@ -45,6 +48,7 @@ export const FormCardContent = ({
   id,
   className,
   'data-trackable-id': dataTrackableId,
+  onRequestPhoneRemoval,
 }: Props) => {
   const idPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const getId = (name: string): string => `${name}-${idPrefix}`;
@@ -120,59 +124,65 @@ export const FormCardContent = ({
           onSubmit={onSubmit}
           className="formcard-modal-body"
         >
-          <div id={getId('formcard-form-grid')} className="formcard-form-grid">
-            {visibleFields.map((field, index) => (
-              <React.Fragment key={field.name}>
-                <div
-                  id={getId(`formcard-form-group-${field.name}`)}
-                  className={getFieldClassName(field)}
-                >
-                  {field.kind !== 'contact' && (
-                    <label
-                      id={getId(`formcard-label-${field.name}`)}
-                      htmlFor={field.name}
-                      className="formcard-label"
-                    >
-                      {t(field.label)}
-                      {field.required && (
-                        <span
-                          id={getId(`formcard-required-${field.name}`)}
-                          className="formcard-required"
-                        >
-                          {' '}
-                          *
-                        </span>
-                      )}
-                    </label>
-                  )}
-                  <FormCardField
-                    field={field}
-                    handleChange={onFieldChange}
-                    openSelect={openSelect}
-                    setOpenSelect={setOpenSelect}
-                    values={values}
-                  />
-                </div>
-                {index === childrenAfterFieldIndex && children}
-              </React.Fragment>
-            ))}
-          </div>
-          {childrenAfterFieldIndex < 0 && children}
-          {!hideProfileFields && firstFieldError && (
+          <div className="formcard-scroll-content">
             <div
-              id={getId('formcard-message-wrapper-first-field-error')}
-              className="formcard-message-wrapper"
+              id={getId('formcard-form-grid')}
+              className="formcard-form-grid"
             >
-              <div
-                id={getId('formcard-message-error-first-field-error')}
-                className="formcard-message formcard-message-error"
-                role="alert"
-              >
-                {t(firstFieldError)}
-              </div>
+              {visibleFields.map((field, index) => (
+                <React.Fragment key={field.name}>
+                  <div
+                    id={getId(`formcard-form-group-${field.name}`)}
+                    className={getFieldClassName(field)}
+                  >
+                    {field.kind !== 'contact' && (
+                      <label
+                        id={getId(`formcard-label-${field.name}`)}
+                        htmlFor={field.name}
+                        className="formcard-label"
+                      >
+                        {t(field.label)}
+                        {field.required && (
+                          <span
+                            id={getId(`formcard-required-${field.name}`)}
+                            className="formcard-required"
+                          >
+                            {' '}
+                            *
+                          </span>
+                        )}
+                      </label>
+                    )}
+                    <FormCardField
+                      field={field}
+                      handleChange={onFieldChange}
+                      openSelect={openSelect}
+                      setOpenSelect={setOpenSelect}
+                      values={values}
+                      onRequestPhoneRemoval={onRequestPhoneRemoval}
+                    />
+                  </div>
+                  {index === childrenAfterFieldIndex && children}
+                </React.Fragment>
+              ))}
             </div>
-          )}
-          {renderMessage()}
+            {childrenAfterFieldIndex < 0 && children}
+            {!hideProfileFields && firstFieldError && (
+              <div
+                id={getId('formcard-message-wrapper-first-field-error')}
+                className="formcard-message-wrapper"
+              >
+                <div
+                  id={getId('formcard-message-error-first-field-error')}
+                  className="formcard-message formcard-message-error"
+                  role="alert"
+                >
+                  {t(firstFieldError)}
+                </div>
+              </div>
+            )}
+            {renderMessage()}
+          </div>
           <div
             id={getId('formcard-modal-footer')}
             className="formcard-modal-footer"
@@ -189,7 +199,7 @@ export const FormCardContent = ({
               id={getId('formcard-btn-primary-submit')}
               type="submit"
               className="formcard-btn formcard-btn-primary"
-              disabled={disabled || (isEditMode && !isDirty)}
+              disabled={submitDisabled || disabled || (isEditMode && !isDirty)}
             >
               {submitLabel}
             </button>

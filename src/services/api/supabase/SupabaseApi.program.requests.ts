@@ -219,7 +219,9 @@ export class SupabaseApiProgramRequests extends SupabaseApiProgramActivityStats 
                 email,
                 phone,
                 gender,
-                student_id
+                student_id,
+                age,
+                student_connectivity
               )
             `,
             )
@@ -267,6 +269,8 @@ export class SupabaseApiProgramRequests extends SupabaseApiProgramActivityStats 
               phone?: string | null;
               gender?: string | null;
               student_id?: string | null;
+              age?: number | null;
+              student_connectivity?: string | null;
             };
           };
           let parentLinkedStudents: StudentSearchRow[] = [];
@@ -362,7 +366,9 @@ export class SupabaseApiProgramRequests extends SupabaseApiProgramActivityStats 
                     email,
                     phone,
                     gender,
-                    student_id
+                    student_id,
+                    age,
+                    student_connectivity
                   )
                 `,
                 )

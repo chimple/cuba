@@ -62,6 +62,32 @@ export interface ServiceApiOpsUsers {
     },
   ): Promise<TableTypes<'user'>[]>;
 
+  removeParentPhoneFromStudent?(
+    studentId: string,
+    parentId: string,
+    classId: string,
+  ): Promise<void>;
+
+  linkParentContactToStudent(
+    studentId: string,
+    classId: string,
+    contact: string,
+  ): Promise<void>;
+
+  recordStudentMergeHistory(params: {
+    sourceStudentId: string;
+    targetStudentId: string;
+    schoolId?: string | null;
+    classId?: string | null;
+    mergeSource?: string | null;
+  }): Promise<void>;
+
+  validateStudentMergeProfileLimit(
+    sourceStudentId: string,
+    targetStudentId: string,
+    additionalContacts?: string[],
+  ): Promise<void>;
+
   mergeStudentRequest(
     existingStudentId: string,
     newStudentId: string,

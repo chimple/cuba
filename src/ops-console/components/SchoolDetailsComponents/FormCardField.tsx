@@ -1,4 +1,3 @@
-import React from 'react';
 import CheckIcon from '@mui/icons-material/Check';
 import { t } from 'i18next';
 import type { FieldConfig } from './FormCard';
@@ -7,12 +6,14 @@ import {
   FormCardPhoneInput,
 } from './FormCardContactField';
 import { FormCardSelectField } from './FormCardSelectField';
+import EditableContactChips from './EditableContactChips';
 type FormCardFieldProps = {
   field: FieldConfig;
   handleChange: (name: string, value: string, dialCode?: string) => void;
   openSelect: string | null;
   setOpenSelect: (name: string | null) => void;
   values: Record<string, string>;
+  onRequestPhoneRemoval?: (phone: string, onConfirm: () => void) => void;
 };
 export const FormCardField = ({
   field,
@@ -20,6 +21,7 @@ export const FormCardField = ({
   openSelect,
   setOpenSelect,
   values,
+  onRequestPhoneRemoval,
 }: FormCardFieldProps) => {
   const commonInputProps = {
     id: field.name,
@@ -56,22 +58,13 @@ export const FormCardField = ({
     );
   }
   if (field.kind === 'chips') {
-    const chips = (values[field.name] ?? '')
-      .split('/')
-      .map((value) => value.trim())
-      .filter(Boolean);
     return (
-      <div className="formcard-chip-list" id={field.name}>
-        {chips.map((chip, index) => (
-          <span
-            key={`${chip}-${index}`}
-            className="formcard-value-chip"
-            title={chip}
-          >
-            {chip}
-          </span>
-        ))}
-      </div>
+      <EditableContactChips
+        field={field}
+        value={values[field.name] ?? ''}
+        handleChange={handleChange}
+        onRequestPhoneRemoval={onRequestPhoneRemoval}
+      />
     );
   }
   if (field.kind !== 'select') {

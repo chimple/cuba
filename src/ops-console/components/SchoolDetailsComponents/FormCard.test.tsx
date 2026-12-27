@@ -185,6 +185,9 @@ describe('FormCard', () => {
     render(
       <FormCard
         open={true}
+        id="formcard-class-select-test"
+        className="formcard-class-select-test"
+        data-trackable-id="formcard-class-select-test"
         title="Edit Student Details"
         submitLabel="Save Changes"
         fields={[
@@ -220,6 +223,9 @@ describe('FormCard', () => {
     render(
       <FormCard
         open={true}
+        id="formcard-phone-chip-test"
+        className="formcard-phone-chip-test"
+        data-trackable-id="formcard-phone-chip-test"
         title="Edit Student Details"
         submitLabel="Save Changes"
         fields={[
@@ -237,7 +243,7 @@ describe('FormCard', () => {
       />,
     );
 
-    const phoneInput = screen.getByLabelText(/Phone Number/i);
+    const phoneInput = screen.getAllByLabelText(/Phone Number/i).at(-1)!;
     fireEvent.change(phoneInput, { target: { value: '+9112345678' } });
     await user.click(screen.getByRole('button', { name: 'Save Changes' }));
 
@@ -250,5 +256,31 @@ describe('FormCard', () => {
     await user.click(screen.getByRole('button', { name: 'Save Changes' }));
 
     expect(onSubmit).toHaveBeenCalledWith({ phone: '9198765432' });
+  });
+
+  it('creates a phone chip with Enter without submitting the form', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <FormCard
+        open={true}
+        id="formcard-phone-chip-test"
+        className="formcard-phone-chip-test"
+        data-trackable-id="formcard-phone-chip-test"
+        title="Edit Student Details"
+        submitLabel="Save Changes"
+        fields={[{ name: 'phone', label: 'Phone Number', kind: 'chips' }]}
+        initialValues={{ phone: '+91 1234567890' }}
+        onClose={onClose}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    const phoneInput = screen.getAllByLabelText(/Phone Number/i).at(-1)!;
+    await user.type(phoneInput, '9876543210{Enter}');
+
+    expect(screen.getByText('+91 9876543210')).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(phoneInput).toHaveFocus();
   });
 });

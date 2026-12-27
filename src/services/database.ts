@@ -8524,7 +8524,8 @@ export type Database = {
         | 'blank_screen_issue'
         | 'app_uninstalled'
         | 'no_recharge'
-        | 'no_internet_recharge';
+        | 'no_internet_recharge'
+        | 'dropout';
       student_performance_metric:
         | 'grey_band'
         | 'red_band'

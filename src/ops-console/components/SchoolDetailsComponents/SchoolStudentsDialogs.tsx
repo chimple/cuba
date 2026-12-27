@@ -1,33 +1,20 @@
 import React from 'react';
 import {
-  Box,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  IconButton,
-  Typography,
-} from '@mui/material';
-import CloseIcon from '@mui/icons-material/Close';
-import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
-import { t } from 'i18next';
-import {
   ContactTarget,
   EnumType,
   StudentInfo,
 } from '../../../common/constants';
 import FcInteractPopUp from '../fcInteractComponents/FcInteractPopUp';
 import OpsGenericPopup from '../../common/OpsGenericPopup';
-import FormCard, { FieldConfig, MessageConfig } from './FormCard';
 import CardListModal from './CardListModal';
-import {
-  formatIndianStudentPhone,
-  getStudentContactEntries,
-} from '../../utils/studentContactNumbers';
 import type { DisplayStudent } from './SchoolStudents.types';
-import ExistingStudentProfiles from './ExistingStudentProfiles';
+import type { FieldConfig, MessageConfig } from './FormCard';
 import type { ProfileSearchApi } from './useExistingStudentProfiles';
+import StudentConfirmationDialog, {
+  ConfirmationState,
+} from './StudentConfirmationDialog';
+import StudentDeleteDialog from './StudentDeleteDialog';
+import SchoolStudentProfileForms from './SchoolStudentProfileForms';
 
 type PopupState = {
   open: boolean;
@@ -45,11 +32,16 @@ type SchoolStudentsDialogsProps = {
   editStudentData: StudentInfo | null;
   editStudentFields: FieldConfig[];
   errorMessage?: MessageConfig;
+  editErrorMessage?: MessageConfig;
   handleCloseAddStudentModal: () => void;
   handleAddStudentFieldChange: (name: string, value: string) => void;
   handleSelectExistingStudent: (studentId: string | null) => void;
   handleConfirmDelete: () => void;
   handleEditSubmit: (values: Record<string, string>) => void;
+  handleMergeExistingStudent: (
+    sourceStudentId: string,
+    newPhones?: string[],
+  ) => Promise<void>;
   handleMergeStudents: (student: any) => Promise<void>;
   handleLinkExistingStudent: (
     studentId: string,
@@ -92,10 +84,12 @@ export const SchoolStudentsDialogs = ({
   editStudentData,
   editStudentFields,
   errorMessage,
+  editErrorMessage,
   handleAddStudentFieldChange,
   handleCloseAddStudentModal,
   handleConfirmDelete,
   handleEditSubmit,
+  handleMergeExistingStudent,
   handleSelectExistingStudent,
   handleMergeStudents,
   handleLinkExistingStudent,
@@ -126,212 +120,98 @@ export const SchoolStudentsDialogs = ({
   studentProfileClassId,
   studentProfileContact,
   selectedExistingStudentId,
-}: SchoolStudentsDialogsProps) => (
-  <>
-    <OpsGenericPopup
-      isOpen={popup.open}
-      imageSrc={popup.image}
-      heading={popup.heading}
-      text={popup.text}
-      autoCloseSeconds={5}
-      onClose={() =>
-        setPopup((prev) => ({
-          ...prev,
-          open: false,
-        }))
-      }
-    />
-    <FormCard
-      open={isAddStudentModalOpen}
-      title={
-        !issTotal && currentClass
-          ? `${t('Add New Student')} - ${currentClass.name}`
-          : t('Add New Student')
-      }
-      submitLabel={
-        selectedExistingStudentId
-          ? t('Link to this class')
-          : isSubmitting
-            ? t('Adding...')
-            : t('Create New Profile')
-      }
-      fields={addStudentFields}
-      onClose={handleCloseAddStudentModal}
-      onSubmit={(values) => {
-        if (selectedExistingStudentId) {
-          void handleLinkExistingStudent(
-            selectedExistingStudentId,
-            studentProfileContact,
-          );
-          return;
+}: SchoolStudentsDialogsProps) => {
+  const [confirmation, setConfirmation] =
+    React.useState<ConfirmationState>(null);
+
+  const confirmMerge = (sourceStudentId: string, newPhones: string[]) => {
+    setConfirmation(null);
+    void handleMergeExistingStudent(sourceStudentId, newPhones);
+  };
+
+  return (
+    <>
+      <OpsGenericPopup
+        isOpen={popup.open}
+        imageSrc={popup.image}
+        heading={popup.heading}
+        text={popup.text}
+        autoCloseSeconds={5}
+        onClose={() =>
+          setPopup((prev) => ({
+            ...prev,
+            open: false,
+          }))
         }
-        handleSubmitAddStudentModal(values);
-      }}
-      onFieldChange={handleAddStudentFieldChange}
-      selectedExistingStudentId={selectedExistingStudentId}
-      message={errorMessage}
-      disabled={isSubmitting}
-    >
-      <ExistingStudentProfiles
+      />
+
+      <SchoolStudentProfileForms
         api={api}
-        classId={issTotal ? studentProfileClassId : currentClass?.id || ''}
-        contact={studentProfileContact}
-        disabled={isSubmitting}
-        selectedStudentId={selectedExistingStudentId}
-        onSelectStudent={handleSelectExistingStudent}
-        open={isAddStudentModalOpen}
+        addStudentFields={addStudentFields}
+        currentClass={currentClass}
+        editStudentData={editStudentData}
+        editStudentFields={editStudentFields}
+        errorMessage={errorMessage}
+        editErrorMessage={editErrorMessage}
+        handleCloseAddStudentModal={handleCloseAddStudentModal}
+        handleAddStudentFieldChange={handleAddStudentFieldChange}
+        handleEditSubmit={handleEditSubmit}
+        handleLinkExistingStudent={handleLinkExistingStudent}
+        handleSubmitAddStudentModal={handleSubmitAddStudentModal}
+        handleMergeExistingStudent={handleMergeExistingStudent}
+        handleSelectExistingStudent={handleSelectExistingStudent}
+        isAddStudentModalOpen={isAddStudentModalOpen}
+        isEditStudentModalOpen={isEditStudentModalOpen}
+        isSubmitting={isSubmitting}
+        issTotal={issTotal}
+        selectedExistingStudentId={selectedExistingStudentId}
+        studentProfileClassId={studentProfileClassId}
+        studentProfileContact={studentProfileContact}
+        setEditStudentData={setEditStudentData}
+        setIsEditStudentModalOpen={setIsEditStudentModalOpen}
+        onRequestConfirmation={setConfirmation}
       />
-    </FormCard>
-    <FormCard
-      open={isEditStudentModalOpen}
-      title={t('Edit Student Details')}
-      submitLabel={t('Save Changes')}
-      fields={editStudentFields}
-      initialValues={{
-        studentName: editStudentData?.user?.name ?? '',
-        gender: editStudentData?.user?.gender ?? '',
-        ageGroup: String(editStudentData?.user?.age ?? ''),
-        studentID: editStudentData?.user?.student_id ?? '',
-        classAndSection: String(editStudentData?.classWithidname?.id ?? ''),
-        phone: getStudentContactEntries(editStudentData)
-          .map((contact) =>
-            contact.type === 'phone'
-              ? formatIndianStudentPhone(contact.value)
-              : contact.value,
-          )
-          .join(' / '),
-        studentConnectivity: editStudentData?.user?.student_connectivity ?? '',
-      }}
-      onClose={() => {
-        setIsEditStudentModalOpen(false);
-        setEditStudentData(null);
-      }}
-      onSubmit={handleEditSubmit}
-    />
-    <CardListModal
-      open={isMergeStudentModalOpen}
-      schoolId={schoolId}
-      classId={mergeModalClassId}
-      primaryStudentId={mergePrimaryStudent?.id}
-      onClose={() => {
-        setIsMergeStudentModalOpen(false);
-        setMergePrimaryStudent(null);
-      }}
-      onSubmit={handleMergeStudents}
-      isSubmitting={isMergingStudent}
-    />
 
-    <Dialog
-      open={isDeleteModalOpen}
-      onClose={() => setIsDeleteModalOpen(false)}
-      maxWidth="xs"
-      fullWidth
-      PaperProps={{ sx: { borderRadius: '12px', padding: 1 } }}
-    >
-      <DialogTitle
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          fontWeight: 600,
-          fontSize: '18px',
-        }}
-      >
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <ErrorOutlineIcon sx={{ color: '#dc2626', fontSize: 20 }} />
-          {t('Delete Student?')}
-        </Box>
-
-        <IconButton size="small" onClick={() => setIsDeleteModalOpen(false)}>
-          <CloseIcon fontSize="small" />
-        </IconButton>
-      </DialogTitle>
-
-      <DialogContent sx={{ pt: 0, textAlign: 'left' }}>
-        <Typography
-          variant="body2"
-          sx={{ mb: 2, color: '#4B5563', textAlign: 'left', width: '100%' }}
-        >
-          {t(
-            "You're about to permanently delete {{name}}'s record. This action cannot be undone.",
-            { name: deleteTargetStudent?.user?.name ?? '' },
-          )}
-        </Typography>
-        {deleteTargetStudent && (
-          <Box
-            sx={{
-              background: '#F9FAFB',
-              borderRadius: '8px',
-              padding: '12px',
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr 1fr 1fr',
-              gap: 1,
-              fontSize: 14,
-              border: '1px solid #E5E7EB',
-            }}
-          >
-            <Typography>
-              {deleteTargetStudent.user.student_id ?? 'N/A'}
-            </Typography>
-            <Typography>{deleteTargetStudent.user.name}</Typography>
-            <Typography>{deleteTargetStudent.user.gender}</Typography>
-            <Typography>
-              {deleteTargetStudent.parent?.phone ||
-                deleteTargetStudent.parent?.email ||
-                'N/A'}
-            </Typography>
-          </Box>
-        )}
-
-        <Box
-          sx={{
-            mt: 2,
-            background: '#FEE2E2',
-            color: '#B91C1C',
-            borderRadius: '6px',
-            padding: '10px',
-            fontSize: '13px',
-            border: '1px solid #FECACA',
-          }}
-        >
-          {t('This cannot be reversed. Please be certain.')}
-        </Box>
-      </DialogContent>
-
-      <DialogActions sx={{ px: 3, pb: 2 }}>
-        <Button
-          variant="outlined"
-          onClick={() => setIsDeleteModalOpen(false)}
-          sx={{
-            textTransform: 'none',
-            borderRadius: '6px',
-            color: 'black',
-            borderColor: '#807c7b5b',
-          }}
-        >
-          {t('Cancel')}
-        </Button>
-
-        <Button
-          variant="contained"
-          color="error"
-          onClick={handleConfirmDelete}
-          disabled={isDeleting}
-          sx={{ textTransform: 'none', borderRadius: '6px', fontWeight: 500 }}
-        >
-          {isDeleting ? t('Deleting...') : t('Delete Student')}
-        </Button>
-      </DialogActions>
-    </Dialog>
-
-    {openPopup && studentData && (
-      <FcInteractPopUp
-        studentData={studentData}
+      <CardListModal
+        open={isMergeStudentModalOpen}
         schoolId={schoolId}
-        status={studentStatus}
-        onClose={() => setOpenPopup(false)}
-        initialUserType={ContactTarget.STUDENT}
+        classId={mergeModalClassId}
+        primaryStudentId={mergePrimaryStudent?.id}
+        onClose={() => {
+          setIsMergeStudentModalOpen(false);
+          setMergePrimaryStudent(null);
+        }}
+        onSubmit={handleMergeStudents}
+        isSubmitting={isMergingStudent}
       />
-    )}
-  </>
-);
+
+      <StudentConfirmationDialog
+        confirmation={confirmation}
+        isMergingStudent={isMergingStudent}
+        onClose={() => setConfirmation(null)}
+        onConfirmMerge={confirmMerge}
+      />
+
+      <StudentDeleteDialog
+        open={isDeleteModalOpen}
+        student={deleteTargetStudent}
+        isDeleting={isDeleting}
+        onClose={() => {
+          setIsDeleteModalOpen(false);
+          setDeleteTargetStudent(null);
+        }}
+        onConfirm={handleConfirmDelete}
+      />
+
+      {openPopup && studentData && (
+        <FcInteractPopUp
+          studentData={studentData}
+          schoolId={schoolId}
+          status={studentStatus}
+          onClose={() => setOpenPopup(false)}
+          initialUserType={ContactTarget.STUDENT}
+        />
+      )}
+    </>
+  );
+};
