@@ -19,6 +19,19 @@
 .lido-enrollment-overlay--keyboard .join-class-parent-container--prompt {
   transform-origin: top center;
   padding-top: 16px;
+  height: var(--class-enrollment-visible-height);
+  overflow: hidden;
+}
+
+.lido-enrollment-overlay--keyboard
+  .join-class-parent-container--prompt
+  .assignment-join-class-container-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding-bottom: 12px;
 }
 
 .lido-enrollment-overlay--keyboard .join-class-parent-container--prompt h1 {
@@ -28,11 +41,11 @@
 .lido-enrollment-overlay--keyboard
   .join-class-parent-container--prompt
   .with-icon-input-wrapper {
-  margin-block: 16px;
+  margin-block: 12px;
 }
 
 .lido-enrollment-overlay--keyboard
   .join-class-parent-container--prompt
   .with-icon-input-wrapper:first-child {
-  margin-top: 16px;
+  margin-top: 12px;
 }

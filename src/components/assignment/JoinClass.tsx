@@ -3,7 +3,7 @@ import './JoinClass.css';
 import { TRACKABLE_IDS, getTrackableProps } from '../../analytics/trackable';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import AudioButton from '../common/AudioButton';
 import { normalizeAudioLanguageCode } from '../../utility/audioUtilHelpers';
 import { useClassEnrollmentVoiceoverEnabled } from './useClassEnrollmentVoiceoverEnabled';
@@ -16,6 +16,7 @@ import {
 
 type JoinClassProps = Parameters<typeof useJoinClass>[0] & {
   autoPlayVoiceover?: boolean;
+  keyboardOpen?: boolean;
   onClose?: () => void;
 };
 
@@ -59,7 +60,6 @@ const JoinClass = (props: JoinClassProps) => {
     props.prompt || props.notificationPrompt || hasEnrollmentVoiceover;
   const isHomeworkVoiceover =
     hasEnrollmentVoiceover && !props.prompt && !props.notificationPrompt;
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const shouldAutoPlay =
     props.prompt ||
     (props.notificationPrompt && props.autoPlayVoiceover !== false);
@@ -71,36 +71,25 @@ const JoinClass = (props: JoinClassProps) => {
   const languageCode = normalizeAudioLanguageCode(i18n?.language);
 
   useEffect(() => {
-    // Homework uses notificationPrompt but needs the same keyboard-aware
-    // positioning as the regular form. Keep the after-play prompt on its
-    // dedicated overlay layout.
-    if (isEnrollmentFlow && !props.notificationPrompt) return;
+    if (!props.notificationPrompt || !props.keyboardOpen) return;
     const container = containerRef.current;
-    const updateKeyboardState = () => {
-      const visualHeight = window.visualViewport?.height ?? window.innerHeight;
-      setKeyboardOpen(window.innerHeight - visualHeight > 100);
+    let visibilityTimer: number | undefined;
+    const keepFocusedFieldVisible = () => {
+      window.clearTimeout(visibilityTimer);
+      visibilityTimer = window.setTimeout(() => {
+        const focused = document.activeElement;
+        if (focused instanceof HTMLElement && container?.contains(focused)) {
+          focused.scrollIntoView?.({ block: 'nearest' });
+        }
+      }, 50);
     };
-    const handleFocusIn = () => {
-      // Focus precedes the visual-viewport resize on the first keyboard open.
-      // Apply the Homework position immediately instead of waiting for resize.
-      setKeyboardOpen(true);
-    };
-    updateKeyboardState();
-    container?.addEventListener('focusin', handleFocusIn);
-    const handleViewportResize = () => {
-      updateKeyboardState();
-    };
-    window.visualViewport?.addEventListener('resize', handleViewportResize);
-    window.addEventListener('resize', handleViewportResize);
+    keepFocusedFieldVisible();
+    container?.addEventListener('focusin', keepFocusedFieldVisible);
     return () => {
-      container?.removeEventListener('focusin', handleFocusIn);
-      window.visualViewport?.removeEventListener(
-        'resize',
-        handleViewportResize,
-      );
-      window.removeEventListener('resize', handleViewportResize);
+      window.clearTimeout(visibilityTimer);
+      container?.removeEventListener('focusin', keepFocusedFieldVisible);
     };
-  }, [containerRef, isEnrollmentFlow, props.notificationPrompt]);
+  }, [containerRef, props.keyboardOpen, props.notificationPrompt]);
   const playEnrollmentAudio = useClassEnrollmentAudio({
     enabled: hasEnrollmentVoiceover,
     autoPlay: Boolean(shouldAutoPlay),
@@ -122,7 +111,7 @@ const JoinClass = (props: JoinClassProps) => {
 
   return (
     <div
-      className={`join-class-parent-container${props.prompt ? ' join-class-parent-container--prompt' : ''}${props.notificationPrompt ? ' join-class-parent-container--notification' : ''}${isHomeworkVoiceover ? ' join-class-parent-container--homework-voiceover' : ''}${keyboardOpen ? ' join-class-parent-container--keyboard-open' : ''}`}
+      className={`join-class-parent-container${props.prompt ? ' join-class-parent-container--prompt' : ''}${props.notificationPrompt ? ' join-class-parent-container--notification' : ''}${isHomeworkVoiceover ? ' join-class-parent-container--homework-voiceover' : ''}${props.keyboardOpen ? ' join-class-parent-container--keyboard-open' : ''}`}
     >
       {joiningClass &&
         createPortal(
@@ -132,6 +121,7 @@ const JoinClass = (props: JoinClassProps) => {
           document.body,
         )}
       {props.prompt && !joiningClass && audioButton}
+      {props.notificationPrompt && !joiningClass && audioButton}
       {props.prompt && !joiningClass && (
         <button
           id="class-enrollment-prompt-close"
@@ -148,7 +138,8 @@ const JoinClass = (props: JoinClassProps) => {
       >
         {props.prompt && <h1>{t('Add your school!')}</h1>}
         <JoinClassHeading
-          audioButton={audioButton}
+          audioButton={props.notificationPrompt ? null : audioButton}
+          hasAudio={Boolean(audioButton)}
           homeworkVoiceover={isHomeworkVoiceover}
           notificationPrompt={props.notificationPrompt}
           subheading={subheading}
