@@ -3,6 +3,12 @@
   box-shadow: none !important;
 }
 
+div p {
+  margin: 0px;
+  color: var(--text-color);
+  text-align: center;
+}
+
 #home-page.home-page--homework {
   justify-content: flex-start;
 }

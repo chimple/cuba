@@ -154,7 +154,6 @@ export const usePathwayStructureController = () => {
     setCurrentCourse,
     setCurrentChapter,
     setIsRewardPathLoaded,
-    isRewardPathLoaded,
     checkAndUpdateReward,
   } = usePathwayData();
 
@@ -473,10 +472,10 @@ export const usePathwayStructureController = () => {
     setCurrentCourse,
     setCurrentChapter,
     setIsRewardPathLoaded,
-    isRewardPathLoaded,
     checkAndUpdateReward,
     onStickerPreviewReady: handleStickerPreviewReady,
     onPendingStickerPreviewDetected: handlePendingStickerPreviewDetected,
+    onPendingStickerPreviewPaused: clearPendingStickerPreviewTimer,
     onStickerCompletionReady: handleStickerCompletionReadyInternal,
     setPathwayLoading: handlePathwayLoadingChange,
   });

@@ -19,13 +19,13 @@ export interface UsePathwaySVGParams {
   setCurrentCourse: (course: any) => void;
   setCurrentChapter: (chapter: any) => void;
   setIsRewardPathLoaded: (b: boolean) => void;
-  isRewardPathLoaded: boolean;
   setPathwayLoading?: (isLoading: boolean) => void;
   onStickerPreviewReady: (
     data: StickerBookModalData,
     trigger: 'sticker_click' | 'pathway_completion_auto',
   ) => void;
   onPendingStickerPreviewDetected: () => void;
+  onPendingStickerPreviewPaused: () => void;
   onStickerCompletionReady: (data: StickerBookModalData) => void;
 }
 

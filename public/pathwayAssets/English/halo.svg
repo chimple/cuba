@@ -22,13 +22,14 @@
     }
   </style>
 
-  <!-- Glowing Circle -->
-  <circle class="halo" cx="50" cy="50" r="25" fill="#0019d6" filter="url(#blur)" />
-
-  <!-- Improved glow filter with expanded size -->
   <defs>
-    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%" filterUnits="userSpaceOnUse">
-      <feGaussianBlur in="SourceGraphic" stdDeviation="8" />
-    </filter>
+    <radialGradient id="halo-glow">
+      <stop offset="0%" stop-color="#0019d6" stop-opacity="1" />
+      <stop offset="37%" stop-color="#0019d6" stop-opacity="1" />
+      <stop offset="55%" stop-color="#0019d6" stop-opacity="0.92" />
+      <stop offset="72%" stop-color="#0019d6" stop-opacity="0.48" />
+      <stop offset="100%" stop-color="#0019d6" stop-opacity="0" />
+    </radialGradient>
   </defs>
+  <circle class="halo" cx="50" cy="50" r="35" fill="url(#halo-glow)" />
 </svg>
