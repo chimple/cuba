@@ -3,10 +3,109 @@ import logger from '../../../utility/logger';
 import { ServiceConfig } from '../../ServiceConfig';
 import { SupabaseApiUserStudentLists } from './SupabaseApi.user.studentLists';
 
+type StudentMergeHistoryInsert = {
+  source_student_id: string;
+  target_student_id: string;
+  merged_by: string | null;
+  merge_source: string;
+  school_id: string | null;
+  class_id: string | null;
+};
+
+type StudentMergeHistoryClient = {
+  from: (table: 'student_merge_history') => {
+    insert: (
+      row: StudentMergeHistoryInsert,
+    ) => Promise<{ error: Error | null }>;
+  };
+};
+
 export interface SupabaseApiUserStudentMerge {
   [key: string]: any;
 }
 export class SupabaseApiUserStudentMerge extends SupabaseApiUserStudentLists {
+  async validateStudentMergeProfileLimit(
+    sourceStudentId: string,
+    targetStudentId: string,
+    additionalContacts: string[] = [],
+  ): Promise<void> {
+    if (!this.supabase) throw new Error('Supabase not initialized.');
+
+    const { data: relationshipRows, error: relationshipError } =
+      await this.supabase
+        .from('parent_user')
+        .select('parent_id')
+        .in('student_id', [sourceStudentId, targetStudentId])
+        .eq('is_deleted', false);
+    if (relationshipError) throw relationshipError;
+
+    const parentIds = new Set(
+      (relationshipRows ?? []).map((row) => row.parent_id).filter(Boolean),
+    );
+    for (const contact of additionalContacts) {
+      const parsedContact = this.parseProfileContact(contact);
+      const parents = await this.getParentUsersByContact(parsedContact);
+      parents.forEach((parent: { id: string }) => parentIds.add(parent.id));
+    }
+
+    for (const parentId of parentIds) {
+      const { data: links, error: linksError } = await this.supabase
+        .from('parent_user')
+        .select('student_id')
+        .eq('parent_id', parentId)
+        .eq('is_deleted', false);
+      if (linksError) throw linksError;
+
+      const resultingStudentIds = new Set(
+        (links ?? [])
+          .map((link) =>
+            link.student_id === sourceStudentId
+              ? targetStudentId
+              : link.student_id,
+          )
+          .filter(Boolean),
+      );
+      // The target will retain or receive this parent connection after merge.
+      resultingStudentIds.add(targetStudentId);
+
+      const { data: activeStudents, error: studentsError } = await this.supabase
+        .from('user')
+        .select('id')
+        .in('id', Array.from(resultingStudentIds))
+        .eq('is_deleted', false);
+      if (studentsError) throw studentsError;
+      if ((activeStudents ?? []).length > 3) {
+        throw new Error(
+          'This phone number already has the maximum limit of 3 student profiles.',
+        );
+      }
+    }
+  }
+
+  async recordStudentMergeHistory(params: {
+    sourceStudentId: string;
+    targetStudentId: string;
+    schoolId?: string | null;
+    classId?: string | null;
+    mergeSource?: string | null;
+  }): Promise<void> {
+    if (!this.supabase) throw new Error('Supabase not initialized.');
+    const { data: authData } = await this.supabase.auth.getUser();
+    const mergeHistoryClient = this
+      .supabase as unknown as StudentMergeHistoryClient;
+    const { error } = await mergeHistoryClient
+      .from('student_merge_history')
+      .insert({
+        source_student_id: params.sourceStudentId,
+        target_student_id: params.targetStudentId,
+        merged_by: authData.user?.id ?? null,
+        merge_source: params.mergeSource ?? 'ops_console',
+        school_id: params.schoolId ?? null,
+        class_id: params.classId ?? null,
+      });
+    if (error) throw error;
+  }
+
   async mergeStudentRequest(
     existingStudentId: string,
     newStudentId: string,
@@ -123,6 +222,8 @@ export class SupabaseApiUserStudentMerge extends SupabaseApiUserStudentLists {
         .select('id')
         .eq('student_id', newStudentId)
         .eq('parent_id', parent.id)
+        .eq('is_deleted', false)
+        .limit(1)
         .maybeSingle();
 
       if (!existingLink) {

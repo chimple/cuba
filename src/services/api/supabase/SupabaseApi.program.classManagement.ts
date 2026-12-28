@@ -3,7 +3,6 @@ import { AVATARS, DEFAULT_LANGUAGE_ID_EN } from '../../../common/constants';
 import logger from '../../../utility/logger';
 import { SupabaseApiProgramEnrollment } from './SupabaseApi.program.enrollment';
 import type {
-  OpsStudentProfileMatch,
   OpsStudentProfileSearchResult,
   StudentProfileCreateResult,
 } from '../serviceapi/ServiceApi.fieldActivities';
@@ -276,6 +275,79 @@ export class SupabaseApiProgramClassManagement extends SupabaseApiProgramEnrollm
     return true;
   }
 
+  async linkParentContactToStudent(
+    studentId: string,
+    classId: string,
+    contact: string,
+  ): Promise<void> {
+    if (!this.supabase) throw new Error('Supabase client is not initialized');
+    await this.authorizeStudentProfileClass(classId);
+
+    const parsedContact = this.parseProfileContact(contact);
+    const parentId = await this.getOrCreateParentUserId(
+      parsedContact.phone ?? undefined,
+      parsedContact.email ?? undefined,
+      'Parent',
+    );
+
+    const { data: existingLinks, error: existingLinksError } =
+      await this.supabase
+        .from('parent_user')
+        .select('id, is_deleted')
+        .eq('parent_id', parentId)
+        .eq('student_id', studentId);
+    if (existingLinksError) throw existingLinksError;
+
+    const activeLink = (existingLinks ?? []).find((link) => !link.is_deleted);
+    if (!activeLink) {
+      const activeStudentLinks = await this.supabase
+        .from('parent_user')
+        .select('student_id')
+        .eq('parent_id', parentId)
+        .eq('is_deleted', false);
+      if (activeStudentLinks.error) throw activeStudentLinks.error;
+
+      const activeStudentIds = Array.from(
+        new Set(
+          (activeStudentLinks.data ?? [])
+            .map((link) => link.student_id)
+            .filter(Boolean),
+        ),
+      );
+      if (activeStudentIds.length >= 3) {
+        const { data: activeStudents, error: activeStudentsError } =
+          await this.supabase
+            .from('user')
+            .select('id')
+            .in('id', activeStudentIds)
+            .eq('is_deleted', false);
+        if (activeStudentsError) throw activeStudentsError;
+        if ((activeStudents ?? []).length >= 3) {
+          throw new Error(
+            'This phone number already has the maximum limit of 3 student profiles.',
+          );
+        }
+      }
+
+      const now = new Date().toISOString();
+      const { error } = await this.supabase.from('parent_user').insert({
+        id: uuidv4(),
+        parent_id: parentId,
+        student_id: studentId,
+        created_at: now,
+        updated_at: now,
+        is_deleted: false,
+      });
+      if (error) throw error;
+    }
+
+    await this.ensureParentClassMapping(
+      parentId,
+      classId,
+      new Date().toISOString(),
+    );
+  }
+
   private async authorizeStudentProfileClass(
     classId: string,
     requestedSchoolId?: string,
@@ -435,21 +507,16 @@ export class SupabaseApiProgramClassManagement extends SupabaseApiProgramEnrollm
       return { students: [], profileCount: 0 };
     }
 
-    const {
-      data: parentLinks,
-      count,
-      error: parentLinkError,
-    } = await supabase
+    const { data: parentLinks, error: parentLinkError } = await supabase
       .from('parent_user')
-      .select('student_id', { count: 'exact' })
+      .select('student_id')
       .in('parent_id', normalizedParentIds)
       .eq('is_deleted', false);
     if (parentLinkError) throw parentLinkError;
-    const profileCount = count ?? parentLinks?.length ?? 0;
     const studentIds = Array.from(
       new Set((parentLinks ?? []).map((link) => link.student_id)),
     );
-    if (studentIds.length === 0) return { students: [], profileCount };
+    if (studentIds.length === 0) return { students: [], profileCount: 0 };
 
     const { data: students, error: studentError } = await supabase
       .from('user')
@@ -457,7 +524,7 @@ export class SupabaseApiProgramClassManagement extends SupabaseApiProgramEnrollm
       .in('id', studentIds)
       .eq('is_deleted', false);
     if (studentError) throw studentError;
-    return { students: students ?? [], profileCount };
+    return { students: students ?? [], profileCount: students?.length ?? 0 };
   }
 
   private async getStudentUsersByContact(
@@ -850,7 +917,8 @@ export class SupabaseApiProgramClassManagement extends SupabaseApiProgramEnrollm
         if (profileCount >= 3) {
           return {
             success: false,
-            message: 'This contact already has 3 profiles.',
+            message:
+              'This phone number already has the maximum limit of 3 student profiles.',
           };
         }
       }

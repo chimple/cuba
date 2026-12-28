@@ -89,6 +89,47 @@ export class ApiHandlerOpsUsers extends ApiHandlerCampaigns {
     return await this.s.getParentsByStudentId(studentId, options);
   }
 
+  async removeParentPhoneFromStudent(
+    studentId: string,
+    parentId: string,
+    classId: string,
+  ): Promise<void> {
+    if (!this.s.removeParentPhoneFromStudent) {
+      throw new Error('Parent phone removal is not supported by this API.');
+    }
+    await this.s.removeParentPhoneFromStudent(studentId, parentId, classId);
+  }
+
+  async linkParentContactToStudent(
+    studentId: string,
+    classId: string,
+    contact: string,
+  ): Promise<void> {
+    return await this.s.linkParentContactToStudent(studentId, classId, contact);
+  }
+
+  async recordStudentMergeHistory(params: {
+    sourceStudentId: string;
+    targetStudentId: string;
+    schoolId?: string | null;
+    classId?: string | null;
+    mergeSource?: string | null;
+  }): Promise<void> {
+    return await this.s.recordStudentMergeHistory(params);
+  }
+
+  async validateStudentMergeProfileLimit(
+    sourceStudentId: string,
+    targetStudentId: string,
+    additionalContacts: string[] = [],
+  ): Promise<void> {
+    return await this.s.validateStudentMergeProfileLimit(
+      sourceStudentId,
+      targetStudentId,
+      additionalContacts,
+    );
+  }
+
   async mergeStudentRequest(
     existingStudentId: string,
     newStudentId: string,

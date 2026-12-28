@@ -72,3 +72,10 @@ label.ops-student-profile-lookup__selection {
 .ops-student-profile-lookup__error {
   color: #c63d3d;
 }
+
+.ops-student-profile-lookup__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}

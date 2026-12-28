@@ -44,12 +44,14 @@ interface EntityModalProps {
   message?: MessageConfig | string;
   initialValues?: Record<string, string>;
   disabled?: boolean;
+  submitDisabled?: boolean;
   onFieldChange?: (name: string, value: string) => void;
   selectedExistingStudentId?: string | null;
   children?: React.ReactNode;
   id?: string;
   className?: string;
   'data-trackable-id'?: string;
+  onRequestPhoneRemoval?: (phone: string, onConfirm: () => void) => void;
 }
 
 const FormCard: React.FC<EntityModalProps> = ({
@@ -62,12 +64,14 @@ const FormCard: React.FC<EntityModalProps> = ({
   message,
   initialValues,
   disabled = false,
+  submitDisabled = false,
   onFieldChange,
   selectedExistingStudentId,
   children,
   id,
   className,
   'data-trackable-id': dataTrackableId,
+  onRequestPhoneRemoval,
 }) => {
   const [values, setValues] = useState<Record<string, string>>({});
   const [openSelect, setOpenSelect] = useState<string | null>(null);
@@ -80,6 +84,8 @@ const FormCard: React.FC<EntityModalProps> = ({
   >({});
 
   const isEditMode = Boolean(initialValues);
+  const fieldNamesKey = fields.map((field) => field.name).join('|');
+  const initialValuesKey = JSON.stringify(initialValues ?? {});
 
   const isDirty = useMemo(() => {
     if (!isEditMode) return true; // Add form → always enabled
@@ -107,7 +113,9 @@ const FormCard: React.FC<EntityModalProps> = ({
     setOpenSelect(null);
     setPhoneDialCodes({});
     setFieldErrors({});
-  }, [open, fields, initialValues, isEditMode]);
+    // Depend on stable form signatures so parent re-renders do not reset edited values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, fieldNamesKey, initialValuesKey, isEditMode]);
 
   if (!open) return null;
 
@@ -176,6 +184,7 @@ const FormCard: React.FC<EntityModalProps> = ({
       onSubmit={handleSubmit}
       message={message}
       disabled={disabled}
+      submitDisabled={submitDisabled}
       isEditMode={isEditMode}
       isDirty={isDirty}
       onFieldChange={handleChange}
@@ -187,6 +196,7 @@ const FormCard: React.FC<EntityModalProps> = ({
       id={id}
       className={className}
       data-trackable-id={dataTrackableId}
+      onRequestPhoneRemoval={onRequestPhoneRemoval}
     >
       {children}
     </FormCardContent>

@@ -171,10 +171,10 @@ export const useSchoolStudentFields = ({
     {
       name: 'phone',
       label: hasContact ? 'Phone / Email' : 'Phone Number',
-      kind: !isAtSchool && !hasContact ? 'phone' : 'chips',
+      kind: 'chips',
       column: 2,
       required: !hasContact,
-      nationalPhoneDigits: !isAtSchool && !hasContact ? 10 : undefined,
+      placeholder: 'Enter phone number',
     },
   ];
 

@@ -13,6 +13,7 @@ export const STUDENT_CONNECTIVITY_OPTIONS = [
   { value: 'app_uninstalled', label: 'APP UNINSTALLED' },
   { value: 'no_recharge', label: 'NO RECHARGE' },
   { value: 'no_internet_recharge', label: 'NO INTERNET RECHARGE' },
+  { value: 'dropout', label: 'DROPOUT' },
 ] as const;
 
 export type StudentConnectivity =

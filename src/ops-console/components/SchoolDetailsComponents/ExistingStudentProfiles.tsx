@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useEffect, useId } from 'react';
 import { t } from 'i18next';
 import { useExistingStudentProfiles } from './useExistingStudentProfiles';
 import type { ProfileSearchApi } from './useExistingStudentProfiles';
@@ -12,6 +12,13 @@ type ExistingStudentProfilesProps = {
   selectedStudentId: string | null;
   onSelectStudent: (studentId: string | null) => void;
   open: boolean;
+  contacts?: string[];
+  excludeStudentId?: string;
+  showMergeActions?: boolean;
+  onProfilesFound?: (found: boolean) => void;
+  onSelectAndMerge?: (studentId: string) => void;
+  onContinueWithoutMerging?: () => void;
+  allowSelectInClass?: boolean;
 };
 
 const ExistingStudentProfiles = ({
@@ -22,12 +29,36 @@ const ExistingStudentProfiles = ({
   selectedStudentId,
   onSelectStudent,
   open,
+  contacts,
+  excludeStudentId,
+  showMergeActions = false,
+  onProfilesFound,
+  onSelectAndMerge,
+  onContinueWithoutMerging,
+  allowSelectInClass = false,
 }: ExistingStudentProfilesProps) => {
   const idPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const { profiles, profileCount, isSearching, searchError, searchContact } =
-    useExistingStudentProfiles({ api, classId, contact, open });
+    useExistingStudentProfiles({ api, classId, contact, contacts, open });
+
+  const eligibleProfiles = profiles.filter(
+    (profile) => profile.id !== excludeStudentId,
+  );
+
+  useEffect(() => {
+    onProfilesFound?.(eligibleProfiles.length > 0);
+  }, [eligibleProfiles.length, onProfilesFound]);
 
   if (!open || !classId || !contact.trim() || !searchContact) return null;
+
+  if (
+    showMergeActions &&
+    !isSearching &&
+    !searchError &&
+    eligibleProfiles.length === 0
+  ) {
+    return null;
+  }
 
   return (
     <section
@@ -50,22 +81,24 @@ const ExistingStudentProfiles = ({
       {!isSearching && !searchError && profiles.length === 0 && (
         <p>
           {profileCount >= 3
-            ? t('This number already has 3 profiles.')
+            ? t(
+                'This phone number already has the maximum limit of 3 student profiles.',
+              )
             : t('No matching student profiles found. Create a new profile.')}
         </p>
       )}
-      {profiles.length > 0 && (
+      {eligibleProfiles.length > 0 && (
         <ul
           id={`ops-student-profile-lookup__list-${idPrefix}`}
           className="ops-student-profile-lookup__list"
         >
-          {profiles.map((profile) => (
+          {eligibleProfiles.map((profile) => (
             <li
               id={`ops-student-profile-lookup__item-${idPrefix}-${profile.id}`}
               className="ops-student-profile-lookup__item"
               key={profile.id}
             >
-              {profile.isInSelectedClass ? (
+              {profile.isInSelectedClass && !allowSelectInClass ? (
                 <div
                   id={`ops-student-profile-lookup__selection-${idPrefix}-${profile.id}`}
                   className="ops-student-profile-lookup__selection"
@@ -111,6 +144,31 @@ const ExistingStudentProfiles = ({
             </li>
           ))}
         </ul>
+      )}
+      {showMergeActions && eligibleProfiles.length > 0 && (
+        <div className="ops-student-profile-lookup__actions">
+          <button
+            type="button"
+            id="ops-student-profile-continue-without-merging"
+            className="formcard-btn formcard-btn-text ops-student-profile-continue-without-merging"
+            data-trackable-id="ops-student-profile-continue-without-merging"
+            onClick={onContinueWithoutMerging}
+          >
+            {t('Continue Without Merging')}
+          </button>
+          <button
+            type="button"
+            id="ops-student-profile-select-and-merge"
+            className="formcard-btn formcard-btn-primary ops-student-profile-select-and-merge"
+            data-trackable-id="ops-student-profile-select-and-merge"
+            disabled={!selectedStudentId}
+            onClick={() => {
+              if (selectedStudentId) onSelectAndMerge?.(selectedStudentId);
+            }}
+          >
+            {t('Select Existing Profile and Merge')}
+          </button>
+        </div>
       )}
     </section>
   );
