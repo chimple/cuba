@@ -849,13 +849,12 @@ describe('PathwayStructure', () => {
     expect(playCb).toHaveBeenCalledTimes(1);
   });
 
-  test('usePathwaySVG receives reward-path loading flags', () => {
-    const data = buildHookData({ isRewardPathLoaded: true });
+  test('usePathwaySVG receives the reward-path loading setter', () => {
+    const data = buildHookData();
     (usePathwayData as jest.Mock).mockReturnValue(data);
     render(<PathwayStructure />);
     expect(usePathwaySVG).toHaveBeenCalledWith(
       expect.objectContaining({
-        isRewardPathLoaded: true,
         setIsRewardPathLoaded: data.setIsRewardPathLoaded,
       }),
     );

@@ -408,7 +408,6 @@ export class UtilLessonDownloads {
       return extractedLessonPath;
     }
 
-    logger.error('Lesson bundle not found');
     return null;
   }
 

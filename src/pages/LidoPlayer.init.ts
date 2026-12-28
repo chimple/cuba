@@ -155,6 +155,9 @@ export async function initializeLidoPlayer(ctx: any) {
   }
 
   if (Capacitor.isNativePlatform() && !dow) {
+    logger.error(
+      `[LidoPlayer] No playable bundle found for lesson ${lessonId}`,
+    );
     presentToast();
     push();
     return;
@@ -187,6 +190,9 @@ export async function initializeLidoPlayer(ctx: any) {
         downloadedLessonPath ??
         (await Util.getLessonPath({ lessonId: playableLessonId }));
       if (!path) {
+        logger.error(
+          `[LidoPlayer] Extracted bundle path missing for lesson ${playableLessonId}`,
+        );
         presentToast();
         push();
         return;
