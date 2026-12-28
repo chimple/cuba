@@ -6,6 +6,7 @@ import {
 } from '../common/constants';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { Util } from '../utility/util';
+import logger from '../utility/logger';
 
 const CHIMPLE_MOVE_DURATION_MS = 2000;
 const CHIMPLE_MOVE_FALLBACK_BUFFER_MS = 300;
@@ -157,9 +158,19 @@ export async function runPathwayRewardAnimation({
   setRewardRiveState: (state: RewardBoxState) => void;
   updateMascotToNormalState: (rewardId: string) => Promise<void>;
 }) {
-  const rewardRecord =
-    await ServiceConfig.getI().apiHandler.getRewardById(newRewardId);
-  if (!rewardRecord) return;
+  let rewardRecord;
+  try {
+    rewardRecord =
+      await ServiceConfig.getI().apiHandler.getRewardById(newRewardId);
+  } catch (error) {
+    logger.warn('Could not load Home pathway reward animation:', error);
+    onComplete?.();
+    return;
+  }
+  if (!rewardRecord) {
+    onComplete?.();
+    return;
+  }
   const rewardStateValue = rewardRecord.state_number_input || 1;
 
   setHasTodayReward(false);
@@ -202,66 +213,73 @@ export async function runPathwayRewardAnimation({
     (1 - tVal) ** 2 * p0 + 2 * (1 - tVal) * tVal * p1 + tVal ** 2 * p2;
 
   const onBoxArrival = async () => {
-    setRewardRiveState(RewardBoxState.BLAST);
+    try {
+      setRewardRiveState(RewardBoxState.BLAST);
 
-    await delay(2000);
-    await invokeMascotCelebration(rewardStateValue);
-    window.dispatchEvent(
-      new CustomEvent(PATHWAY_REWARD_CELEBRATION_STARTED_EVENT, {
-        detail: {
-          rewardId: newRewardId,
-          stateValue: rewardStateValue,
-          forceRewardAudio: shouldPlayFinalRewardAudioBeforeComplete,
-          dailyRewardAudioClipName: shouldPlayFinalRewardAudioBeforeComplete
-            ? 'reward_02'
-            : 'reward_01',
-        },
-      }),
-    );
+      await delay(2000);
+      await invokeMascotCelebration(rewardStateValue);
+      window.dispatchEvent(
+        new CustomEvent(PATHWAY_REWARD_CELEBRATION_STARTED_EVENT, {
+          detail: {
+            rewardId: newRewardId,
+            stateValue: rewardStateValue,
+            forceRewardAudio: shouldPlayFinalRewardAudioBeforeComplete,
+            dailyRewardAudioClipName: shouldPlayFinalRewardAudioBeforeComplete
+              ? 'reward_02'
+              : 'reward_01',
+          },
+        }),
+      );
 
-    await delay(500);
-    rewardForeignObject.style.display = 'none';
-    await delay(1000);
-    await updateMascotToNormalState(newRewardId);
-    await delay(500);
+      await delay(500);
+      rewardForeignObject.style.display = 'none';
+      await delay(1000);
+      await updateMascotToNormalState(newRewardId);
+      await delay(500);
 
-    if (!shouldSkipMascotMovement) {
-      await animateChimpleMovement({
-        chimple,
-        lessons,
-        startIndex,
-        currentIndex,
-        xValues,
-        startPoint,
-        pathEndIndex,
-        setIsRewardPathLoaded,
-      });
+      if (!shouldSkipMascotMovement) {
+        await animateChimpleMovement({
+          chimple,
+          lessons,
+          startIndex,
+          currentIndex,
+          xValues,
+          startPoint,
+          pathEndIndex,
+          setIsRewardPathLoaded,
+        });
+      }
+      const finalRewardAudioWait = shouldPlayFinalRewardAudioBeforeComplete
+        ? waitForFinalPathwayRewardAudio()
+        : null;
+      window.dispatchEvent(
+        new CustomEvent(PATHWAY_REWARD_AUDIO_READY_EVENT, {
+          detail: {
+            rewardId: newRewardId,
+            stateValue: rewardStateValue,
+            forceRewardAudio: shouldPlayFinalRewardAudioBeforeComplete,
+            dailyRewardAudioClipName: shouldPlayFinalRewardAudioBeforeComplete
+              ? 'reward_02'
+              : 'reward_01',
+            onRewardAudioComplete: shouldPlayFinalRewardAudioBeforeComplete
+              ? finalRewardAudioWait?.resolve
+              : undefined,
+          },
+        }),
+      );
+
+      await Util.updateUserReward();
+      if (finalRewardAudioWait) {
+        await finalRewardAudioWait.promise;
+        await delay(FINAL_PATHWAY_REWARD_AUDIO_DELAY_MS);
+      }
+    } catch (error) {
+      logger.warn('Home pathway reward animation did not finish:', error);
+      rewardForeignObject.remove();
+      setRewardRiveContainer(null);
+    } finally {
+      onComplete?.();
     }
-    const finalRewardAudioWait = shouldPlayFinalRewardAudioBeforeComplete
-      ? waitForFinalPathwayRewardAudio()
-      : null;
-    window.dispatchEvent(
-      new CustomEvent(PATHWAY_REWARD_AUDIO_READY_EVENT, {
-        detail: {
-          rewardId: newRewardId,
-          stateValue: rewardStateValue,
-          forceRewardAudio: shouldPlayFinalRewardAudioBeforeComplete,
-          dailyRewardAudioClipName: shouldPlayFinalRewardAudioBeforeComplete
-            ? 'reward_02'
-            : 'reward_01',
-          onRewardAudioComplete: shouldPlayFinalRewardAudioBeforeComplete
-            ? finalRewardAudioWait?.resolve
-            : undefined,
-        },
-      }),
-    );
-
-    await Util.updateUserReward();
-    if (finalRewardAudioWait) {
-      await finalRewardAudioWait.promise;
-      await delay(FINAL_PATHWAY_REWARD_AUDIO_DELAY_MS);
-    }
-    onComplete?.();
   };
 
   const animateBezier = (now: number) => {
@@ -276,7 +294,7 @@ export async function runPathwayRewardAnimation({
     if (t < 1) {
       requestAnimationFrame(animateBezier);
     } else {
-      onBoxArrival();
+      void onBoxArrival();
     }
   };
 

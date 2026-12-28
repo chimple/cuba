@@ -323,7 +323,10 @@ describe('DropdownMenu', () => {
     await waitFor(() =>
       expect(mockApi.updateLearningPath).toHaveBeenCalledTimes(1),
     );
-    fireEvent.click(container.querySelectorAll('.dropdownmenu-menu-item')[0]);
+    fireEvent.click(
+      container.querySelector('.dropdownmenu-dropdown-container')!,
+    );
+    fireEvent.click(container.querySelector('#dropdownmenu-menu-item-c1')!);
     expect(mockApi.updateLearningPath).toHaveBeenCalledTimes(1);
     await act(async () => finishFirstSave());
 
@@ -332,6 +335,33 @@ describe('DropdownMenu', () => {
     );
     const lastPath = JSON.parse(mockApi.updateLearningPath.mock.calls[1][1]);
     expect(lastPath.courses.currentCourseIndex).toBe(0);
+  });
+
+  test('does not reload the Learning pathway when selecting its active course', async () => {
+    mockApi.getCourse.mockImplementation((id: string) =>
+      Promise.resolve({
+        id,
+        name: id === 'c1' ? 'Grade Math' : 'Grade Science',
+      }),
+    );
+    const onSubjectChange = jest.fn();
+    const dispatchSpy = jest.spyOn(window, 'dispatchEvent');
+    const { container } = render(
+      <DropdownMenu onSubjectChange={onSubjectChange} />,
+    );
+    await screen.findByText('Grade Math');
+
+    fireEvent.click(
+      container.querySelector('.dropdownmenu-dropdown-container')!,
+    );
+    fireEvent.click(container.querySelector('#dropdownmenu-menu-item-c1')!);
+
+    expect(mockApi.updateLearningPath).not.toHaveBeenCalled();
+    expect(onSubjectChange).not.toHaveBeenCalled();
+    expect(dispatchSpy).not.toHaveBeenCalledWith(
+      expect.objectContaining({ type: COURSE_CHANGED }),
+    );
+    dispatchSpy.mockRestore();
   });
 
   test('does not toggle when hideArrow is true', async () => {

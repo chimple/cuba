@@ -316,29 +316,6 @@
   overflow: visible;
 }
 
-.skeleton-learning-pathway-flower {
-  filter: grayscale(1);
-  animation: skeleton-learning-flower-wave 1.8s ease-in-out infinite;
-}
-
-@keyframes skeleton-learning-flower-wave {
-  0%,
-  60%,
-  100% {
-    opacity: 0.55;
-  }
-  30% {
-    opacity: 0.95;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skeleton-learning-pathway-flower {
-    animation: none;
-    opacity: 0.7;
-  }
-}
-
 .skeleton-homework-pathway-wrapper {
   top: 38%;
   left: 18%;
