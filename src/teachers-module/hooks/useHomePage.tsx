@@ -68,7 +68,7 @@ export const useHomePage = () => {
   const [isHomeInfoOpen, setIsHomeInfoOpen] = useState(false);
   const [isScoreCalculationOpen, setIsScoreCalculationOpen] = useState(false);
   const [currentClass, setCurrentClass] = useState<TableTypes<'class'> | null>(
-    null,
+    () => Util.getCurrentClass() ?? null,
   );
   const [activeSchoolRole, setActiveSchoolRole] = useState<string>();
   const currentSchool = Util.getCurrentSchool();

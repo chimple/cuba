@@ -21,6 +21,7 @@ import {
   capSQLiteVersionUpgrade,
 } from '@capacitor-community/sqlite';
 import { Capacitor } from '@capacitor/core';
+import { copyPrebuiltDatabase } from './prebuiltDatabase';
 
 export class SqliteApiCoreFoundation {
   [key: string]: any;
@@ -296,6 +297,11 @@ export class SqliteApiCoreFoundation {
       await this.releaseAbandonedTransaction();
     }
 
+    const copiedPrebuiltDatabase = await copyPrebuiltDatabase(
+      this._sqlite,
+      this.DB_NAME,
+    );
+
     let ret: capSQLiteResult | undefined;
     let isConn: boolean | undefined;
     try {
@@ -408,6 +414,15 @@ export class SqliteApiCoreFoundation {
       throw err;
     }
     this._db = db;
+    if (
+      copiedPrebuiltDatabase &&
+      !(await this.getCurrentLiveUpdateBundleId())
+    ) {
+      localStorage.setItem(
+        this.BUNDLED_IMPORT_APP_VERSION_KEY,
+        await this.getCurrentAppVersionMarker(),
+      );
+    }
     await this.setUpDatabase();
   }
 
