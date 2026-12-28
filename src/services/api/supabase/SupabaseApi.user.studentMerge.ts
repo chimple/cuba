@@ -222,6 +222,8 @@ export class SupabaseApiUserStudentMerge extends SupabaseApiUserStudentLists {
         .select('id')
         .eq('student_id', newStudentId)
         .eq('parent_id', parent.id)
+        .eq('is_deleted', false)
+        .limit(1)
         .maybeSingle();
 
       if (!existingLink) {

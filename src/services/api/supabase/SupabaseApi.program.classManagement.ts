@@ -329,25 +329,16 @@ export class SupabaseApiProgramClassManagement extends SupabaseApiProgramEnrollm
         }
       }
 
-      const deletedLink = (existingLinks ?? []).find((link) => link.is_deleted);
       const now = new Date().toISOString();
-      if (deletedLink) {
-        const { error } = await this.supabase
-          .from('parent_user')
-          .update({ is_deleted: false, updated_at: now })
-          .eq('id', deletedLink.id);
-        if (error) throw error;
-      } else {
-        const { error } = await this.supabase.from('parent_user').insert({
-          id: uuidv4(),
-          parent_id: parentId,
-          student_id: studentId,
-          created_at: now,
-          updated_at: now,
-          is_deleted: false,
-        });
-        if (error) throw error;
-      }
+      const { error } = await this.supabase.from('parent_user').insert({
+        id: uuidv4(),
+        parent_id: parentId,
+        student_id: studentId,
+        created_at: now,
+        updated_at: now,
+        is_deleted: false,
+      });
+      if (error) throw error;
     }
 
     await this.ensureParentClassMapping(
