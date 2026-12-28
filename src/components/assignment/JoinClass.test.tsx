@@ -164,6 +164,31 @@ describe('JoinClass – basic rendering', () => {
     expect(fields[0]).toHaveAttribute('aria-invalid', 'true');
     expect(fields[1]).toHaveAttribute('aria-invalid', 'true');
   });
+
+  test.each([
+    ['name', 0],
+    ['class code', 1],
+  ])(
+    'keeps the Homework %s field visible above the keyboard',
+    async (_field, index) => {
+      (Util.getCurrentStudent as jest.Mock).mockReturnValue({
+        ...mockStudent,
+        name: '',
+      });
+      render(
+        <MemoryRouter>
+          <JoinClass notificationPrompt keyboardOpen onClassJoin={jest.fn()} />
+        </MemoryRouter>,
+      );
+
+      const input = screen.getAllByRole('textbox')[index as number];
+      input.scrollIntoView = jest.fn();
+      await userEvent.click(input);
+      await waitFor(() =>
+        expect(input.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' }),
+      );
+    },
+  );
 });
 
 /* ======================= INVITE CODE LOOKUP ======================= */
@@ -358,8 +383,8 @@ describe('JoinClass – join flow', () => {
       screen.getByRole('button', { name: 'Replay audio' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { level: 2 }).parentElement,
-    ).toContainElement(screen.getByRole('button', { name: 'Replay audio' }));
+      screen.getByRole('button', { name: 'Replay audio' }).parentElement,
+    ).toHaveClass('join-class-parent-container--notification');
   });
 
   test('the regular Homework form plays audio only when its speaker is tapped', async () => {

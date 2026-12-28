@@ -1,5 +1,5 @@
 import './Assignment.css';
-import { useRef } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import { useHomeworkEnrollmentScale } from '../hooks/useHomeworkEnrollmentScale';
 import { useAssignmentPage } from '../hooks/useAssignmentPage';
 import { TRACKABLE_IDS, getTrackableProps } from '../analytics/trackable';
@@ -62,7 +62,8 @@ const AssignmentPage = (
     showHomeworkCompleteModal,
     t,
   } = useAssignmentPage(props);
-  const enrollmentScale = useHomeworkEnrollmentScale();
+  const enrollmentLayout = useHomeworkEnrollmentScale();
+  const enrollmentScale = enrollmentLayout.scale;
 
   // HomeworkPathway needs the resolved class before it can show its scene.
   const canRenderCurrentAssignmentView =
@@ -185,7 +186,16 @@ const AssignmentPage = (
 
           <div>
             {!isLinked ? (
-              <div className="assignment-enrollment-overlay">
+              <div
+                className={`assignment-enrollment-overlay${enrollmentLayout.keyboardOpen ? ' assignment-enrollment-overlay--keyboard' : ''}`}
+                style={
+                  {
+                    '--enrollment-visual-top': `${enrollmentLayout.viewportTop}px`,
+                    '--enrollment-visual-height': `${enrollmentLayout.visibleHeight}px`,
+                    '--enrollment-card-height': `${Math.max((enrollmentLayout.visibleHeight - 16) / enrollmentScale, 80)}px`,
+                  } as CSSProperties
+                }
+              >
                 <div className="hw-scale" style={{ zoom: enrollmentScale }}>
                   <JoinClass
                     key={
@@ -194,6 +204,7 @@ const AssignmentPage = (
                         : 'homework'
                     }
                     notificationPrompt
+                    keyboardOpen={enrollmentLayout.keyboardOpen}
                     autoPlayVoiceover={autoPlayVoiceover}
                     onClassJoin={refreshAssignmentPageAfterJoin}
                   />
@@ -267,7 +278,6 @@ const AssignmentPage = (
                     dropdownRefreshToken={dropdownRefreshToken}
                   />
                 )}
-                {/* retained older commented logic in case you want to revert */}
               </div>
             )}
           </div>

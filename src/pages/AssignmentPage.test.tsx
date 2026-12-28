@@ -294,6 +294,64 @@ describe('AssignmentPage', () => {
     ).toBeInTheDocument();
   });
 
+  test('restores the normal Homework overlay when the keyboard closes or the viewport rotates', async () => {
+    (Util.getCurrentStudent as jest.Mock).mockReturnValue({ id: 's1' });
+    mockApi.getStudentClassesAndSchools.mockResolvedValue({
+      classes: [],
+      schools: [],
+    });
+    render(
+      <MemoryRouter>
+        <AssignmentPage assignmentCount={assignmentCount} isActive />
+      </MemoryRouter>,
+    );
+
+    const form = await screen.findByTestId('join-class-form');
+    const overlay = form.closest('.assignment-enrollment-overlay');
+    const originalHeight = window.innerHeight;
+    const originalWidth = window.innerWidth;
+    expect(overlay).not.toHaveClass('assignment-enrollment-overlay--keyboard');
+    try {
+      Object.defineProperty(window, 'innerHeight', {
+        configurable: true,
+        value: originalHeight - 200,
+      });
+      fireEvent.resize(window);
+      expect(overlay).toHaveClass('assignment-enrollment-overlay--keyboard');
+
+      Object.defineProperty(window, 'innerHeight', {
+        configurable: true,
+        value: originalHeight,
+      });
+      fireEvent.resize(window);
+      expect(overlay).not.toHaveClass(
+        'assignment-enrollment-overlay--keyboard',
+      );
+
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        value: originalWidth - 100,
+      });
+      Object.defineProperty(window, 'innerHeight', {
+        configurable: true,
+        value: originalHeight - 200,
+      });
+      fireEvent.resize(window);
+      expect(overlay).not.toHaveClass(
+        'assignment-enrollment-overlay--keyboard',
+      );
+    } finally {
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        value: originalWidth,
+      });
+      Object.defineProperty(window, 'innerHeight', {
+        configurable: true,
+        value: originalHeight,
+      });
+    }
+  });
+
   test('shows the narrated card for a matching school enrollment notification', async () => {
     (Util.getCurrentStudent as jest.Mock).mockReturnValue({ id: 's1' });
     mockApi.getStudentClassesAndSchools.mockResolvedValue({
