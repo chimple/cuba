@@ -1,3 +1,4 @@
+import { hasPackagedLessonZip } from '../utility/packagedLessonBundles';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Capacitor } from '@capacitor/core';
 import {
@@ -54,19 +55,15 @@ export async function initializeLidoPlayer(ctx: any) {
     push();
     return;
   }
-  // Check for the lesson ZIP packaged by build-open-apk.ts as a local fallback.
-  const hasPackagedZipForLesson = async (id: string, signal?: AbortSignal) => {
-    try {
-      return (
-        await fetch(
-          `${LOCAL_LESSON_BUNDLES_PATH}${encodeURIComponent(id)}.zip`,
-          { method: 'HEAD', signal },
-        )
-      ).ok;
-    } catch {
-      return false;
-    }
-  };
+  const hasPackagedZipForLesson = (
+    id: string,
+    signal?: AbortSignal,
+    forceProbe = false,
+  ) =>
+    hasPackagedLessonZip(id, () => Util.listPackagedBundleFiles(), {
+      signal,
+      forceProbe,
+    });
 
   let playableLessonId = lessonId;
   let packagedZipUrl = `${LOCAL_LESSON_BUNDLES_PATH}${encodeURIComponent(
@@ -135,6 +132,15 @@ export async function initializeLidoPlayer(ctx: any) {
     if (downloadedLessonPath) dow = true;
   }
 
+  // Never let an incomplete list hide a playable bundle. After downloaded
+  // and imported copies have failed, bypass the index and probe the ZIP itself.
+  if (!dow && !hasPackagedZip && Capacitor.isNativePlatform()) {
+    hasPackagedZip = await hasPackagedZipForLesson(
+      playableLessonId,
+      undefined,
+      true,
+    );
+  }
   if (!dow && hasPackagedZip) {
     dow = true;
   }
@@ -142,7 +148,7 @@ export async function initializeLidoPlayer(ctx: any) {
   if (!dow && Capacitor.isNativePlatform()) {
     const previousLessonId = lessonToDownload.previous_lido_lesson_id;
     const previousPackagedZipFound = previousLessonId
-      ? await hasPackagedZipForLesson(previousLessonId)
+      ? await hasPackagedZipForLesson(previousLessonId, undefined, true)
       : false;
     if (previousLessonId && previousPackagedZipFound) {
       playableLessonId = previousLessonId;

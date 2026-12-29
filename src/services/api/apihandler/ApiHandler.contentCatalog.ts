@@ -1,3 +1,4 @@
+import { PendingRead } from '../../../utility/pendingRead';
 import { ApiHandlerSchoolManagement } from './ApiHandler.schoolManagement';
 import { TableTypes } from '../../../common/constants';
 import { AvatarObj } from '../../../components/animation/Avatar';
@@ -5,6 +6,23 @@ import Course from '../../../models/Course';
 import Lesson from '../../../models/Lesson';
 
 export class ApiHandlerContentCatalog extends ApiHandlerSchoolManagement {
+  private pendingLanguages = new PendingRead<
+    TableTypes<'language'> | undefined
+  >();
+  private pendingLessons = new PendingRead<TableTypes<'lesson'> | undefined>();
+
+  private catalogReadKey(id: string): string {
+    const student = this.currentStudent;
+    return JSON.stringify([
+      id,
+      student?.id,
+      student?.language_id,
+      student?.locale_id,
+      this.currentClass?.id,
+      this.currentMode,
+    ]);
+  }
+
   async getAllCurriculums(): Promise<TableTypes<'curriculum'>[]> {
     return await this.s.getAllCurriculums();
   }
@@ -51,7 +69,11 @@ export class ApiHandlerContentCatalog extends ApiHandlerSchoolManagement {
   async getLanguageWithId(
     id: string,
   ): Promise<TableTypes<'language'> | undefined> {
-    return await this.s.getLanguageWithId(id);
+    const language = await this.pendingLanguages.run(
+      this.catalogReadKey(id),
+      () => this.s.getLanguageWithId(id),
+    );
+    return language ? { ...language } : undefined;
   }
 
   async getLessonWithCocosLessonId(
@@ -86,7 +108,10 @@ export class ApiHandlerContentCatalog extends ApiHandlerSchoolManagement {
   }
 
   async getLesson(id: string): Promise<TableTypes<'lesson'> | undefined> {
-    return await this.s.getLesson(id);
+    const lesson = await this.pendingLessons.run(this.catalogReadKey(id), () =>
+      this.s.getLesson(id),
+    );
+    return lesson ? { ...lesson } : undefined;
   }
 
   async getBonusesByIds(ids: string[]): Promise<TableTypes<'lesson'>[]> {

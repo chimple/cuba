@@ -25,7 +25,12 @@ import logger from '../utility/logger';
 const LearningPathway: React.FC<{
   isLessonReturn?: boolean;
   showUnlockPending?: boolean;
-}> = ({ isLessonReturn = false, showUnlockPending = false }) => {
+  refreshKey?: number;
+}> = ({
+  isLessonReturn = false,
+  showUnlockPending = false,
+  refreshKey = 0,
+}) => {
   const api = ServiceConfig.getI().apiHandler;
   const gb = useGrowthBook();
 
@@ -51,13 +56,18 @@ const LearningPathway: React.FC<{
   ): TableTypes<'user'> => {
     if (!fetchedStudent) return localStudent;
 
-    const localLearningPath =
-      Util.getLatestLearningPathByUpdatedAt(localStudent);
-    if (localLearningPath && !fetchedStudent.learning_path) {
-      return { ...fetchedStudent, learning_path: localLearningPath };
-    }
-
-    return fetchedStudent;
+    // Resolve against the per-student saved progress, never a reward snapshot.
+    const latestPath = Util.getLatestLearningPathByUpdatedAt(
+      {
+        ...fetchedStudent,
+        learning_path:
+          fetchedStudent.learning_path ?? localStudent.learning_path,
+      },
+      false,
+    );
+    return latestPath
+      ? { ...fetchedStudent, learning_path: latestPath }
+      : fetchedStudent;
   };
 
   const updateCourseCodeFromSubject = async (subjectId?: string | null) => {
@@ -103,20 +113,26 @@ const LearningPathway: React.FC<{
   useEffect(() => {
     if (!student?.id || !isModeResolved) return;
     const studentId = student.id;
+    let cancelled = false;
+    const isCurrentInit = () =>
+      !cancelled && Util.getCurrentStudent()?.id === studentId;
 
     const init = async () => {
       try {
         if (!student?.id) return;
-        const isLinked = await api.isStudentLinked(student.id);
-        const currClass = isLinked ? schoolUtil.getCurrentClass() : null;
-
         const previousPath = Util.getCurrentStudent()?.learning_path;
-        const latest = await api.getUserByDocId(student.id);
+        const [isLinked, latest] = await Promise.all([
+          api.isStudentLinked(studentId),
+          api.getUserByDocId(studentId),
+        ]);
+        if (!isCurrentInit()) return;
+        const currClass = isLinked ? schoolUtil.getCurrentClass() : null;
         student = getPreferredStudent(student, latest);
-        await Util.setCurrentStudent(student);
+        await Util.setCurrentStudent(student!);
+        if (!isCurrentInit()) return;
         const courses = currClass
           ? await api.getCoursesForClassStudent(currClass.id)
-          : await api.getCoursesForPathway(student.id);
+          : await api.getCoursesForPathway(student!.id);
 
         const sortedCourses = await sortCoursesByStudentLanguage(
           courses,
@@ -128,6 +144,7 @@ const LearningPathway: React.FC<{
           sortedCourses,
           mode,
         );
+        if (!isCurrentInit()) return;
         const learningPath = student.learning_path
           ? JSON.parse(student.learning_path)
           : null;
@@ -137,26 +154,30 @@ const LearningPathway: React.FC<{
             ? learningPath?.courses?.courseList?.[selectedCourseIndex]
                 ?.course_id
             : null;
-        await updateCourseCodeFromSubject(selectedCourseId);
         updateStarCount(student);
-        await getPath({
-          courses: pathwayCourses,
-          mode,
-          classId: currClass?.id,
-        });
+        // Course-label metadata does not determine the next playable node.
+        await Promise.all([
+          updateCourseCodeFromSubject(selectedCourseId),
+          getPath({ courses: pathwayCourses, mode, classId: currClass?.id }),
+        ]);
         const currentPath = Util.getCurrentStudent()?.learning_path;
-        if (currentPath && currentPath !== previousPath) {
+        if (isCurrentInit() && currentPath && currentPath !== previousPath) {
           window.dispatchEvent(new CustomEvent(COURSE_CHANGED));
         }
       } catch (e) {
         logger.error('Error in init() learningPathway', e);
       } finally {
-        setLoadedPathContext(`${studentId}:${mode}`);
+        if (isCurrentInit()) {
+          setLoadedPathContext(`${studentId}:${mode}:${refreshKey}`);
+        }
       }
     };
 
     init();
-  }, [student?.id, isModeResolved, mode]);
+    return () => {
+      cancelled = true;
+    };
+  }, [student?.id, isModeResolved, mode, refreshKey]);
 
   const updateStarCount = async (currentStudent: TableTypes<'user'>) => {
     if (Util.isRespectMode) {
@@ -196,7 +217,9 @@ const LearningPathway: React.FC<{
     }
   };
 
-  const activePathContext = student?.id ? `${student.id}:${mode}` : null;
+  const activePathContext = student?.id
+    ? `${student.id}:${mode}:${refreshKey}`
+    : null;
   const showPathwaySkeleton =
     !isModeResolved ||
     !activePathContext ||

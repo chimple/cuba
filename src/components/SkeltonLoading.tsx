@@ -15,6 +15,7 @@ import HomeworkPathwaySkeleton from './HomeworkPathwaySkeleton';
 
 interface SkeltonLoadingProps {
   isLoading: boolean;
+  keepMounted?: boolean;
   header?: string;
   isChapter?: boolean;
 }
@@ -23,6 +24,7 @@ export const HOMEWORK_PATHWAY_SKELETON_HEADER = 'HOMEWORK_PATHWAY';
 
 const SkeltonLoading: React.FC<SkeltonLoadingProps> = ({
   isLoading,
+  keepMounted = false,
   header,
   isChapter,
 }) => {
@@ -83,7 +85,9 @@ const SkeltonLoading: React.FC<SkeltonLoadingProps> = ({
     case PAGES.SCHOOL_LIST:
       return isLoading ? skeletonSchoolList() : null;
     case PATHWAY_STRUCTURE_SKELETON_HEADER:
-      return isLoading ? <PathwayStructureSkeleton /> : null;
+      return isLoading || keepMounted ? (
+        <PathwayStructureSkeleton visible={isLoading} />
+      ) : null;
     case HOMEWORK_PATHWAY_SKELETON_HEADER:
       return isLoading ? <HomeworkPathwaySkeleton /> : null;
     default:

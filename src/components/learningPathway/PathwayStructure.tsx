@@ -1,3 +1,4 @@
+import { usePaintedPathwaySvg } from '../../hooks/usePaintedPathwaySvg';
 import './PathwayStructure.css';
 import '../PathwayNodeTransition.css';
 import React from 'react';
@@ -10,8 +11,8 @@ import RewardBox from './RewardBox';
 import DailyRewardModal from './DailyRewardModal';
 import RewardRive from './RewardRive';
 import StickerBookPreviewModal from './StickerBookPreviewModal';
-import SkeltonLoading, {
-  PATHWAY_STRUCTURE_SKELETON_HEADER,
+import Skeleton, {
+  PATHWAY_STRUCTURE_SKELETON_HEADER as SKELETON,
 } from '../SkeltonLoading';
 import {
   CHIMPLE_MASCOT_INPUT_REWARD,
@@ -70,6 +71,8 @@ const PathwayStructure: React.FC<{
     stickerPreviewLaunchMotion,
     stickerPreviewTrigger,
     handleStickerPreviewVisible,
+    handleStickerPreviewLoadStatus,
+    stickerPreviewAttempt,
   } = usePathwayStructureController();
   const [readySvg, setReadySvg] = React.useState<SVGSVGElement | null>(null);
   const [returnSceneDismissed, setReturnSceneDismissed] = React.useState(false);
@@ -111,7 +114,11 @@ const PathwayStructure: React.FC<{
     showUnlockPending,
   });
   const pathwayReady =
-    Boolean(readySvg) && !isPathwaySvgLoading && canShowRefreshedScene;
+    Boolean(readySvg?.isConnected) &&
+    !showPathwaySkeleton &&
+    !isPathwaySvgLoading &&
+    !isCourseChangeInProgress &&
+    canShowRefreshedScene;
   const sawReturnRefreshRef = React.useRef(false);
   if (!showUnlockPending) sawReturnRefreshRef.current = false;
   else if (showPathwaySkeleton || isPathwaySvgLoading)
@@ -122,8 +129,10 @@ const PathwayStructure: React.FC<{
     returnSceneRef,
     true,
   );
-  const isSceneVisible = pathwayReady || showReturnScene;
-
+  const paintedSvg = usePaintedPathwaySvg(pathwayReady, readySvg);
+  const isSceneVisible =
+    !isCourseChangeInProgress &&
+    ((pathwayReady && paintedSvg === readySvg) || showReturnScene);
   React.useLayoutEffect(() => {
     if (!showReturnScene || !returnSceneRef.current || !returnScene) return;
     const svg = returnScene.cloneNode(true) as SVGSVGElement;
@@ -132,7 +141,6 @@ const PathwayStructure: React.FC<{
     }
     returnSceneRef.current.replaceChildren(svg);
   }, [showReturnScene, returnScene, showUnlockPending]);
-
   React.useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -157,7 +165,6 @@ const PathwayStructure: React.FC<{
     checkSvg();
     return () => observer.disconnect();
   }, [containerRef, studentId]);
-
   return (
     <>
       {modalOpen && (
@@ -186,9 +193,7 @@ const PathwayStructure: React.FC<{
         className="PathwayStructure-div"
         ref={containerRef}
         data-pathway-kind="learning"
-        data-pathway-usable={
-          pathwayReady && !showPathwaySkeleton && !isPathwaySvgLoading
-        }
+        data-pathway-usable={pathwayReady && paintedSvg === readySvg}
         data-pathway-refresh-complete={
           sawReturnRefreshRef.current &&
           !showPathwaySkeleton &&
@@ -203,10 +208,10 @@ const PathwayStructure: React.FC<{
         style={{
           opacity: pathwayReady ? 1 : 0,
           pointerEvents:
-            pathwayReady && !isCourseChangeInProgress ? 'auto' : 'none',
+            pathwayReady && paintedSvg === readySvg ? 'auto' : 'none',
         }}
       />
-      {showReturnScene && (
+      {showReturnScene && !isCourseChangeInProgress && (
         <div
           className="PathwayStructure-div"
           ref={returnSceneRef}
@@ -214,11 +219,7 @@ const PathwayStructure: React.FC<{
           style={{ pointerEvents: 'none' }}
         />
       )}
-      <SkeltonLoading
-        isLoading={!isSceneVisible}
-        header={PATHWAY_STRUCTURE_SKELETON_HEADER}
-      />
-
+      <Skeleton isLoading={!isSceneVisible} header={SKELETON} keepMounted />
       {riveContainer &&
         ReactDOM.createPortal(
           <ChimpleRiveMascot
@@ -237,13 +238,11 @@ const PathwayStructure: React.FC<{
           />,
           riveContainer,
         )}
-
       {rewardRiveContainer &&
         ReactDOM.createPortal(
           <RewardRive rewardRiveState={rewardRiveState} />,
           rewardRiveContainer,
         )}
-
       {showRewardConfetti && (
         <Confetti
           className="PathwayStructure-reward-confetti"
@@ -254,11 +253,9 @@ const PathwayStructure: React.FC<{
           gravity={0.28}
         />
       )}
-
       {hasTodayReward && isRewardFeatureOn && (
         <RewardBox onRewardClick={handleRewardBoxOpen} />
       )}
-
       {rewardModalOpen && isRewardFeatureOn && (
         <DailyRewardModal
           text={t('Play one lesson and collect your daily reward!')}
@@ -266,9 +263,14 @@ const PathwayStructure: React.FC<{
           onPlay={handleRewardModalPlay}
         />
       )}
-
       {isStickerPreviewOpen && stickerPreviewData && (
         <StickerBookPreviewModal
+          key={stickerPreviewAttempt}
+          onLoadStatus={
+            stickerPreviewTrigger === 'pathway_completion_auto'
+              ? handleStickerPreviewLoadStatus
+              : undefined
+          }
           data={stickerPreviewData}
           variant={
             stickerPreviewTrigger === 'pathway_completion_auto'
@@ -281,7 +283,6 @@ const PathwayStructure: React.FC<{
           onClose={closeStickerPreview}
         />
       )}
-
       {isStickerCompletionOpen && stickerCompletionData && (
         <StickerBookPreviewModal
           data={stickerCompletionData}
@@ -296,5 +297,4 @@ const PathwayStructure: React.FC<{
     </>
   );
 };
-
 export default PathwayStructure;

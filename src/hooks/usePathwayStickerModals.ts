@@ -3,6 +3,7 @@ import {
   AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
   AUTO_OPEN_STICKER_PREVIEW_KEY,
   COURSE_CHANGED,
+  PATHWAY_COURSE_CHANGE_STARTED,
   EVENTS,
   REWARD_LEARNING_PATH,
   STICKER_BOOK_COMPLETION_READY_EVENT,
@@ -96,6 +97,19 @@ export const usePathwayStickerModals = (ctx: any) => {
           trigger: stickerPreviewTrigger,
         },
       );
+      const deferredCompletionPayload = isDragPopup
+        ? getDeferredStickerCompletionPayload()
+        : null;
+      if (deferredCompletionPayload) {
+        shouldRefreshPathAfterCompletionRef.current = true;
+        // Open the next modal before closing this one, including when React
+        // does not batch these updates. Never expose the completed pathway.
+        window.dispatchEvent(
+          new CustomEvent(STICKER_BOOK_COMPLETION_READY_EVENT, {
+            detail: deferredCompletionPayload,
+          }),
+        );
+      }
       setIsStickerPreviewOpen(false);
       setStickerPreviewLaunchMotion(null);
       setStickerPreviewFlyoutMotion(null);
@@ -107,17 +121,12 @@ export const usePathwayStickerModals = (ctx: any) => {
           'learning_pathway',
         );
         sessionStorage.removeItem(REWARD_LEARNING_PATH);
-        const deferredCompletionPayload = getDeferredStickerCompletionPayload();
-        if (deferredCompletionPayload) {
-          shouldRefreshPathAfterCompletionRef.current = true;
-          window.setTimeout(() => {
-            window.dispatchEvent(
-              new CustomEvent(STICKER_BOOK_COMPLETION_READY_EVENT, {
-                detail: deferredCompletionPayload,
-              }),
-            );
-          }, 0);
-        } else {
+        if (!deferredCompletionPayload) {
+          window.dispatchEvent(
+            new CustomEvent(PATHWAY_COURSE_CHANGE_STARTED, {
+              detail: { rewardHandoff: true },
+            }),
+          );
           playStickerAudioAfterReload();
           window.setTimeout(() => {
             window.dispatchEvent(new CustomEvent(COURSE_CHANGED));
@@ -148,6 +157,11 @@ export const usePathwayStickerModals = (ctx: any) => {
       setIsStickerCompletionOpen(false);
       if (shouldRefreshPathAfterCompletionRef.current) {
         shouldRefreshPathAfterCompletionRef.current = false;
+        window.dispatchEvent(
+          new CustomEvent(PATHWAY_COURSE_CHANGE_STARTED, {
+            detail: { rewardHandoff: true },
+          }),
+        );
         playStickerAudioAfterReload();
         window.setTimeout(() => {
           window.dispatchEvent(new CustomEvent(COURSE_CHANGED));

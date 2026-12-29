@@ -32,7 +32,10 @@ export class UtilPathwayUpdates extends UtilPathwayPersistence {
   ) {
     if (!currentStudent) return;
     const storedPathwayMode = localStorage.getItem(CURRENT_PATHWAY_MODE);
-    const pathToParse = this.getLatestLearningPathByUpdatedAt(currentStudent);
+    const pathToParse = this.getLatestLearningPathByUpdatedAt(
+      currentStudent,
+      false,
+    );
     const learningPath = pathToParse ? JSON.parse(pathToParse) : null;
 
     if (!learningPath) return;
@@ -146,16 +149,22 @@ export class UtilPathwayUpdates extends UtilPathwayPersistence {
         courseIndex = 0;
       }
       courses.currentCourseIndex = courseIndex;
-      await ServiceConfig.getI().apiHandler.updateLearningPath(
-        currentStudent,
-        JSON.stringify(learningPath),
-      );
+      const savedStudent =
+        await ServiceConfig.getI().apiHandler.updateLearningPath(
+          currentStudent,
+          JSON.stringify(learningPath),
+        );
 
+      if (savedStudent.learning_path !== JSON.stringify(learningPath))
+        throw new Error('Learning path save could not be confirmed');
       const updatedStudent =
         await ServiceConfig.getI().apiHandler.getUserByDocId(currentStudent.id);
 
       if (updatedStudent) {
-        this.setCurrentStudent(updatedStudent);
+        await this.setCurrentStudent({
+          ...updatedStudent,
+          learning_path: JSON.stringify(learningPath),
+        });
       }
 
       return; // EXIT — do not continue normal flow
@@ -402,14 +411,19 @@ export class UtilPathwayUpdates extends UtilPathwayPersistence {
       if (pathCompleted) {
         events.push(EVENTS.PATHWAY_COMPLETED, EVENTS.PATHWAY_COURSE_CHANGED);
       }
-      await Promise.all([
+      const [savedStudent] = await Promise.all([
         api.updateLearningPath(currentStudent, JSON.stringify(learningPath)),
         ...events.map((e) => this.logEvent(e, eventPayload)),
       ]);
 
+      if (savedStudent.learning_path !== JSON.stringify(learningPath))
+        throw new Error('Learning path save could not be confirmed');
       const updatedStudent = await api.getUserByDocId(currentStudent.id);
       if (updatedStudent) {
-        this.setCurrentStudent(updatedStudent);
+        await this.setCurrentStudent({
+          ...updatedStudent,
+          learning_path: JSON.stringify(learningPath),
+        });
       }
     } catch (error) {
       logger.error('Error updating learning path:', error);

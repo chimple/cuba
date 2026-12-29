@@ -78,3 +78,58 @@ test('waits again when the return visit changes while still enabled', async () =
   rerender();
   expect(result.current).toBe(true);
 });
+
+test('does not reveal a settled old scene when saved progress expects another node', async () => {
+  const content = document.createElement('div');
+  const pathway = document.createElement('div');
+  pathway.dataset.pathwayKind = 'learning';
+  pathway.dataset.pathwayUsable = 'true';
+  pathway.dataset.pathwayRefreshComplete = 'true';
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('data-pathway-ready', 'true');
+  svg.setAttribute('data-pathway-scene-key', 'old-lesson');
+  pathway.appendChild(svg);
+  content.appendChild(pathway);
+
+  const { result } = renderHook(() =>
+    usePathwayReturnLoading(
+      { current: content },
+      true,
+      false,
+      'old-lesson',
+      'return',
+      'next-lesson',
+    ),
+  );
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 60));
+  });
+  expect(result.current).toBe(true);
+
+  await act(async () => {
+    svg.setAttribute('data-pathway-scene-key', 'next-lesson');
+  });
+  await waitFor(() => expect(result.current).toBe(false));
+});
+
+test('keeps loading beyond ten seconds rather than exposing stale progress', () => {
+  jest.useFakeTimers();
+  const content = document.createElement('div');
+  const { result, unmount } = renderHook(() =>
+    usePathwayReturnLoading(
+      { current: content },
+      true,
+      false,
+      'old-lesson',
+      'return',
+      'next-lesson',
+    ),
+  );
+  try {
+    act(() => jest.advanceTimersByTime(11000));
+    expect(result.current).toBe(true);
+  } finally {
+    unmount();
+    jest.useRealTimers();
+  }
+});
