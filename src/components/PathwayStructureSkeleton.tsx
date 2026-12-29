@@ -1,5 +1,3 @@
-import './SkeltonLoading.css';
-
 const PATHWAY_SKELETON_IMAGE = '/pathwayAssets/PathwaySkeleton.svg';
 
 // Start the single scene image request when the Home pathway code loads so the

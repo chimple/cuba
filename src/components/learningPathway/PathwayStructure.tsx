@@ -11,7 +11,9 @@ import RewardBox from './RewardBox';
 import DailyRewardModal from './DailyRewardModal';
 import RewardRive from './RewardRive';
 import StickerBookPreviewModal from './StickerBookPreviewModal';
-import PathwayStructureSkeleton from '../PathwayStructureSkeleton';
+import Skeleton, {
+  PATHWAY_STRUCTURE_SKELETON_HEADER as SKELETON,
+} from '../SkeltonLoading';
 import {
   CHIMPLE_MASCOT_INPUT_REWARD,
   CHIMPLE_MASCOT_STATE_MACHINE_REWARD,
@@ -217,7 +219,7 @@ const PathwayStructure: React.FC<{
           style={{ pointerEvents: 'none' }}
         />
       )}
-      <PathwayStructureSkeleton visible={!isSceneVisible} />
+      <Skeleton isLoading={!isSceneVisible} header={SKELETON} keepMounted />
       {riveContainer &&
         ReactDOM.createPortal(
           <ChimpleRiveMascot
@@ -281,7 +283,6 @@ const PathwayStructure: React.FC<{
           onClose={closeStickerPreview}
         />
       )}
-
       {isStickerCompletionOpen && stickerCompletionData && (
         <StickerBookPreviewModal
           data={stickerCompletionData}
@@ -296,5 +297,4 @@ const PathwayStructure: React.FC<{
     </>
   );
 };
-
 export default PathwayStructure;
