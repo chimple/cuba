@@ -140,9 +140,7 @@ export class SupabaseAuthOtpAuth extends SupabaseAuthSessionRefresh {
           true,
         );
       }
-      try {
-        await api.updateFcmToken(user.user?.id ?? '');
-      } catch (err) {}
+      await api.updateFcmToken(user.user?.id ?? '');
       if (isUserExist) await api.subscribeToClassTopic();
 
       const userData = await api.getUserByDocId(user.user?.id ?? '');

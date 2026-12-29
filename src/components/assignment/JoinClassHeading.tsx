@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 type JoinClassHeadingProps = {
   audioButton: ReactNode;
+  hasAudio: boolean;
   homeworkVoiceover: boolean;
   notificationPrompt?: boolean;
   subheading: string;
@@ -9,6 +10,7 @@ type JoinClassHeadingProps = {
 
 const JoinClassHeading = ({
   audioButton,
+  hasAudio,
   homeworkVoiceover,
   notificationPrompt,
   subheading,
@@ -18,7 +20,7 @@ const JoinClassHeading = ({
       <div
         className={
           notificationPrompt
-            ? `join-class-notification-heading${audioButton ? ' join-class-notification-heading--with-audio' : ''}`
+            ? `join-class-notification-heading${hasAudio ? ' join-class-notification-heading--with-audio' : ''}`
             : 'join-class-homework-heading'
         }
       >

@@ -25,6 +25,7 @@ const LidoPlayerEnrollmentOverlay = ({
       {
         '--class-enrollment-scale': layout.scale,
         '--class-enrollment-close-top': `${layout.closeTop}px`,
+        '--class-enrollment-visible-height': `${layout.viewportHeight / layout.scale}px`,
         height: `${layout.viewportHeight}px`,
         top: `${layout.viewportTop}px`,
         bottom: 'auto',

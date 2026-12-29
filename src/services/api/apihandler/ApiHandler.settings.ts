@@ -114,7 +114,11 @@ export class ApiHandlerUserSettings extends ApiHandlerUserProfiles {
     return this.s.updateTcAgreedVersion(userId, version);
   }
 
-  updateFcmToken(userId: string) {
-    return this.s.updateFcmToken(userId);
+  async updateFcmToken(userId: string): Promise<void> {
+    try {
+      await this.s.updateFcmToken(userId);
+    } catch {
+      // Login can continue without a notification token.
+    }
   }
 }

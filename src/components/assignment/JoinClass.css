@@ -138,6 +138,9 @@
 .join-class-parent-container--prompt .with-icon-input-wrapper:first-child {
   margin-top: 23px;
 }
+.join-class-parent-container--prompt .with-icon-input-wrapper:nth-child(2) {
+  margin-bottom: 8px;
+}
 .join-class-parent-container--prompt .with-icon-input-box {
   box-sizing: border-box;
   height: 44px;
@@ -176,9 +179,14 @@
 }
 .join-class-parent-container--prompt .join-class-message {
   margin-top: 4px;
+  margin-bottom: 6px;
   font-size: 14px;
   line-height: 20px;
-  min-height: 20px;
+  min-height: 24px;
+}
+.join-class-parent-container--prompt
+  .join-class-message:not(.join-class-message--error) {
+  font-weight: bold;
 }
 .join-class-parent-container--prompt .join-class-status-icon--error {
   filter: brightness(0) saturate(100%) invert(36%) sepia(98%) saturate(2869%)
@@ -205,6 +213,7 @@
   width: min(100%, 660px);
   min-height: 255px;
   height: fit-content;
+  max-height: calc(100dvh - 24px);
   margin: 0;
   padding: 14px 24px 10px;
   box-sizing: border-box;
@@ -215,8 +224,8 @@
 
 @media (max-height: 450px) {
   .join-class-parent-container--notification {
-    padding-top: 26px;
-    padding-bottom: 4px;
+    padding-top: 14px;
+    padding-bottom: 8px;
     padding-inline: 16px;
   }
 }
@@ -225,6 +234,26 @@
   .assignment-join-class-container-scroll {
   width: 100%;
   overflow: visible;
+}
+
+.assignment-enrollment-overlay--keyboard
+  .join-class-parent-container--notification
+  .assignment-join-class-container-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.assignment-enrollment-overlay--keyboard
+  .join-class-parent-container--notification {
+  height: var(--enrollment-card-height);
+  min-height: 0;
+  max-height: var(--enrollment-card-height);
+  padding-top: 8px;
+  padding-bottom: 8px;
+  overflow: hidden;
 }
 
 .join-class-parent-container--prompt .with-icon-text-input,
@@ -257,9 +286,15 @@
   overflow-wrap: break-word;
 }
 
-.join-class-notification-heading .join-class-audio-button {
-  top: 0;
-  right: 0;
+.join-class-parent-container--notification > .join-class-audio-button {
+  top: 14px;
+  right: 24px;
+}
+
+.assignment-enrollment-overlay--keyboard
+  .join-class-parent-container--notification
+  > .join-class-audio-button {
+  top: 8px;
 }
 
 .join-class-parent-container--notification .join-class-container {
@@ -273,6 +308,10 @@
 .join-class-parent-container--notification
   .with-icon-input-wrapper:first-child {
   margin-top: 18px;
+}
+.join-class-parent-container--notification
+  .with-icon-input-wrapper:nth-child(2) {
+  margin-bottom: 8px;
 }
 
 .join-class-parent-container--notification .with-icon-input-box {

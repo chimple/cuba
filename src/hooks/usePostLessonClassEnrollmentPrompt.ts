@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useFeatureValue } from '@growthbook/growthbook-react';
+import { Capacitor } from '@capacitor/core';
+import { Keyboard } from '@capacitor/keyboard';
 import { EVENTS } from '../common/constants';
 import {
   CLASS_ENROLLMENT_ANALYTICS_REASON,
@@ -18,15 +20,19 @@ import { Util } from '../utility/util';
 
 const VIEWPORT_MARGIN = 16;
 
-const getEnrollmentLayout = () => {
+const getEnrollmentLayout = (
+  expandedHeight = window.innerHeight,
+  keyboardOverride?: boolean,
+) => {
   const viewportWidth = Math.max(window.innerWidth, 1);
   const visualViewport = window.visualViewport;
   const viewportHeight = Math.max(
     Math.min(window.innerHeight, visualViewport?.height ?? window.innerHeight),
     1,
   );
-  const keyboardOpen = window.innerHeight - viewportHeight > 100;
-  const layoutHeight = keyboardOpen ? window.innerHeight : viewportHeight;
+  const keyboardOpen =
+    keyboardOverride ?? expandedHeight - viewportHeight > 100;
+  const layoutHeight = keyboardOpen ? expandedHeight : viewportHeight;
   const viewportScale = Math.min(viewportWidth / 800, layoutHeight / 360);
   const scale =
     viewportScale <= 1
@@ -67,6 +73,9 @@ export const usePostLessonClassEnrollmentPrompt = ({
 }: UsePostLessonClassEnrollmentPromptOptions) => {
   const [showEnrollmentPrompt, setShowEnrollmentPrompt] = useState(false);
   const [enrollmentLayout, setEnrollmentLayout] = useState(getEnrollmentLayout);
+  const expandedHeightRef = useRef(window.innerHeight);
+  const viewportWidthRef = useRef(window.innerWidth);
+  const nativeKeyboardRef = useRef<boolean | null>(null);
   const dispatch = useAppDispatch();
   const promptState = useAppSelector((state) => state.classEnrollmentPrompt);
   const classEnrollmentPromptConfig =
@@ -77,14 +86,51 @@ export const usePostLessonClassEnrollmentPrompt = ({
   const continuingRef = useRef(false);
 
   useEffect(() => {
-    const updateLayout = () => setEnrollmentLayout(getEnrollmentLayout());
+    const updateLayout = () => {
+      // Reset the keyboard baseline after rotation so the normal layout returns.
+      if (Math.abs(window.innerWidth - viewportWidthRef.current) > 40) {
+        viewportWidthRef.current = window.innerWidth;
+        expandedHeightRef.current = window.innerHeight;
+        nativeKeyboardRef.current = null;
+      }
+      const visibleHeight = Math.min(
+        window.innerHeight,
+        window.visualViewport?.height ?? window.innerHeight,
+      );
+      const keyboardOpen =
+        nativeKeyboardRef.current ??
+        expandedHeightRef.current - visibleHeight > 100;
+      if (!keyboardOpen) {
+        expandedHeightRef.current = Math.max(
+          expandedHeightRef.current,
+          visibleHeight,
+        );
+      }
+      setEnrollmentLayout(
+        getEnrollmentLayout(expandedHeightRef.current, keyboardOpen),
+      );
+    };
     window.addEventListener('resize', updateLayout);
     window.visualViewport?.addEventListener('resize', updateLayout);
     window.visualViewport?.addEventListener('scroll', updateLayout);
+    const showListener = Capacitor.isNativePlatform()
+      ? Keyboard.addListener('keyboardWillShow', () => {
+          nativeKeyboardRef.current = true;
+          updateLayout();
+        })
+      : undefined;
+    const hideListener = Capacitor.isNativePlatform()
+      ? Keyboard.addListener('keyboardWillHide', () => {
+          nativeKeyboardRef.current = false;
+          updateLayout();
+        })
+      : undefined;
     return () => {
       window.removeEventListener('resize', updateLayout);
       window.visualViewport?.removeEventListener('resize', updateLayout);
       window.visualViewport?.removeEventListener('scroll', updateLayout);
+      void Promise.resolve(showListener).then((listener) => listener?.remove());
+      void Promise.resolve(hideListener).then((listener) => listener?.remove());
     };
   }, []);
 

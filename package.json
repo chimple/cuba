@@ -129,6 +129,7 @@
     "build": "tsc -p tsconfig.build.json && vite build && npx @capawesome/cli manifests:generate --path dist && npx cap sync && storybook build --output-dir dist/storybook",
     "build:android": "tsc -p tsconfig.build.json && vite build && npx @capawesome/cli manifests:generate --path dist && npx cap sync android",
     "build:storybook": "storybook build",
+    "capacitor:copy:after": "node scripts/build-prebuilt-database.js",
     "build:full": "npm run build",
     "build:open-apk": "ts-node scripts/build-open-apk.ts",
     "create-check-sum": "node scripts/check_sum_generator.js",

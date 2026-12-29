@@ -308,12 +308,6 @@
   }
 }
 
- div p{
-  margin: 0px;
-  color: var(--text-color);
-  text-align: center;
-}
-
 @media (max-width: 400px) and (max-height: 800px) {
   .Loginscreen-chimple-login-logo {
     margin-top: 12.5%;
