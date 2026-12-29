@@ -1,19 +1,30 @@
 .leaderboard-rewards-container {
+  --rewards-scroll-gap: 16px;
   display: flex;
   flex-direction: column;
   height: calc(100vh - 48px - var(--margin));
   height: calc(100dvh - 35px - var(--margin));
+  min-height: 0;
+  min-width: 0;
   overflow: hidden;
 }
 
 .rewards-tab-switcher {
   display: flex;
+  flex: 0 0 auto;
   align-self: center;
   margin-top: 0px;
   max-width: calc(100% - 32px);
   border-radius: 8.571px;
   background: #fff;
   overflow: hidden;
+}
+
+/* Keep this spacing outside the scroll viewport so cards cannot scroll into it. */
+.leaderboard-rewards-container > .lesson-completion-rewards-root,
+.leaderboard-rewards-container > .competition-rewards-page {
+  margin-top: var(--rewards-scroll-gap);
+  padding-top: 0;
 }
 
 .rewards-tab-switcher button {
@@ -70,8 +81,37 @@
   min-height: 0;
 }
 
+/* Keep the tab bar stationary while the active tab's content scrolls below it. */
+.leaderboard-rewards-container > .lesson-completion-rewards-root,
+.leaderboard-rewards-container > .competition-rewards-page {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 @media (max-width: 700px) {
+  .leaderboard-rewards-container {
+    height: calc(100vh - 35px - var(--margin));
+    height: calc(100dvh - 35px - var(--margin));
+  }
+
   .rewards-tab-switcher button {
     padding-inline: 10px;
+  }
+}
+
+@media (max-width: 380px) {
+  .rewards-tab-switcher button {
+    gap: 5px;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+
+  .rewards-tab-switcher img {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 auto;
   }
 }
