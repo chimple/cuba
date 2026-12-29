@@ -1,3 +1,4 @@
+import { hasCompletedPathwayRewardContext } from './pathwayRewardContext';
 import { loadPathwaySceneMetadata } from './pathwaySceneMetadata';
 
 import { useCallback, useEffect, useRef } from 'react';
@@ -416,6 +417,9 @@ export function usePathwaySVG({
         );
       }
       renderPathwaySvgScene({
+        hasCompletedRewardContext: hasCompletedPathwayRewardContext(
+          currentStudent.id,
+        ),
         isCurrentRequest,
         activeIndex,
         assessmentId,

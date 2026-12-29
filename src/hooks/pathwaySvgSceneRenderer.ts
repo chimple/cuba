@@ -7,10 +7,10 @@ import { createSVGImage, placeElement } from './pathwaySvgAssets';
 import { buildInactivePathwayNode } from './pathwaySvgInactiveNode';
 
 const PATH_SIZE = 5;
-
 export function renderPathwaySvgScene(params: any) {
   const {
     activeIndex,
+    hasCompletedRewardContext = false,
     assessmentId,
     containerRef,
     course,
@@ -487,9 +487,12 @@ export function renderPathwaySvgScene(params: any) {
     svg.appendChild(fragment);
 
     // Setup chimple mascot initial position
-    const isFinalPathwayReward =
+    const isCompletedRenderedPath =
       activeIndex === -1 && currentIndex === pathEndIndex;
-    const completedLessonIndexForReward = isFinalPathwayReward
+    const isFinalPathwayReward =
+      isCompletedRenderedPath || hasCompletedRewardContext;
+    // Position against the live SVG; the snapshot only controls sequencing.
+    const completedLessonIndexForReward = isCompletedRenderedPath
       ? currentIndex
       : currentIndex - 1;
     const idx = lessons.findIndex(

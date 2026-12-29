@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import {
   LATEST_LEARNING_PATH,
   LATEST_STARS,
@@ -70,18 +71,21 @@ export class SqliteApiOpsLearningPath extends SqliteApiOpsValidation {
       const updateUserQuery = `UPDATE ${TABLES.User}
       SET learning_path = ?, updated_at = ?
       WHERE id = ?;`;
-      const result = await this.executeQuery(updateUserQuery, [
-        learningPath,
-        now,
-        student.id,
-      ]);
-      if (!result) throw new Error('Learning path database is unavailable');
-      const persisted = await this._db?.query(
-        `SELECT learning_path FROM ${TABLES.User} WHERE id = ?;`,
-        [student.id],
+      await this.ensureInitialized();
+      if (!this._db || !this._sqlite)
+        throw new Error('Learning path database is unavailable');
+      // Confirm the UPDATE itself, without a separate read that could see
+      // another pathway update. A single statement needs no extra transaction.
+      const result = await this._db.run(
+        updateUserQuery,
+        [learningPath, now, student.id],
+        false,
       );
-      if (persisted?.values?.[0]?.learning_path !== learningPath)
-        throw new Error('Learning path save could not be confirmed');
+      if ((result.changes?.changes ?? 0) < 1)
+        throw new Error('Learning path save did not update the student');
+      // Preserve executeQuery's persistence behavior for the web database.
+      if (!Capacitor.isNativePlatform())
+        await this._sqlite.saveToStore(this.DB_NAME);
       updatedStudent = { ...student, learning_path: learningPath };
       this.updatePushChanges(TABLES.User, MUTATE_TYPES.UPDATE, {
         id: student.id,
