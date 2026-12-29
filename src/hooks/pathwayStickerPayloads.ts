@@ -4,9 +4,7 @@ import logger from '../utility/logger';
 import { getStickerImageFallbackFromBookSvg } from './pathwaySvgAssets';
 
 interface PathwayStickerPayloadApi {
-  getCurrentStickerBookWithProgress: (
-    studentId: string,
-  ) => Promise<{
+  getCurrentStickerBookWithProgress: (studentId: string) => Promise<{
     book?: {
       id: string;
       title?: string | null;
@@ -78,7 +76,14 @@ export const getPathwayStickerPreviewPayload = async (
       ? collectedStickerIds.filter((id: string) => id !== forcedStickerId)
       : collectedStickerIds;
 
-    const nextStickerDetails = await api.getStickersByIds([nextStickerId]);
+    let nextStickerDetails: Awaited<
+      ReturnType<PathwayStickerPayloadApi['getStickersByIds']>
+    > = null;
+    try {
+      nextStickerDetails = await api.getStickersByIds([nextStickerId]);
+    } catch (error) {
+      logger.warn('Could not load sticker details; trying book image:', error);
+    }
     const nextSticker = nextStickerDetails?.[0];
     let nextStickerImage = nextSticker?.image || undefined;
 
@@ -120,8 +125,9 @@ export async function getPathwayStickerCompletionPayload(
     const currentStudent = Util.getCurrentStudent();
     if (!currentStudent?.id) return null;
 
-    const currentBookWithProgress =
-      await api.getCurrentStickerBookWithProgress(currentStudent.id);
+    const currentBookWithProgress = await api.getCurrentStickerBookWithProgress(
+      currentStudent.id,
+    );
     if (!currentBookWithProgress?.book) return null;
 
     const { book, progress } = currentBookWithProgress;
@@ -130,7 +136,8 @@ export async function getPathwayStickerCompletionPayload(
       book.total_stickers || book.stickers_metadata?.length || 0;
     const isCompleted =
       progress?.status === 'completed' ||
-      (totalStickerCount > 0 && collectedStickerIds.length >= totalStickerCount);
+      (totalStickerCount > 0 &&
+        collectedStickerIds.length >= totalStickerCount);
 
     if (!isCompleted) return null;
 

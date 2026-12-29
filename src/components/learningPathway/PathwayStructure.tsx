@@ -16,8 +16,8 @@ import SkeltonLoading, {
 import {
   CHIMPLE_MASCOT_INPUT_REWARD,
   CHIMPLE_MASCOT_STATE_MACHINE_REWARD,
+  PATHWAY_COURSE_CHANGE_STARTED,
 } from '../../common/constants';
-
 import { usePathwayStructureController } from './usePathwayStructureController';
 import { Util } from '../../utility/util';
 import {
@@ -27,7 +27,6 @@ import {
 } from '../pathwayReturnScene';
 import { usePathwayReturnHandoff } from '../usePathwayReturnHandoff';
 import { usePathwaySceneOverlay } from '../usePathwaySceneOverlay';
-
 const PathwayStructure: React.FC<{
   showPathwaySkeleton?: boolean;
   isLessonReturn?: boolean;
@@ -73,6 +72,19 @@ const PathwayStructure: React.FC<{
     handleStickerPreviewVisible,
   } = usePathwayStructureController();
   const [readySvg, setReadySvg] = React.useState<SVGSVGElement | null>(null);
+  const [returnSceneDismissed, setReturnSceneDismissed] = React.useState(false);
+  React.useEffect(() => {
+    const dismissReturnScene = () => setReturnSceneDismissed(true);
+    window.addEventListener(PATHWAY_COURSE_CHANGE_STARTED, dismissReturnScene);
+    return () =>
+      window.removeEventListener(
+        PATHWAY_COURSE_CHANGE_STARTED,
+        dismissReturnScene,
+      );
+  }, []);
+  React.useEffect(() => {
+    if (!isLessonReturn) setReturnSceneDismissed(false);
+  }, [isLessonReturn]);
   const studentId = Util.getCurrentStudent()?.id;
   const returnSceneRefData = React.useRef<{
     studentId: string;
@@ -86,7 +98,9 @@ const PathwayStructure: React.FC<{
       scene: getPathwayReturnScene('learning', studentId),
     };
   }
-  const returnScene = returnSceneRefData.current?.scene;
+  const returnScene = returnSceneDismissed
+    ? undefined
+    : returnSceneRefData.current?.scene;
   const returnSceneRef = React.useRef<HTMLDivElement>(null);
   const canShowRefreshedScene = usePathwayReturnHandoff({
     hasSvg: Boolean(readySvg),

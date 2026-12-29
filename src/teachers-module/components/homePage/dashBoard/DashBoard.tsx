@@ -54,23 +54,19 @@ const DashBoard: React.FC = ({}) => {
 
   const init = async () => {
     setIsLoading(true);
-    const _students = await api.getStudentsForClass(current_class?.id ?? '');
-    setStudents(_students);
     const _classUtil = new ClassUtil();
     const subject_ids = subjects.map((item) => item.id);
     const selectedsubjectIds: string[] =
       selectedSubject?.id === ALL_SUBJECT.id || !selectedSubject?.id
         ? subject_ids
         : [selectedSubject.id];
-    const _studentProgress = await _classUtil.divideStudents(
-      current_class?.id ?? '',
-      selectedsubjectIds,
-    );
-    const _weeklySummary = await _classUtil.getWeeklySummary(
-      current_class?.id ?? '',
-      selectedsubjectIds,
-    );
+    const [_students, _studentProgress, _weeklySummary] = await Promise.all([
+      _classUtil.getStudents(current_class?.id ?? ''),
+      _classUtil.divideStudents(current_class?.id ?? '', selectedsubjectIds),
+      _classUtil.getWeeklySummary(current_class?.id ?? '', selectedsubjectIds),
+    ]);
 
+    setStudents(_students);
     setWeeklySummary(_weeklySummary);
     setStudentProgress(_studentProgress);
     setIsLoading(false);

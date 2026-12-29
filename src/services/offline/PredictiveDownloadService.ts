@@ -12,6 +12,7 @@ import { ServiceConfig } from '../ServiceConfig';
 import { getPredictiveBundleZipUrls } from '../../utility/util.remoteAssets';
 import { Util } from '../../utility/util';
 import { StorageManager } from '../../utility/storageManager';
+import { LessonBundleVersionManifest } from '../../utility/lessonBundleVersionManifest';
 import { PredictiveDownloadServiceJoined } from './PredictiveDownloadServiceJoined';
 import { PredictiveDownloadServiceNotJoined } from './PredictiveDownloadServiceNotJoined';
 import logger from '../../utility/logger';
@@ -463,6 +464,7 @@ export class PredictiveDownloadService {
       }, lesson.lessonId),
     );
     await Promise.allSettled(downloads);
+    await LessonBundleVersionManifest.flush();
     StorageManager.scheduleStorageLimitCheck();
     logger.info('[***] Downloaded counts by course', {
       downloadedByCourse: [...downloadedByCourse.values()],
@@ -473,15 +475,23 @@ export class PredictiveDownloadService {
     lessonId: string,
     version: number | null,
   ): Promise<boolean> {
+    const requiredVersion = Number(version ?? 1);
+    const manifestVersion =
+      await LessonBundleVersionManifest.getVersion(lessonId);
+    if (manifestVersion !== undefined) {
+      return manifestVersion !== null && manifestVersion >= requiredVersion;
+    }
+
     try {
       await Filesystem.stat({
         path: `${lessonId}/config.json`,
         directory: Directory.External,
       });
-      return (
-        (await Util.getLocalLessonVersion(lessonId)) >= Number(version ?? 1)
-      );
+      const localVersion = await Util.getLocalLessonVersion(lessonId);
+      await LessonBundleVersionManifest.setVersion(lessonId, localVersion);
+      return localVersion >= requiredVersion;
     } catch {
+      await LessonBundleVersionManifest.setVersion(lessonId, null);
       return false;
     }
   }

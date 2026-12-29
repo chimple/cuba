@@ -14,6 +14,42 @@ const stickerDataUrlCache: Record<string, string> = {};
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
+// Older downloaded halo assets animate a Gaussian blur every frame. Replace
+// that filter with the same gradient used by the bundled asset.
+const optimizeLegacyHalo = (group: SVGGElement | SVGSVGElement) => {
+  const circle = group.querySelector<SVGCircleElement>('circle.halo');
+  if (
+    !circle ||
+    circle.getAttribute('filter') !== 'url(#blur)' ||
+    circle.getAttribute('r') !== '25'
+  ) {
+    return;
+  }
+  const defs = circle.ownerSVGElement?.querySelector('defs');
+  if (!defs) return;
+
+  const gradient = document.createElementNS(SVG_NS, 'radialGradient');
+  gradient.setAttribute('id', 'halo-glow');
+  for (const [offset, opacity] of [
+    ['0%', '1'],
+    ['37%', '1'],
+    ['55%', '0.92'],
+    ['72%', '0.48'],
+    ['100%', '0'],
+  ]) {
+    const stop = document.createElementNS(SVG_NS, 'stop');
+    stop.setAttribute('offset', offset);
+    stop.setAttribute('stop-color', '#0019d6');
+    stop.setAttribute('stop-opacity', opacity);
+    gradient.appendChild(stop);
+  }
+  defs.appendChild(gradient);
+  defs.querySelector('#blur')?.remove();
+  circle.removeAttribute('filter');
+  circle.setAttribute('r', '35');
+  circle.setAttribute('fill', 'url(#halo-glow)');
+};
+
 const fetchLocalFile = async (path: string): Promise<string> => {
   const file = await Filesystem.readFile({
     path,
@@ -165,6 +201,7 @@ export async function loadHalo(): Promise<
     if (!group) {
       group = await fetchRemoteSVGGroup(local);
     }
+    optimizeLegacyHalo(group);
     svgGroupCache['halo'] = group;
     return group.cloneNode(true) as SVGGElement | SVGSVGElement;
   } catch {

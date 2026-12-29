@@ -150,7 +150,7 @@ export class StorageManagerCleanupRunner extends StorageManagerDownloadReconcile
           }
 
           if (await deleteLessonFolder(lesson.lessonId)) {
-            removeEvictedLessonMetadata(lesson.lessonId);
+            await removeEvictedLessonMetadata(lesson.lessonId);
             progress.deletedLessonCount += 1;
             progress.bytesFreed += lessonSize;
             progress.currentSizeBytes -= lessonSize;

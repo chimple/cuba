@@ -110,16 +110,12 @@ export const useStickerBookPreviewModalLogic = ({
   ].join('::');
   const renderData = isDragVariant ? dragSessionData : data;
   const isCompletionMode = mode === 'completion';
-  // Some completion-trigger payloads do not include totalStickerCount.
-  // Count slot groups directly from the loaded SVG so last-sticker detection
-  // still works reliably in drag_collect rlows.
+  // Count SVG slots when completion payloads omit totalStickerCount.
   const svgSlotCount = useMemo(() => {
     if (!svgMarkup) return undefined;
     return countStickerBookSvgSlots(svgMarkup);
   }, [svgMarkup]);
-  // Prerer API-provided total when available, otherwise rall back to SVG slots.
-  // This prevents incorrect rlyout behavior when the user just placed
-  // the final sticker but totalStickerCount is missing in payload.
+  // Prefer the API total, falling back to SVG slots for final-sticker detection.
   const resolvedTotalStickerCount = useMemo(() => {
     return resolveStickerBookTotalCount({
       payloadTotalStickerCount: renderData.totalStickerCount,
@@ -148,9 +144,7 @@ export const useStickerBookPreviewModalLogic = ({
       dragStickerPosRef.current = position;
       const sticker = dragStickerElementRef.current;
       if (!sticker) return;
-      // Avoid a React render for every touch move. The book SVG is large, and
-      // updating it with the drag position each frame makes the sticker trail
-      // behind a finger on lower-end tablets.
+      // Avoid rendering the large book SVG on every touch move.
       sticker.style.transform = `translate3d(${position.x}px, ${position.y}px, 0) scale(1.06)`;
     },
     [],
@@ -399,11 +393,15 @@ export const useStickerBookPreviewModalLogic = ({
       dragMoveRafRef.current = window.requestAnimationFrame(() => {
         dragMoveRafRef.current = null;
         if (!pendingDragPosRef.current) return;
-        applyDragPosition(pendingDragPosRef.current);
+        const nextPos = computeDragPosition(
+          pendingDragPosRef.current.x,
+          pendingDragPosRef.current.y,
+        );
+        if (nextPos) applyDragPosition(nextPos);
         pendingDragPosRef.current = null;
       });
     },
-    [applyDragPosition],
+    [applyDragPosition, dragStickerSize, scale],
   );
   const flushPendingDragPosition = useCallback(() => {
     if (dragMoveRafRef.current !== null) {
@@ -411,12 +409,16 @@ export const useStickerBookPreviewModalLogic = ({
       dragMoveRafRef.current = null;
     }
     if (!pendingDragPosRef.current) return null;
-    const finalPosition = pendingDragPosRef.current;
+    const finalPosition = computeDragPosition(
+      pendingDragPosRef.current.x,
+      pendingDragPosRef.current.y,
+    );
     pendingDragPosRef.current = null;
+    if (!finalPosition) return null;
     applyDragPosition(finalPosition);
     setDragStickerPos(finalPosition);
     return finalPosition;
-  }, [applyDragPosition]);
+  }, [applyDragPosition, dragStickerSize, scale]);
   const isValidDrop = (position: { x: number; y: number }) => {
     return isStickerDropValid({
       dragStickerSize,
@@ -487,9 +489,7 @@ export const useStickerBookPreviewModalLogic = ({
   };
   const handleDragPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (!isDragging || dragPointerIdRef.current !== event.pointerId) return;
-    const nextPos = computeDragPosition(event.clientX, event.clientY);
-    if (!nextPos) return;
-    scheduleDragPositionUpdate(nextPos);
+    scheduleDragPositionUpdate({ x: event.clientX, y: event.clientY });
   };
   const handleDragPointerUp = (event: PointerEvent<HTMLDivElement>) => {
     if (!isDragging || dragPointerIdRef.current !== event.pointerId) return;
@@ -532,6 +532,7 @@ export const useStickerBookPreviewModalLogic = ({
     isDropSuccessful,
     renderData,
     svgMarkup,
+    needsSerializedScene: isCompletionMode,
   });
   const handleSave = async () => {
     openStickerBookSaveModal({

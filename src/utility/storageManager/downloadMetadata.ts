@@ -5,6 +5,7 @@ import {
   PREDICTIVE_BUFFER_LESSON_IDS,
 } from '../../common/constants';
 import logger from '../logger';
+import { LessonBundleVersionManifest } from '../lessonBundleVersionManifest';
 import { USER_REQUESTED_RETENTION_MS } from './types';
 import type { DownloadedLessonMetadata } from './types';
 
@@ -81,7 +82,10 @@ export async function deleteLessonFolder(lessonId: string): Promise<boolean> {
   }
 }
 
-export function removeEvictedLessonMetadata(lessonId: string): void {
+export async function removeEvictedLessonMetadata(
+  lessonId: string,
+): Promise<void> {
+  await LessonBundleVersionManifest.removeVersion(lessonId);
   try {
     const downloadedIds = JSON.parse(
       localStorage.getItem(DOWNLOADED_LESSON_ID) || '[]',

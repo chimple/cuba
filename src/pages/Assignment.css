@@ -48,6 +48,22 @@ body.mobile-web-browser
   width: min(660px, calc(100vw - 16px));
 }
 
+.assignment-enrollment-overlay.assignment-enrollment-overlay--keyboard {
+  position: fixed;
+  top: var(--enrollment-visual-top, 0px);
+  left: 0;
+  right: 0;
+  z-index: 100;
+  height: var(--enrollment-visual-height, 100dvh);
+  min-height: 0;
+  max-height: none;
+  margin: 0;
+  padding: 8px 8px 8px;
+  align-items: start;
+  transform: none;
+  touch-action: pan-y;
+}
+
 @media (max-width: 900px) {
   .assignment-enrollment-overlay {
     margin-top: 12px;

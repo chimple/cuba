@@ -6,29 +6,19 @@ import {
   COURSE_CHANGED,
   PATHWAY_COURSE_CHANGE_STARTED,
   IS_REWARD_FEATURE_ON,
-  EVENTS,
   AUTO_OPEN_STICKER_PREVIEW_KEY,
   AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
   PENDING_PATHWAY_STICKER_REWARD_KEY,
 } from '../common/constants';
 import { Util } from '../utility/util';
-import {
-  CoursePath,
-  LearningPath,
-  LessonNode,
-  recommendNextLesson,
-} from './useLearningPath';
+import { CoursePath, LessonNode, recommendNextLesson } from './useLearningPath';
 import logger from '../utility/logger';
-import { t } from 'i18next';
 import { getCachedImageSrc } from '../utility/imageCache';
 import { schoolUtil } from '../utility/schoolUtil';
 import { ensurePlayableLearningPath } from './pathwayLearningPathRepair';
 import {
-  createSVGImage,
   loadPathwaySceneAssets,
-  placeElement,
   resolvePathwayLessonImageUrls,
-  SVG_NS,
 } from './pathwaySvgAssets';
 import {
   getPathwayStickerCompletionPayload,
@@ -45,7 +35,6 @@ import {
   UsePathwaySVGParams,
 } from './usePathwaySVG.types';
 
-const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
 const PATH_SIZE = 5;
 
 export function usePathwaySVG({
@@ -64,10 +53,10 @@ export function usePathwaySVG({
   setCurrentCourse,
   setCurrentChapter,
   setIsRewardPathLoaded,
-  isRewardPathLoaded,
   setPathwayLoading,
   onStickerPreviewReady,
   onPendingStickerPreviewDetected,
+  onPendingStickerPreviewPaused,
   onStickerCompletionReady,
 }: UsePathwaySVGParams) {
   const api = ServiceConfig.getI().apiHandler;
@@ -306,7 +295,10 @@ export function usePathwaySVG({
       // Start this before the Home asset fan-out. The result is only used to
       // preserve the existing daily-reward-before-sticker ordering.
       const rewardCheckPromise = isRewardFeatureEnabled
-        ? checkAndUpdateReward()
+        ? checkAndUpdateReward().catch((error) => {
+            logger.warn('Could not refresh Home pathway reward:', error);
+            return null;
+          })
         : Promise.resolve(null);
 
       const stickerPreviewPromise = isStickerBookPreviewOn
@@ -450,6 +442,7 @@ export function usePathwaySVG({
         mysteryBox3,
         newRewardIdFromCheck,
         onStickerCompletionReady,
+        onPendingStickerPreviewDetected,
         onStickerPreviewReady,
         onSceneRendered: () => {
           if (
@@ -516,6 +509,13 @@ export function usePathwaySVG({
         stopPathwayLoading,
         updateMascotToNormalState,
       });
+      if (
+        shouldOpenCelebrationPopup &&
+        shouldWaitForRewardAnimationBeforeSticker &&
+        stickerPreviewPayload
+      ) {
+        onPendingStickerPreviewPaused();
+      }
     } catch (error) {
       logger.error('Failed to load SVG:', error);
       stopPathwayLoading();
@@ -527,11 +527,11 @@ export function usePathwaySVG({
     getCachedLesson,
     history,
     invokeMascotCelebration,
-    isRewardPathLoaded,
     isStickerBookCompletionPopupOn,
     isStickerBookPreviewOn,
     onStickerCompletionReady,
     onPendingStickerPreviewDetected,
+    onPendingStickerPreviewPaused,
     onStickerPreviewReady,
     rewardBoxVariant,
     setCurrentChapter,

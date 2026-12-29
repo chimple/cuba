@@ -29,6 +29,7 @@ export function renderPathwaySvgScene(params: any) {
     mysteryBox3,
     newRewardIdFromCheck,
     onStickerCompletionReady,
+    onPendingStickerPreviewDetected,
     onStickerPreviewReady,
     onSceneRendered,
     pathEndIndex,
@@ -534,6 +535,7 @@ export function renderPathwaySvgScene(params: any) {
           (willShowCelebration || didScheduleStickerCompletionPopup),
         () => {
           if (willShowCelebration && stickerPreviewPayload) {
+            onPendingStickerPreviewDetected();
             setTimeout(
               () =>
                 onStickerPreviewReady(

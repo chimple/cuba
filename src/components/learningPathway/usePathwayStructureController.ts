@@ -113,10 +113,8 @@ export const usePathwayStructureController = () => {
   });
 
   const {
-    // refs
     containerRef,
 
-    // modal
     modalOpen,
     modalText,
     setModalOpen,
@@ -156,7 +154,6 @@ export const usePathwayStructureController = () => {
     setCurrentCourse,
     setCurrentChapter,
     setIsRewardPathLoaded,
-    isRewardPathLoaded,
     checkAndUpdateReward,
   } = usePathwayData();
 
@@ -231,6 +228,8 @@ export const usePathwayStructureController = () => {
     const blockPreviousCourse = () => {
       setIsCourseChangeInProgress(true);
       if (containerRef.current) {
+        // Remove the previous course while the new scene loads.
+        containerRef.current.replaceChildren();
         containerRef.current.style.pointerEvents = 'none';
       }
     };
@@ -473,10 +472,10 @@ export const usePathwayStructureController = () => {
     setCurrentCourse,
     setCurrentChapter,
     setIsRewardPathLoaded,
-    isRewardPathLoaded,
     checkAndUpdateReward,
     onStickerPreviewReady: handleStickerPreviewReady,
     onPendingStickerPreviewDetected: handlePendingStickerPreviewDetected,
+    onPendingStickerPreviewPaused: clearPendingStickerPreviewTimer,
     onStickerCompletionReady: handleStickerCompletionReadyInternal,
     setPathwayLoading: handlePathwayLoadingChange,
   });

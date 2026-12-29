@@ -137,6 +137,7 @@ export const useDropdownMenu = ({
   });
   const selectedSubjectRef = useRef(selectedSubject);
   const latestSelectionRef = useRef(0);
+  const pendingLearningCourseSelectionRef = useRef<string | null>(null);
   const localSelectionQueueRef = useRef<Promise<void>>(Promise.resolve());
   const courseSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const courseDetailsRequestRef = useRef(0);
@@ -430,6 +431,14 @@ export const useDropdownMenu = ({
       );
 
       if (selectedCourseIndex < 0) return;
+      const requestedCourseId = String(subject.course.id);
+      if (
+        pendingLearningCourseSelectionRef.current === requestedCourseId ||
+        (pendingLearningCourseSelectionRef.current === null &&
+          selectedCourseIndex === currentCourseIndex)
+      ) {
+        return;
+      }
 
       const prevCourse = courseList[currentCourseIndex];
       const prevPathItem = prevCourse?.path?.find(
@@ -443,6 +452,7 @@ export const useDropdownMenu = ({
 
       selectionId = ++latestSelectionRef.current;
       const currentSelectionId = selectionId;
+      pendingLearningCourseSelectionRef.current = requestedCourseId;
       learningPath.courses.currentCourseIndex = selectedCourseIndex;
       learningPath.updated_at = new Date().toISOString();
       const selectedPath = JSON.stringify(learningPath);
@@ -508,10 +518,15 @@ export const useDropdownMenu = ({
       };
 
       Util.logEvent(EVENTS.PATHWAY_COURSE_CHANGED, eventData);
+      if (currentSelectionId === latestSelectionRef.current) {
+        pendingLearningCourseSelectionRef.current = null;
+      }
     } catch (error) {
       logger.error('Error in handleSelect:', error);
-      if (syncWithLearningPath && selectionId === latestSelectionRef.current)
+      if (syncWithLearningPath && selectionId === latestSelectionRef.current) {
+        pendingLearningCourseSelectionRef.current = null;
         window.dispatchEvent(new CustomEvent(COURSE_CHANGED));
+      }
     }
   };
 

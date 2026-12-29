@@ -19,6 +19,44 @@ export const getStudentEngagementBand = (
 
 export class ClassUtilEngagement {
   protected api = ServiceConfig.getI().apiHandler;
+  private pendingRequests = new Map<string, Promise<unknown>>();
+
+  private shareRequest<T>(key: string, load: () => Promise<T>): Promise<T> {
+    const pending = this.pendingRequests.get(key);
+    if (pending) return pending as Promise<T>;
+
+    const request = Promise.resolve(load()).finally(() =>
+      this.pendingRequests.delete(key),
+    );
+    this.pendingRequests.set(key, request);
+    return request;
+  }
+
+  public getStudents(classId: string) {
+    return this.shareRequest(`students|${classId}`, () =>
+      this.api.getStudentsForClass(classId),
+    );
+  }
+
+  private getRecentResults(
+    studentId: string,
+    courseIds: string[],
+    classId: string,
+  ) {
+    const startTimestamp = this.getTimestampRange(13, 7).startTimestamp;
+    const endTimestamp = this.getTimestampRange(6, 0).endTimestamp;
+    const key = ['results', studentId, classId, startTimestamp, ...courseIds];
+
+    return this.shareRequest(key.join('|'), () =>
+      this.api.getStudentResultByDate(
+        studentId,
+        courseIds,
+        startTimestamp,
+        endTimestamp,
+        classId,
+      ),
+    );
+  }
 
   private getUtcStartOfDay(baseDate: Date) {
     return new Date(
@@ -87,15 +125,13 @@ export class ClassUtilEngagement {
   async getWeeklySummary(classId: string, courseId: string[]) {
     const currentRange = this.getTimestampRange(6, 0);
     const previousRange = this.getTimestampRange(13, 7);
-    const students = await this.api.getStudentsForClass(classId);
+    const students = await this.getStudents(classId);
     const totalStudents = students.length;
     const studentMetrics = await Promise.all(
       students.map(async (student) => {
-        const allResults = await this.api.getStudentResultByDate(
+        const allResults = await this.getRecentResults(
           student.id,
           courseId,
-          previousRange.startTimestamp,
-          currentRange.endTimestamp,
           classId,
         );
         const currentResults = (allResults ?? []).filter((result) => {
@@ -237,16 +273,10 @@ export class ClassUtilEngagement {
       TableTypes<'user'> | TableTypes<'result'>[] | number
     >[] = [];
     const currentRange = this.getTimestampRange(6, 0);
-    const _students = await this.api.getStudentsForClass(classId);
+    const _students = await this.getStudents(classId);
     const studentResultsPromises = _students.map(async (student) => {
       const currentWeekRawResults =
-        (await this.api.getStudentResultByDate(
-          student.id,
-          courseIds,
-          currentRange.startTimestamp,
-          currentRange.endTimestamp,
-          classId,
-        )) ?? [];
+        (await this.getRecentResults(student.id, courseIds, classId)) ?? [];
       const currentWeekResults = currentWeekRawResults.filter((result) => {
         const createdAt = new Date(result.created_at);
         return createdAt >= currentRange.start && createdAt < currentRange.end;

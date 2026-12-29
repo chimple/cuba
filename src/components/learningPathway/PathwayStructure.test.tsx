@@ -183,6 +183,7 @@ describe('PathwayStructure', () => {
 
     act(() => window.dispatchEvent(new Event(PATHWAY_COURSE_CHANGE_STARTED)));
     expect(pathway).toHaveStyle({ pointerEvents: 'none' });
+    expect(pathway.querySelector('svg')).toBeNull();
   });
 
   test('shows only the pathway skeleton while mascot and reward stay visible', () => {
@@ -848,13 +849,12 @@ describe('PathwayStructure', () => {
     expect(playCb).toHaveBeenCalledTimes(1);
   });
 
-  test('usePathwaySVG receives reward-path loading flags', () => {
-    const data = buildHookData({ isRewardPathLoaded: true });
+  test('usePathwaySVG receives the reward-path loading setter', () => {
+    const data = buildHookData();
     (usePathwayData as jest.Mock).mockReturnValue(data);
     render(<PathwayStructure />);
     expect(usePathwaySVG).toHaveBeenCalledWith(
       expect.objectContaining({
-        isRewardPathLoaded: true,
         setIsRewardPathLoaded: data.setIsRewardPathLoaded,
       }),
     );
