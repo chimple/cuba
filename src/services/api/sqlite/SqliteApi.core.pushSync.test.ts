@@ -401,12 +401,27 @@ describe('finding old lesson files on a device', () => {
     expect(Util.hasExternalLessonBundle).toHaveBeenCalledTimes(1);
   });
 
-  it('postpones the check when the app files cannot be listed', async () => {
-    useDevice(jest.fn().mockRejectedValue(new Error('not implemented')));
-
-    await expect(findLocalLessonAssets(['missing'])).rejects.toThrow(
-      'not implemented',
+  it('checks ZIP URLs and preserves downloaded lessons when the packaged listing fails', async () => {
+    const Util = useDevice(
+      jest.fn().mockRejectedValue(new Error('not implemented')),
     );
-    expect(global.fetch).not.toHaveBeenCalled();
+    (global.fetch as jest.Mock).mockImplementation(async (url: string) => ({
+      ok: url.endsWith('/packaged.zip'),
+    }));
+
+    await expect(
+      findLocalLessonAssets(['packaged', 'downloaded', 'missing']),
+    ).resolves.toEqual(new Set(['packaged', 'downloaded']));
+    expect(Util.hasExternalLessonBundle).toHaveBeenCalledWith('downloaded');
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    for (const lessonId of ['packaged', 'missing']) {
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining(`/${lessonId}.zip`),
+        expect.objectContaining({
+          method: 'HEAD',
+          signal: expect.any(AbortSignal),
+        }),
+      );
+    }
   });
 });

@@ -1,3 +1,7 @@
+import {
+  getPackagedLessonVersion,
+  usePackagedLessonBundle,
+} from './packagedLessonBundles';
 import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { unzip } from 'zip2';
@@ -8,8 +12,6 @@ import {
   DOWNLOADED_LESSONS_SIZE,
   DOWNLOADING_CHAPTER_ID,
   LESSON_DOWNLOAD_SUCCESS_EVENT,
-  LOCAL_BUNDLES_PATH,
-  LOCAL_LESSON_BUNDLES_PATH,
   TableTypes,
 } from '../common/constants';
 import { getCachedGrowthBookFeatureValue } from '../growthbook/Growthbook';
@@ -158,24 +160,10 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
 
   static [key: string]: any;
 
-  private static packagedLessonVersions: Record<string, number> | null = null;
   protected static async getPackagedLessonVersion(
     lessonId: string,
   ): Promise<number> {
-    if (this.packagedLessonVersions === null) {
-      try {
-        const response = await fetch(
-          `${LOCAL_LESSON_BUNDLES_PATH}lesson-bundle-versions.json`,
-          { cache: 'no-store' },
-        );
-        this.packagedLessonVersions = response.ok
-          ? ((await response.json()) as Record<string, number>)
-          : {};
-      } catch {
-        this.packagedLessonVersions = {};
-      }
-    }
-    return Number(this.packagedLessonVersions[lessonId] ?? 0);
+    return getPackagedLessonVersion(lessonId);
   }
 
   protected static async runDownloadZipBundle(
@@ -221,6 +209,14 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
               return false;
             }
 
+            const usePackaged = (forceProbe = false) =>
+              usePackagedLessonBundle(
+                lessonId,
+                Number(lesson.version ?? 1),
+                () => this.listPackagedBundleFiles(),
+                () => this.getPackagedLessonVersion(lessonId),
+                forceProbe,
+              );
             try {
               let lessonDownloadSuccess = true;
               const androidPath = await getAndroidBundlePath();
@@ -228,7 +224,6 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
               let dbVersion = Number(lesson.version ?? 1);
 
               let localVersion = 0;
-              let packagedVersion = 0;
 
               // 🔥 EXISTENCE + VERSION CHECK (MAIN CHANGE)
               try {
@@ -264,26 +259,7 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
                 // Continue with packaged or remote bundle resolution.
               }
 
-              // ✅ KEEP THIS (local bundle fallback — IMPORTANT)
-              // Packaged APK bundles are ZIP files. Live Quiz config.json is
-              // inside the ZIP, not exposed as a loose asset.
-              const localBundlePath =
-                LOCAL_LESSON_BUNDLES_PATH + `${lessonId}.zip`;
-
-              try {
-                const response = await fetch(localBundlePath, {
-                  method: 'HEAD',
-                });
-                packagedVersion = await this.getPackagedLessonVersion(lessonId);
-                if (response.ok && packagedVersion >= dbVersion) {
-                  setGameUrl(LOCAL_BUNDLES_PATH);
-                  return true;
-                }
-              } catch {
-                logger.error(
-                  `[LessonDownloader] Local bundle not found, downloading...`,
-                );
-              }
+              if (await usePackaged()) return true;
 
               // 🔥 DOWNLOAD LOGIC (UNCHANGED)
               let bundleZipUrls: string[] = [];
@@ -319,7 +295,7 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
 
               if (!zipUrl && bundleZipUrls.length < 1) {
                 logger.error('[LessonDownloader] No remote ZIP URLs found');
-                return false;
+                return usePackaged(true);
               }
 
               const lessonBundlePlugin = getLessonBundlePlugin();
@@ -327,7 +303,7 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
                 logger.error(
                   '[LessonDownloader] LessonBundle plugin unavailable',
                 );
-                return false;
+                return usePackaged(true);
               }
 
               let nativeBundleResult;
@@ -345,7 +321,7 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
               }
 
               if (!nativeBundleResult?.byteLength) {
-                return false;
+                return usePackaged(true);
               }
               // ✅ KEEP ORIGINAL METADATA + EVENTS
               const lessonData = this.readDownloadedLessonMetadata();
@@ -390,7 +366,7 @@ export class UtilRemoteAssets extends UtilLessonDownloads {
                 `[LessonDownloader] Error processing lesson: ${errorSummary}`,
                 errorDetails,
               );
-              return false;
+              return usePackaged(true);
             }
           }),
         );

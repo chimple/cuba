@@ -70,7 +70,18 @@ export class SqliteApiOpsLearningPath extends SqliteApiOpsValidation {
       const updateUserQuery = `UPDATE ${TABLES.User}
       SET learning_path = ?, updated_at = ?
       WHERE id = ?;`;
-      await this.executeQuery(updateUserQuery, [learningPath, now, student.id]);
+      const result = await this.executeQuery(updateUserQuery, [
+        learningPath,
+        now,
+        student.id,
+      ]);
+      if (!result) throw new Error('Learning path database is unavailable');
+      const persisted = await this._db?.query(
+        `SELECT learning_path FROM ${TABLES.User} WHERE id = ?;`,
+        [student.id],
+      );
+      if (persisted?.values?.[0]?.learning_path !== learningPath)
+        throw new Error('Learning path save could not be confirmed');
       updatedStudent = { ...student, learning_path: learningPath };
       this.updatePushChanges(TABLES.User, MUTATE_TYPES.UPDATE, {
         id: student.id,
@@ -88,6 +99,7 @@ export class SqliteApiOpsLearningPath extends SqliteApiOpsValidation {
       );
     } catch (error) {
       logger.error('Error updating learning path:', error);
+      throw error;
     }
     return updatedStudent;
   }

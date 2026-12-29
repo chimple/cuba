@@ -204,7 +204,7 @@ describe('PathwayStructure', () => {
     expect(screen.getByTestId('reward-box')).toBeInTheDocument();
   });
 
-  test('removes the skeleton as soon as the SVG is ready', async () => {
+  test('keeps the skeleton mounted and hides it after the SVG handoff', async () => {
     const view = render(<PathwayStructure showPathwaySkeleton />);
     const pathway = view.container.querySelector('.PathwayStructure-div');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -218,7 +218,7 @@ describe('PathwayStructure', () => {
     await waitFor(() => {
       expect(
         view.container.querySelector('.skeleton-pathway-svg'),
-      ).not.toBeInTheDocument();
+      ).not.toBeVisible();
     });
   });
 
@@ -248,7 +248,7 @@ describe('PathwayStructure', () => {
     ).not.toBeInTheDocument();
     expect(
       returning.container.querySelector('.skeleton-pathway-wrapper'),
-    ).toBeNull();
+    ).not.toBeVisible();
 
     const refreshedSvg = document.createElementNS(
       'http://www.w3.org/2000/svg',
@@ -261,6 +261,10 @@ describe('PathwayStructure', () => {
         .querySelector('.PathwayStructure-div')
         ?.appendChild(refreshedSvg),
     );
+    expect(
+      returning.container.querySelector('.PathwayStructure-div'),
+    ).toHaveStyle({ opacity: '0' });
+    returning.rerender(<PathwayStructure isLessonReturn />);
     await waitFor(() => {
       expect(
         returning.container.querySelector('.PathwayStructure-div'),
@@ -340,7 +344,7 @@ describe('PathwayStructure', () => {
     ).toBeNull();
     expect(
       returning.container.querySelector('.skeleton-pathway-wrapper'),
-    ).toBeNull();
+    ).not.toBeVisible();
   });
 
   test('uses the current slot when the next lesson is not in the old SVG yet', async () => {
@@ -419,9 +423,8 @@ describe('PathwayStructure', () => {
     const freshSvg = oldSvg.cloneNode(true) as SVGSVGElement;
     freshSvg.setAttribute('data-pathway-scene-key', 'lesson-2');
     act(() => liveContainer?.replaceChildren(freshSvg));
-    returning.rerender(
-      <PathwayStructure showPathwaySkeleton isLessonReturn showUnlockPending />,
-    );
+    expect(liveContainer).toHaveStyle({ opacity: '0' });
+    returning.rerender(<PathwayStructure isLessonReturn showUnlockPending />);
     await waitFor(() => {
       expect(liveContainer).toHaveStyle({ opacity: '1' });
       expect(
@@ -986,6 +989,15 @@ describe('PathwayStructure', () => {
   });
 
   test('shows drag popup before deferred sticker completion popup for final sticker flow', async () => {
+    sessionStorage.setItem(
+      AUTO_OPEN_STICKER_PREVIEW_KEY,
+      JSON.stringify({
+        studentId: 'student-1',
+        source: 'learning_pathway',
+        awardedStickerId: 's6',
+        stickerBookId: 'book-6',
+      }),
+    );
     sessionStorage.setItem(
       AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
       JSON.stringify({

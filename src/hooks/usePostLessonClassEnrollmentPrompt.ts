@@ -110,6 +110,7 @@ export const usePostLessonClassEnrollmentPrompt = ({
   const handleGoalsContinue = async () => {
     if (continuingRef.current) return;
     continuingRef.current = true;
+
     const studentId = Util.getCurrentStudent()?.id;
     const canShowPrompt = canShowClassEnrollmentPrompt(
       promptState,
@@ -171,6 +172,7 @@ export const usePostLessonClassEnrollmentPrompt = ({
         source: CLASS_ENROLLMENT_ANALYTICS_SOURCE.POST_LESSON_GOALS,
       });
       setShowDialogBox(false);
+
       setShowEnrollmentPrompt(true);
       setIsLoading(false);
     } catch {

@@ -1,3 +1,5 @@
+import { usePathwayRewardHandoff } from '../hooks/usePathwayRewardHandoff';
+import { getLearningPathSceneKey } from '../utility/learningPathSceneKey';
 import { useEffect, useRef, useState } from 'react';
 import Loading from '../components/Loading';
 import { usePathwayReturnLoading } from '../hooks/usePathwayReturnLoading';
@@ -9,15 +11,16 @@ import { PENDING_BADGE_MILESTONE_KEY } from '../common/Badges/badgeProgress';
 import type { BadgeAnalyticsProgress } from '../common/Badges/badgeAnalytics';
 import { Util } from '../utility/util';
 import { useFeatureValue } from '@growthbook/growthbook-react';
-import { HOME_SUBJECT_BUTTON_ENABLED } from '../common/constants';
+import {
+  CURRENT_STUDENT_CHANGED_EVENT,
+  HOME_SUBJECT_BUTTON_ENABLED,
+} from '../common/constants';
 import LearningPathway from '../components/LearningPathway';
 import './Home.css';
-
 import AssignmentPage from './Assignment';
 import Subjects from './Subjects';
 import LiveQuiz from './LiveQuiz';
 import SearchLesson from './SearchLesson';
-
 const Home = () => {
   const showHomeSubjectButton = useFeatureValue<boolean>(
     HOME_SUBJECT_BUTTON_ENABLED,
@@ -52,13 +55,41 @@ const Home = () => {
         Util.getCurrentStudent()?.id,
       )?.getAttribute('data-pathway-scene-key') ?? null)
     : null;
-  const waitingForReturnScene = usePathwayReturnLoading(
+  const [, refreshReturnProgress] = useState(0);
+  useEffect(() => {
+    if (!showUnlockPending) return;
+    const update = () => refreshReturnProgress((version) => version + 1);
+    window.addEventListener(CURRENT_STUDENT_CHANGED_EVENT, update);
+    return () =>
+      window.removeEventListener(CURRENT_STUDENT_CHANGED_EVENT, update);
+  }, [showUnlockPending]);
+  const returnStudent = Util.getCurrentStudent();
+  const currentLearningSceneKey = returnStudent
+    ? getLearningPathSceneKey(
+        Util.getLatestLearningPathByUpdatedAt(returnStudent, false),
+      )
+    : null;
+  const expectedReturnSceneKey = returningFromLearningLesson
+    ? currentLearningSceneKey
+    : null;
+  const rewardHandoffWaiting = usePathwayRewardHandoff(
+    returnContentRef,
+    currentLearningSceneKey,
+  );
+  const returnWaiting = usePathwayReturnLoading(
     returnContentRef,
     showUnlockPending,
     returningFromHomeworkLesson,
     returnSceneKey,
     returnVisit,
+    expectedReturnSceneKey,
   );
+  const isPathwayReady = !returnWaiting && !rewardHandoffWaiting;
+  useEffect(() => {
+    if (showUnlockPending && isPathwayReady) {
+      setConsumedReturnVisit(returnVisit);
+    }
+  }, [showUnlockPending, isPathwayReady, returnVisit]);
   const [badgeMilestone, setBadgeMilestone] = useState<number | null>(null);
   const [badgeProgress, setBadgeProgress] =
     useState<BadgeAnalyticsProgress | null>(null);
@@ -129,16 +160,12 @@ const Home = () => {
     currentHeader === HOMEHEADERLIST.HOME &&
     !!currentStudentId &&
     canShowHomeContent;
-
   useEffect(() => {
-    if (waitingForReturnScene) return;
-
+    if (!isPathwayReady) return;
     const currentStudentId = Util.getCurrentStudent()?.id;
     const pendingBadge = sessionStorage.getItem(PENDING_BADGE_MILESTONE_KEY);
     if (!currentStudentId || !pendingBadge) return;
-
     let waitTimer: number | undefined;
-
     try {
       const parsed = JSON.parse(pendingBadge) as {
         milestone?: number;
@@ -155,12 +182,10 @@ const Home = () => {
               '.StickerBookPreviewModal-overlay, .StickerBookCompletionModal-overlay',
             ),
           ).some((popup) => popup.getClientRects().length > 0);
-
           if (stickerPopupIsVisible) {
             waitTimer = window.setTimeout(showBadgeWhenStickerCloses, 100);
             return;
           }
-
           // Badge celebration waits until sticker UI has released the screen.
           setBadgeMilestone(parsed.milestone ?? null);
           setBadgeProgress(
@@ -172,24 +197,22 @@ const Home = () => {
           );
           sessionStorage.removeItem(PENDING_BADGE_MILESTONE_KEY);
         };
-
         showBadgeWhenStickerCloses();
       }
     } catch {
       sessionStorage.removeItem(PENDING_BADGE_MILESTONE_KEY);
     }
-
     return () => {
       if (waitTimer !== undefined) window.clearTimeout(waitTimer);
     };
-  }, [waitingForReturnScene]);
-
+  }, [isPathwayReady]);
   return (
     <IonPage
       id="home-page"
       className={isAssignmentVisible ? 'home-page--homework' : undefined}
     >
-      <Loading isLoading={waitingForReturnScene} />
+      {/* Reward refreshes use the pathway skeleton; lesson returns keep their loader. */}
+      <Loading isLoading={returnWaiting && !rewardHandoffWaiting} />
       <IonHeader id="home-header">
         <HomeHeader
           key={refreshKey}
@@ -215,7 +238,8 @@ const Home = () => {
             {keepPathwayMounted && (
               <div style={{ display: isPathwayVisible ? 'contents' : 'none' }}>
                 <LearningPathway
-                  key={`${currentStudentId}:${refreshKey}`}
+                  key={currentStudentId}
+                  refreshKey={refreshKey}
                   isLessonReturn={returningFromLearningLesson}
                   showUnlockPending={
                     returningFromLearningLesson && showUnlockPending
@@ -223,10 +247,8 @@ const Home = () => {
                 />
               </div>
             )}
-
             {currentHeader === HOMEHEADERLIST.SUBJECTS &&
               showHomeSubjectButton && <Subjects />}
-
             {keepAssignmentMounted && (
               <div
                 style={{ display: isAssignmentVisible ? 'contents' : 'none' }}

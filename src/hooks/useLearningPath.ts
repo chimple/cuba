@@ -92,7 +92,7 @@ export const useLearningPath = (opts?: {
 
     const pathToParse = shouldResetOnJoin
       ? null
-      : Util.getLatestLearningPathByUpdatedAt(currentStudent);
+      : Util.getLatestLearningPathByUpdatedAt(currentStudent, false);
     let learningPath: LearningPath | null = pathToParse
       ? (JSON.parse(pathToParse) as LearningPath)
       : null;

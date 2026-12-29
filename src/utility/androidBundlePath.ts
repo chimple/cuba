@@ -1,8 +1,15 @@
+import { PendingRead } from './pendingRead';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import logger from './logger';
 
-export async function getAndroidBundlePath(): Promise<string> {
+const pendingBundlePaths = new PendingRead<string>();
+
+export function getAndroidBundlePath(): Promise<string> {
+  return pendingBundlePaths.run('external', resolveAndroidBundlePath);
+}
+
+async function resolveAndroidBundlePath(): Promise<string> {
   if (Capacitor.isNativePlatform()) {
     try {
       const path = await Filesystem.getUri({

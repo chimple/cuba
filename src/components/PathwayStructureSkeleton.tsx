@@ -1,3 +1,5 @@
+import './SkeltonLoading.css';
+
 const PATHWAY_SKELETON_IMAGE = '/pathwayAssets/PathwaySkeleton.svg';
 
 // Start the single scene image request when the Home pathway code loads so the
@@ -7,9 +9,17 @@ const pathwaySkeletonImageWarmup =
 if (pathwaySkeletonImageWarmup)
   pathwaySkeletonImageWarmup.src = PATHWAY_SKELETON_IMAGE;
 
-const PathwayStructureSkeleton = () => {
+const PathwayStructureSkeleton = ({
+  visible = true,
+}: {
+  visible?: boolean;
+}) => {
   return (
-    <div className="skeleton-pathway-wrapper">
+    <div
+      className="skeleton-pathway-wrapper"
+      aria-hidden="true"
+      style={{ visibility: visible ? 'visible' : 'hidden' }}
+    >
       <img
         className="skeleton-pathway-svg"
         src={PATHWAY_SKELETON_IMAGE}

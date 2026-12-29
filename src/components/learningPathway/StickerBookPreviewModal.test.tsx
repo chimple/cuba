@@ -996,14 +996,14 @@ describe('StickerBookPreviewModal', () => {
       />,
     );
 
-    await screen.findByTestId('StickerBookPreviewModal-book');
-
-    expect(AudioUtil.playAudioOrTts).toHaveBeenCalledWith({
-      audioUrl: '/assets/audios/common/generic_sound_effect.mp3',
-      delayMs: 300,
-      onComplete: expect.any(Function),
-      onCompleteDelayMs: 300,
-    });
+    await waitFor(() =>
+      expect(AudioUtil.playAudioOrTts).toHaveBeenCalledWith({
+        audioUrl: '/assets/audios/common/generic_sound_effect.mp3',
+        delayMs: 300,
+        onComplete: expect.any(Function),
+        onCompleteDelayMs: 300,
+      }),
+    );
 
     const firstCall = (AudioUtil.playAudioOrTts as jest.Mock).mock
       .calls[0]?.[0];

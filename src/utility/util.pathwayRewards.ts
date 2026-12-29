@@ -230,10 +230,11 @@ export class UtilPathwayRewards extends UtilHomeworkPaths {
 
   public static getLatestLearningPathByUpdatedAt(
     student: TableTypes<'user'>,
+    includeRewardSnapshot = true,
   ): string | null {
     try {
       const rewardLearningPath = sessionStorage.getItem(REWARD_LEARNING_PATH);
-      if (rewardLearningPath) {
+      if (includeRewardSnapshot && rewardLearningPath) {
         return rewardLearningPath;
       }
 

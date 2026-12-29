@@ -33,9 +33,20 @@ const readDownloadedFolderNames = async (): Promise<Set<string>> => {
   );
 };
 
-const readPackagedBundleIds = async (): Promise<Set<string>> => {
-  const names = await Util.listPackagedBundleFiles();
-  return new Set(names.map((name) => name.replace(/\.zip$/, '')));
+const readPackagedBundleIds = async (): Promise<Set<string> | null> => {
+  try {
+    const names = await Util.listPackagedBundleFiles();
+    if (
+      !Array.isArray(names) ||
+      !names.length ||
+      !names.every((name) => typeof name === 'string')
+    )
+      return null;
+    return new Set(names.map((name) => name.replace(/\.zip$/, '')));
+  } catch {
+    // A failed native list is unknown; preserve the original URL probe below.
+    return null;
+  }
 };
 
 export async function findLocalLessonAssets(
@@ -50,11 +61,11 @@ export async function findLocalLessonAssets(
     : [new Set<string>(), null];
 
   const checkLesson = async (lessonId: string) => {
-    const exists = packagedIds
-      ? packagedIds.has(lessonId) ||
-        (downloadedFolders.has(lessonId) &&
-          (await Util.hasExternalLessonBundle(lessonId)))
-      : await hasServedZip(lessonId);
+    const exists =
+      Boolean(packagedIds?.has(lessonId)) ||
+      (downloadedFolders.has(lessonId) &&
+        (await Util.hasExternalLessonBundle(lessonId))) ||
+      (packagedIds === null && (await hasServedZip(lessonId)));
     if (exists) found.add(lessonId);
   };
 

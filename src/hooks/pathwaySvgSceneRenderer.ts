@@ -1,3 +1,4 @@
+import { learningPathSceneKey } from '../utility/learningPathSceneKey';
 import { IS_REWARD_FEATURE_ON, EVENTS } from '../common/constants';
 import { TRACKABLE_ID_ATTRIBUTE, TRACKABLE_IDS } from '../analytics/trackable';
 import { Util } from '../utility/util';
@@ -69,7 +70,12 @@ export function renderPathwaySvgScene(params: any) {
     }
     svg.setAttribute(
       'data-pathway-scene-key',
-      JSON.stringify([course?.course_id, currentIndex, pathItem?.lesson_id]),
+      learningPathSceneKey(
+        course.course_id,
+        currentIndex,
+        pathItem.lesson_id,
+        course.path_id,
+      ),
     );
     svg.style.overflow = 'visible';
 

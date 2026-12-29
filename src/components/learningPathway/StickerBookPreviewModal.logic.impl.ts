@@ -1,3 +1,5 @@
+import { useStickerBookPopupSvg } from '../../hooks/useStickerBookPopupSvg';
+import type { StickerPopupLoadReporter } from '../../hooks/useStickerPreviewRecovery';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent, PointerEvent } from 'react';
 import { t } from 'i18next';
@@ -9,10 +11,8 @@ import {
   STICKER_BOOK_PREVIEW_ACKNOWLEDGE_CLOSE_REASON,
 } from '../../common/constants';
 import { Util } from '../../utility/util';
-import logger from '../../utility/logger';
 import { AudioUtil } from '../../utility/AudioUtil';
 import { getAppPathname } from '../../utility/routerLocation';
-import { fetchStickerBookSvgText } from '../../utility/stickerBookAssets';
 import { useStickerBookSave } from '../../hooks/useStickerBookSave';
 import { getStickerBookSlotRectInFrame } from './StickerBookPreviewModal.geometry';
 import {
@@ -28,7 +28,6 @@ import {
   scheduleStickerDragIntroTimers,
 } from './StickerBookPreviewModal.dragHelpers';
 import {
-  fallbackStickerBookLayoutUrl,
   STICKER_DROP_SUCCESS_AUDIO_URL,
   type StickerBookModalData,
   type StickerBookPreviewMode,
@@ -54,6 +53,7 @@ interface StickerBookPreviewModalLogicParams {
   variant: StickerBookPreviewVariant;
   onClose: (reason: 'close_button' | 'backdrop' | 'acknowledge_button') => void;
   onDragStickerShown?: () => void;
+  onLoadStatus?: StickerPopupLoadReporter;
   mode: StickerBookPreviewMode;
   scale?: number;
 }
@@ -62,6 +62,7 @@ export const useStickerBookPreviewModalLogic = ({
   variant,
   onClose,
   onDragStickerShown,
+  onLoadStatus,
   mode,
   scale = 1,
 }: StickerBookPreviewModalLogicParams) => {
@@ -72,8 +73,10 @@ export const useStickerBookPreviewModalLogic = ({
       ? [...data.collectedStickerIds]
       : [],
   });
-  const [svgMarkup, setSvgMarkup] = useState<string>('');
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const { svgMarkup, isLoading } = useStickerBookPopupSvg(
+    data.stickerBookSvgUrl,
+    onLoadStatus,
+  );
   const [dragStickerPos, setDragStickerPos] = useState<{
     x: number;
     y: number;
@@ -112,9 +115,13 @@ export const useStickerBookPreviewModalLogic = ({
   const isCompletionMode = mode === 'completion';
   // Count SVG slots when completion payloads omit totalStickerCount.
   const svgSlotCount = useMemo(() => {
-    if (!svgMarkup) return undefined;
+    const total = renderData.totalStickerCount;
+    // Match resolveStickerBookTotalCount: a supplied positive count already
+    // takes precedence, so parsing the book again cannot change the result.
+    if (!svgMarkup || (typeof total === 'number' && total > 0))
+      return undefined;
     return countStickerBookSvgSlots(svgMarkup);
-  }, [svgMarkup]);
+  }, [svgMarkup, renderData.totalStickerCount]);
   // Prefer the API total, falling back to SVG slots for final-sticker detection.
   const resolvedTotalStickerCount = useMemo(() => {
     return resolveStickerBookTotalCount({
@@ -259,35 +266,6 @@ export const useStickerBookPreviewModalLogic = ({
     });
   }, [dragSessionKey, isDragVariant]);
   useEffect(() => {
-    let mounted = true;
-    const loadSvg = async () => {
-      setIsLoading(true);
-      try {
-        // Load the actual sticker-book layout so SVGScene can apply slot states on top.
-        const text = await fetchStickerBookSvgText(data.stickerBookSvgUrl);
-        if (mounted) {
-          setSvgMarkup(text);
-        }
-      } catch (error) {
-        // Keep the preview usable even ir the conrigured book SVG rails to load.
-        logger.warn('Failed to load sticker book SVG. Falling back.', error);
-        const fallbackResponse = await fetch(fallbackStickerBookLayoutUrl);
-        const fallbackText = await fallbackResponse.text();
-        if (mounted) {
-          setSvgMarkup(fallbackText);
-        }
-      } finally {
-        if (mounted) {
-          setIsLoading(false);
-        }
-      }
-    };
-    void loadSvg();
-    return () => {
-      mounted = false;
-    };
-  }, [data.stickerBookSvgUrl]);
-  useEffect(() => {
     return () => {
       timersRef.current.forEach((timeoutId) => window.clearTimeout(timeoutId));
       timersRef.current = [];
@@ -296,7 +274,8 @@ export const useStickerBookPreviewModalLogic = ({
     };
   }, []);
   useEffect(() => {
-    if (!isDragVariant || isLoading || dragInitializedRef.current) return;
+    if (!isDragVariant || isLoading || !parsedSvg || dragInitializedRef.current)
+      return;
     const frame = frameRef.current;
     if (!frame) return;
     dragInitializedRef.current = true;
@@ -324,6 +303,7 @@ export const useStickerBookPreviewModalLogic = ({
     introConfettiRevealDelayMs,
     isDragVariant,
     isLoading,
+    parsedSvg,
     logDragEvent,
   ]);
   const getSlotRectInFrame = useCallback(() => {
@@ -534,6 +514,11 @@ export const useStickerBookPreviewModalLogic = ({
     svgMarkup,
     needsSerializedScene: isCompletionMode,
   });
+  useEffect(() => {
+    if (!isLoading && svgMarkup && (!parsedSvg || !sceneSvg)) {
+      onLoadStatus?.('svg_parse_failed');
+    }
+  }, [isLoading, onLoadStatus, parsedSvg, sceneSvg, svgMarkup]);
   const handleSave = async () => {
     openStickerBookSaveModal({
       analyticsPayload,

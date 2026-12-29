@@ -186,4 +186,57 @@ describe('stickerBookAssets', () => {
       recursive: true,
     });
   });
+
+  test.each(['http', 'https'])(
+    'reuses an existing %s Capacitor file URI without another cache lookup',
+    async (scheme) => {
+      (Capacitor.isNativePlatform as jest.Mock).mockReturnValue(true);
+      Object.defineProperty(window.navigator, 'onLine', {
+        configurable: true,
+        value: false,
+      });
+      const uri = `${scheme}://localhost/_capacitor_file_/storage/book.svg`;
+
+      await expect(ensureLocalStickerBookSvgUri(uri)).resolves.toBe(uri);
+      expect(Filesystem.stat).not.toHaveBeenCalled();
+      expect(Filesystem.writeFile).not.toHaveBeenCalled();
+      expect(Capacitor.convertFileSrc).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each(['http', 'https'])(
+    'fetches an existing %s Capacitor file directly without re-caching it',
+    async (scheme) => {
+      (Capacitor.isNativePlatform as jest.Mock).mockReturnValue(true);
+      const uri = `${scheme}://localhost/_capacitor_file_/storage/book.svg`;
+      global.fetch = jest.fn().mockResolvedValue({
+        ok: true,
+        text: jest.fn().mockResolvedValue('<svg>local</svg>'),
+      }) as jest.Mock;
+
+      await expect(fetchStickerBookSvgText(uri)).resolves.toBe(
+        '<svg>local</svg>',
+      );
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(global.fetch).toHaveBeenCalledWith(uri);
+      expect(Filesystem.stat).not.toHaveBeenCalled();
+      expect(Filesystem.readFile).not.toHaveBeenCalled();
+      expect(Filesystem.writeFile).not.toHaveBeenCalled();
+      expect(Capacitor.convertFileSrc).not.toHaveBeenCalled();
+    },
+  );
+
+  test('propagates a missing local SVG so the popup can use its fallback', async () => {
+    (Capacitor.isNativePlatform as jest.Mock).mockReturnValue(true);
+    global.fetch = jest
+      .fn()
+      .mockResolvedValue({ ok: false, status: 404 }) as jest.Mock;
+
+    await expect(
+      fetchStickerBookSvgText(
+        'https://localhost/_capacitor_file_/storage/missing.svg',
+      ),
+    ).rejects.toThrow('Failed to fetch sticker book svg: 404');
+    expect(Filesystem.writeFile).not.toHaveBeenCalled();
+  });
 });
