@@ -1,9 +1,10 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route } from 'react-router-dom';
+import { MemoryRouter, Route, useLocation } from 'react-router-dom';
 import { useFeatureValue } from '@growthbook/growthbook-react';
 import { HOME_SUBJECT_BUTTON_ENABLED, PAGES } from '../common/constants';
 import { DisplaySubjectsRoute } from './AppRoutes';
+import RouteLoadErrorBoundary from './RouteLoadErrorBoundary';
 
 jest.mock('@growthbook/growthbook-react', () => ({
   useFeatureValue: jest.fn(),
@@ -47,5 +48,31 @@ describe('DisplaySubjectsRoute', () => {
 
     expect(screen.getByText('Home screen')).toBeInTheDocument();
     expect(screen.queryByText('Explorer')).not.toBeInTheDocument();
+  });
+});
+
+describe('RouteLoadErrorBoundary', () => {
+  test('goes Home once when Login fails to load, then offers Retry', () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const BrokenLogin = () => {
+      if (useLocation().pathname === PAGES.LOGIN) throw new Error('load');
+      return <div>Home screen</div>;
+    };
+    const renderLogin = () =>
+      render(
+        <MemoryRouter initialEntries={[PAGES.LOGIN]}>
+          <RouteLoadErrorBoundary previousLocation={null}>
+            <BrokenLogin />
+          </RouteLoadErrorBoundary>
+        </MemoryRouter>,
+      );
+
+    const first = renderLogin();
+    expect(screen.getByText('Home screen')).toBeInTheDocument();
+    first.unmount();
+
+    renderLogin();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByText('Home screen')).not.toBeInTheDocument();
   });
 });

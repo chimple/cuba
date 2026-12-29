@@ -1,6 +1,8 @@
 package org.chimple.bahama;
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -20,6 +22,9 @@ import okhttp3.Response;
 import okhttp3.ResponseBody;
 
 public class MyCustomWebViewClient extends BridgeWebViewClient {
+
+    private static final int MAX_RESTARTS = 2;
+    private static final long RESTART_WINDOW_MS = 120_000L;
 
     private final Activity activity;
 
@@ -103,13 +108,25 @@ public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail)
     // Relaunch app for **any renderer death**
     Handler handler = new Handler(Looper.getMainLooper());
     handler.post(() -> {
-        Intent intent = view.getContext().getPackageManager()
-                .getLaunchIntentForPackage(view.getContext().getPackageName());
-        if (intent != null) {
+        SharedPreferences restarts =
+                activity.getSharedPreferences("RendererRestarts", Context.MODE_PRIVATE);
+        long now = System.currentTimeMillis();
+        long since = restarts.getLong("since", 0L);
+        boolean isRecent = Math.abs(now - since) < RESTART_WINDOW_MS;
+        int count = isRecent ? restarts.getInt("count", 0) : 0;
+        Intent intent = activity.getPackageManager()
+                .getLaunchIntentForPackage(activity.getPackageName());
+        if (count >= MAX_RESTARTS) {
+            activity.finishAndRemoveTask();
+        } else if (intent != null) {
+            restarts.edit()
+                    .putLong("since", isRecent ? since : now)
+                    .putInt("count", count + 1)
+                    .commit();
             intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP
                     | Intent.FLAG_ACTIVITY_NEW_TASK
                     | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            view.getContext().startActivity(intent);
+            activity.startActivity(intent);
         }
 
         // Kill old process

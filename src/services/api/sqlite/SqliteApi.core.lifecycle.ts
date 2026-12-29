@@ -14,6 +14,7 @@ import {
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { LiveUpdate } from '@capawesome/capacitor-live-update';
+import { Preferences } from '@capacitor/preferences';
 import { SqliteApiCoreFoundation } from './SqliteApi.core.foundation';
 import { PENDING_LESSON_CHECK_SCHEMA } from './lessonAssetSync';
 
@@ -34,6 +35,8 @@ type ImportJsonData = {
   views?: unknown[];
   overwrite?: boolean;
 };
+
+const MAX_UNFINISHED_IMPORTS = 3;
 
 export class SqliteApiCoreLifecycle extends SqliteApiCoreFoundation {
   [key: string]: any;
@@ -92,7 +95,7 @@ export class SqliteApiCoreLifecycle extends SqliteApiCoreFoundation {
         logger.warn(
           '?? ~ SqliteApi ~ Updating Local Database from import.json after app update',
         );
-        await this.importBundledDataAfterUpgrade();
+        await this.importBundledDataWithCrashLimit();
       } finally {
         store.dispatch(setGlobalLoading(false));
         logger.warn('?? ~ SqliteApi ~ Local Database update complete');
@@ -260,6 +263,18 @@ export class SqliteApiCoreLifecycle extends SqliteApiCoreFoundation {
         'ALTER TABLE user_campaign_rewards ADD COLUMN has_unseen_certificate INTEGER NOT NULL DEFAULT 0',
       );
     }
+  }
+
+  protected async importBundledDataWithCrashLimit(): Promise<void> {
+    const key = `bundled_import_attempts_${await this.getCurrentAppVersionMarker()}`;
+    const attempts = Number((await Preferences.get({ key })).value) || 0;
+    if (attempts >= MAX_UNFINISHED_IMPORTS) {
+      logger.error('SqliteApi: Skipping data update after repeated crashes.');
+      return;
+    }
+    await Preferences.set({ key, value: String(attempts + 1) });
+    await this.importBundledDataAfterUpgrade();
+    await Preferences.remove({ key });
   }
 
   protected async importBundledDataAfterUpgrade(): Promise<void> {

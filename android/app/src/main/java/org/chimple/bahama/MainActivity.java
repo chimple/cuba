@@ -50,6 +50,8 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
     private static final String INSTALL_REFERRER_CONSUMED_KEY =
             "respectInstallReferrerConsumed";
     private static final long STARTUP_SPLASH_MAX_DURATION_MS = 6000L;
+    private static final Thread.UncaughtExceptionHandler SYSTEM_CRASH_HANDLER =
+            Thread.getDefaultUncaughtExceptionHandler();
 
     private static String phoneNumber;
     private static ActivityResultLauncher activityResultLauncher;
@@ -75,6 +77,9 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                 FirebaseCrashlytics.getInstance().setUserId(userId);
             }
             FirebaseCrashlytics.getInstance().recordException(throwable);
+            if (thread == Looper.getMainLooper().getThread() && SYSTEM_CRASH_HANDLER != null) {
+                SYSTEM_CRASH_HANDLER.uncaughtException(thread, throwable);
+            }
         });
         // Register plugins
         registerPlugin(PortPlugin.class);

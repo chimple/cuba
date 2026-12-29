@@ -29,7 +29,7 @@ import i18n from '../i18n';
 import { updateLocalAttributes, useGbContext } from '../growthbook/Growthbook';
 import { useHistory } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../redux/hooks';
-import { RootState } from '../redux/store';
+import { RootState, store } from '../redux/store';
 import {
   AuthState,
   setAuthError,
@@ -154,18 +154,17 @@ export const useLoginScreenController = () => {
       try {
         if (shouldRespectOwnNavigation()) return;
         if (Capacitor.isNativePlatform()) {
-          await ScreenOrientation.lock({ orientation: 'portrait' });
+          await ScreenOrientation.lock({ orientation: 'portrait' }).catch(
+            (error) => logger.warn('Portrait lock failed', error),
+          );
         }
         if (isCancelled || shouldRespectOwnNavigation()) return;
-        const appLang = localStorage.getItem(LANGUAGE);
-        if (!appLang) {
-          localStorage.setItem(LANGUAGE, 'en');
-          setCurrentLang('en');
-          await i18n.changeLanguage('en');
-        } else {
-          setCurrentLang(appLang);
-          await i18n.changeLanguage(appLang);
-        }
+        const appLang = localStorage.getItem(LANGUAGE) || 'en';
+        localStorage.setItem(LANGUAGE, appLang);
+        setCurrentLang(appLang);
+        await i18n
+          .changeLanguage(appLang)
+          .catch((error) => logger.warn('Language load failed', error));
         if (isCancelled || shouldRespectOwnNavigation()) return;
         const authHandler = ServiceConfig.getI().authHandler;
         let isLoggedIn = await authHandler.isUserLoggedIn();
@@ -178,6 +177,11 @@ export const useLoginScreenController = () => {
         if (isLoggedIn) {
           await redirectAuthenticatedUser();
           return;
+        }
+      } catch (error) {
+        logger.error('Login startup check failed', error);
+        if (!isCancelled && store.getState().auth?.user?.id) {
+          history.replace(PAGES.SELECT_MODE);
         }
       } finally {
         if (!isCancelled) {
@@ -271,7 +275,7 @@ export const useLoginScreenController = () => {
     const currentUser = await authInstance.getCurrentUser();
     if (shouldRespectOwnNavigation()) return;
     if (!currentUser?.id) {
-      history.replace(PAGES.SELECT_MODE);
+      if (store.getState().auth?.user?.id) history.replace(PAGES.SELECT_MODE);
       return;
     }
 
