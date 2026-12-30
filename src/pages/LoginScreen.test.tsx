@@ -409,6 +409,7 @@ describe('LoginScreen', () => {
   beforeEach(() => {
     jest.useRealTimers();
     localStorage.clear();
+    sessionStorage.clear();
     jest.clearAllMocks();
     mockMigrateSupabaseSession.mockReset();
     mockCurrentLanguage = 'en';
@@ -609,6 +610,23 @@ describe('LoginScreen', () => {
       await eventually(() => {
         expect(mockHistoryReplace).toHaveBeenCalledWith(PAGES.SELECT_MODE);
       });
+    });
+
+    it('sends a saved user in only once when the failure repeats', async () => {
+      saveUser();
+      (mockAuthHandler.isUserLoggedIn as jest.Mock).mockRejectedValue(
+        new Error('auth failed'),
+      );
+
+      const first = await renderReady();
+      await eventually(() => {
+        expect(mockHistoryReplace).toHaveBeenCalledWith(PAGES.SELECT_MODE);
+      });
+      first.view.unmount();
+      await renderReady();
+      await act(() => delay());
+
+      expect(mockHistoryReplace).toHaveBeenCalledTimes(1);
     });
 
     it('shows login when the check fails without a saved user', async () => {

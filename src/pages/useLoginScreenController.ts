@@ -58,6 +58,8 @@ const WEB_LOADING_ANIMATIONS = [
   '/assets/profiles-grid.gif',
   '/assets/subjects-book.gif',
 ];
+const SENT_SAVED_USER_KEY = 'sent_saved_user_in';
+
 export const useLoginScreenController = () => {
   const history = useHistory();
   const tcHtmlUrlFeature = useFeatureValue<string>(TC_HTML_URL, '');
@@ -180,9 +182,7 @@ export const useLoginScreenController = () => {
         }
       } catch (error) {
         logger.error('Login startup check failed', error);
-        if (!isCancelled && store.getState().auth?.user?.id) {
-          history.replace(PAGES.SELECT_MODE);
-        }
+        if (!isCancelled) sendSavedUserIn();
       } finally {
         if (!isCancelled) {
           setInitializing(false);
@@ -270,12 +270,19 @@ export const useLoginScreenController = () => {
     }
   };
 
+  const sendSavedUserIn = () => {
+    if (!store.getState().auth?.user?.id) return;
+    if (sessionStorage.getItem(SENT_SAVED_USER_KEY)) return;
+    sessionStorage.setItem(SENT_SAVED_USER_KEY, 'true');
+    history.replace(PAGES.SELECT_MODE);
+  };
+
   const redirectAuthenticatedUser = async (): Promise<void> => {
     if (shouldRespectOwnNavigation()) return;
     const currentUser = await authInstance.getCurrentUser();
     if (shouldRespectOwnNavigation()) return;
     if (!currentUser?.id) {
-      if (store.getState().auth?.user?.id) history.replace(PAGES.SELECT_MODE);
+      sendSavedUserIn();
       return;
     }
 

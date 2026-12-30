@@ -1,7 +1,9 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, useLocation } from 'react-router-dom';
 import { useFeatureValue } from '@growthbook/growthbook-react';
+import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { HOME_SUBJECT_BUTTON_ENABLED, PAGES } from '../common/constants';
 import { DisplaySubjectsRoute } from './AppRoutes';
 import RouteLoadErrorBoundary from './RouteLoadErrorBoundary';
@@ -74,5 +76,60 @@ describe('RouteLoadErrorBoundary', () => {
     renderLogin();
     expect(screen.getByRole('alert')).toBeInTheDocument();
     expect(screen.queryByText('Home screen')).not.toBeInTheDocument();
+  });
+
+  test('closes the native app after three reloads instead of Retry', () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    jest.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+    (CapacitorApp.exitApp as jest.Mock).mockResolvedValue(undefined);
+    sessionStorage.clear();
+    const BrokenScreen = (): never => {
+      throw new Error('load');
+    };
+    const renderBroken = () =>
+      render(
+        <MemoryRouter initialEntries={[PAGES.DISPLAY_SUBJECTS]}>
+          <RouteLoadErrorBoundary previousLocation={null}>
+            <BrokenScreen />
+          </RouteLoadErrorBoundary>
+        </MemoryRouter>,
+      );
+
+    for (let attempt = 0; attempt < 3; attempt += 1) renderBroken().unmount();
+    expect(CapacitorApp.exitApp).not.toHaveBeenCalled();
+
+    renderBroken();
+
+    expect(CapacitorApp.exitApp).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  test('leaves the error screen when Back is pressed', () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const BrokenScreen = () => {
+      if (useLocation().pathname === PAGES.DISPLAY_SUBJECTS) {
+        throw new Error('load');
+      }
+      return <div>Home screen</div>;
+    };
+    render(
+      <MemoryRouter initialEntries={[PAGES.DISPLAY_SUBJECTS]}>
+        <RouteLoadErrorBoundary
+          previousLocation={{
+            pathname: PAGES.HOME,
+            search: '',
+            hash: '',
+            state: undefined,
+          }}
+        >
+          <BrokenScreen />
+        </RouteLoadErrorBoundary>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button'));
+
+    expect(screen.getByText('Home screen')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

@@ -36,7 +36,7 @@ type ImportJsonData = {
   overwrite?: boolean;
 };
 
-const MAX_UNFINISHED_IMPORTS = 3;
+const MAX_IMPORT_ATTEMPTS = 3;
 
 export class SqliteApiCoreLifecycle extends SqliteApiCoreFoundation {
   [key: string]: any;
@@ -266,15 +266,28 @@ export class SqliteApiCoreLifecycle extends SqliteApiCoreFoundation {
   }
 
   protected async importBundledDataWithCrashLimit(): Promise<void> {
-    const key = `bundled_import_attempts_${await this.getCurrentAppVersionMarker()}`;
-    const attempts = Number((await Preferences.get({ key })).value) || 0;
-    if (attempts >= MAX_UNFINISHED_IMPORTS) {
-      logger.error('SqliteApi: Skipping data update after repeated crashes.');
-      return;
+    try {
+      const marker = await this.getCurrentAppVersionMarker();
+      const key = `bundled_import_attempts_${marker}`;
+      const attempts = Number((await Preferences.get({ key })).value) || 0;
+      if (attempts >= MAX_IMPORT_ATTEMPTS) {
+        logger.error(
+          'SqliteApi: Skipping data update after repeated failures.',
+        );
+        return;
+      }
+      await Preferences.set({ key, value: String(attempts + 1) });
+      await this.importBundledDataAfterUpgrade();
+      const isStillPending =
+        this._shouldImportBundledDataAfterUpgrade ||
+        this.shouldImportBundledDataForAppVersion(
+          localStorage.getItem(this.BUNDLED_IMPORT_APP_VERSION_KEY),
+          marker,
+        );
+      if (!isStillPending) await Preferences.remove({ key });
+    } catch (error) {
+      logger.error('SqliteApi: Data update failed.', error);
     }
-    await Preferences.set({ key, value: String(attempts + 1) });
-    await this.importBundledDataAfterUpgrade();
-    await Preferences.remove({ key });
   }
 
   protected async importBundledDataAfterUpgrade(): Promise<void> {

@@ -1,7 +1,5 @@
 import { Component, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { t } from 'i18next';
-import { TRACKABLE_IDS } from '../analytics/trackable';
 import { GrowthBook, GrowthBookProvider } from '@growthbook/growthbook-react';
 import { Provider } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';
@@ -11,10 +9,9 @@ import { GbProvider } from '../growthbook/Growthbook';
 import { persistor, store } from '../redux/store';
 import { finalizeFirstRenderNativeRuntime } from './nativeRuntime';
 import { reactRootErrorHandlers } from './errorReporting';
+import { reloadOrCloseApp } from './webChunkRecovery';
 
-const RELOADED_KEY = 'reloaded_after_crash';
-
-export class ReloadOnceBoundary extends Component<
+export class ReloadOrCloseBoundary extends Component<
   { children: ReactNode },
   { hasError: boolean }
 > {
@@ -25,24 +22,11 @@ export class ReloadOnceBoundary extends Component<
   }
 
   componentDidCatch() {
-    if (sessionStorage.getItem(RELOADED_KEY)) return;
-    sessionStorage.setItem(RELOADED_KEY, 'true');
-    window.location.reload();
+    reloadOrCloseApp();
   }
 
   render() {
-    if (!this.state.hasError) return this.props.children;
-    return (
-      <button
-        type="button"
-        id="app-reload"
-        className="route-load-recover"
-        data-trackable-id={TRACKABLE_IDS.COMMON_BACK_BUTTON}
-        onClick={() => window.location.reload()}
-      >
-        {t('Retry')}
-      </button>
-    );
+    return this.state.hasError ? null : this.props.children;
   }
 }
 
@@ -56,7 +40,7 @@ export const renderRoot = (
   growthbook: GrowthBook,
 ) => {
   root.render(
-    <ReloadOnceBoundary>
+    <ReloadOrCloseBoundary>
       <Provider store={store}>
         <PersistGate
           loading={<Loading isLoading={true} />}
@@ -69,7 +53,7 @@ export const renderRoot = (
           </GrowthBookProvider>
         </PersistGate>
       </Provider>
-    </ReloadOnceBoundary>,
+    </ReloadOrCloseBoundary>,
   );
   finalizeFirstRenderNativeRuntime();
 };
