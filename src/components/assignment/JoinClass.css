@@ -96,6 +96,29 @@
   flex-shrink: 0;
 }
 
+.join-class-parent-container .with-icon-input-label {
+  background: transparent;
+}
+
+.join-class-parent-container .with-icon-input-box {
+  --label-gap-left: 13px;
+  /* Cut only the top border so the field remains white beneath its label. */
+  clip-path: polygon(
+    0 0,
+    var(--label-gap-left) 0,
+    var(--label-gap-left) 2px,
+    calc(var(--label-gap-left) + var(--label-width)) 2px,
+    calc(var(--label-gap-left) + var(--label-width)) 0,
+    100% 0,
+    100% 100%,
+    0 100%
+  );
+}
+
+.join-class-parent-container .with-icon-input-box::before {
+  display: none;
+}
+
 .join-class-parent-container--prompt {
   position: relative;
   width: 800px;
@@ -142,6 +165,7 @@
   margin-bottom: 8px;
 }
 .join-class-parent-container--prompt .with-icon-input-box {
+  --label-gap-left: 15px;
   box-sizing: border-box;
   height: 44px;
   border: 0.5px solid #182a4f;
@@ -164,14 +188,6 @@
 }
 .join-class-parent-container--prompt .with-icon-input-label {
   left: 15px;
-}
-.join-class-parent-container--prompt .with-icon-input-label {
-  background: #fff;
-}
-.join-class-parent-container--prompt .with-icon-input-box::before {
-  left: 15px;
-  top: -2px;
-  height: 4px;
 }
 .join-class-parent-container--prompt .with-icon-divider {
   margin-left: 12px;
@@ -345,10 +361,6 @@
   box-shadow: none;
 }
 
-.join-class-parent-container--notification .with-icon-input-label {
-  background: #fff;
-}
-
 .join-class-parent-container--notification .with-icon-divider {
   margin-left: 12px;
   margin-right: 22px;
@@ -447,7 +459,7 @@
   padding: 0;
   border: 2px solid #f34d08;
   border-radius: 50%;
-  background: #fff;
+  background: #fffdef;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
