@@ -9,6 +9,7 @@ import { createTestStore, renderWithProviders } from '../tests/test-utils';
 
 import LoginScreen from './LoginScreen';
 import { ServiceConfig } from '../services/ServiceConfig';
+import { store } from '../redux/store';
 import {
   LANGUAGE,
   LATEST_TC_VERSION,
@@ -408,9 +409,12 @@ describe('LoginScreen', () => {
   beforeEach(() => {
     jest.useRealTimers();
     localStorage.clear();
+    sessionStorage.clear();
     jest.clearAllMocks();
     mockMigrateSupabaseSession.mockReset();
     mockCurrentLanguage = 'en';
+    mockChangeLanguage.mockResolvedValue(undefined);
+    (ScreenOrientation.lock as jest.Mock).mockResolvedValue(undefined);
     mockGrowthBookFeatures();
 
     window.matchMedia = jest.fn().mockImplementation((query) => ({
@@ -546,6 +550,97 @@ describe('LoginScreen', () => {
         expect(mockMigrateSupabaseSession).toHaveBeenCalledTimes(1);
         expect(mockHistoryReplace).toHaveBeenCalledWith(PAGES.DISPLAY_SCHOOLS);
       });
+    });
+  });
+
+  describe('Startup failures', () => {
+    const saveUser = () => {
+      const state = store.getState();
+      jest.spyOn(store, 'getState').mockReturnValue({
+        ...state,
+        auth: { ...state.auth, user: { id: 'saved-1' } },
+      } as any);
+    };
+
+    it('still checks the login when rotation and language loading fail', async () => {
+      jest.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+      (ScreenOrientation.lock as jest.Mock).mockRejectedValue(
+        new Error('lock failed'),
+      );
+      mockChangeLanguage.mockRejectedValue(new Error('language failed'));
+
+      await renderReady();
+
+      await eventually(() => {
+        expect(mockAuthHandler.isUserLoggedIn).toHaveBeenCalled();
+      });
+    });
+
+    it('stays on login when there is no current or saved user', async () => {
+      (mockAuthHandler.isUserLoggedIn as jest.Mock).mockResolvedValue(true);
+
+      await renderReady();
+      await eventually(() => {
+        expect(mockAuthHandler.getCurrentUser).toHaveBeenCalled();
+      });
+      await act(() => delay());
+
+      expect(mockHistoryReplace).not.toHaveBeenCalled();
+    });
+
+    it('keeps a saved user in when no current user is returned', async () => {
+      saveUser();
+      (mockAuthHandler.isUserLoggedIn as jest.Mock).mockResolvedValue(true);
+
+      await renderReady();
+
+      await eventually(() => {
+        expect(mockHistoryReplace).toHaveBeenCalledWith(PAGES.SELECT_MODE);
+      });
+    });
+
+    it('keeps a saved user in when the login check fails', async () => {
+      saveUser();
+      (mockAuthHandler.isUserLoggedIn as jest.Mock).mockRejectedValue(
+        new Error('auth failed'),
+      );
+
+      await renderReady();
+
+      await eventually(() => {
+        expect(mockHistoryReplace).toHaveBeenCalledWith(PAGES.SELECT_MODE);
+      });
+    });
+
+    it('sends a saved user in only once when the failure repeats', async () => {
+      saveUser();
+      (mockAuthHandler.isUserLoggedIn as jest.Mock).mockRejectedValue(
+        new Error('auth failed'),
+      );
+
+      const first = await renderReady();
+      await eventually(() => {
+        expect(mockHistoryReplace).toHaveBeenCalledWith(PAGES.SELECT_MODE);
+      });
+      first.view.unmount();
+      await renderReady();
+      await act(() => delay());
+
+      expect(mockHistoryReplace).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows login when the check fails without a saved user', async () => {
+      (mockAuthHandler.isUserLoggedIn as jest.Mock).mockRejectedValue(
+        new Error('auth failed'),
+      );
+
+      await renderReady();
+      await eventually(() => {
+        expect(mockAuthHandler.isUserLoggedIn).toHaveBeenCalled();
+      });
+      await act(() => delay());
+
+      expect(mockHistoryReplace).not.toHaveBeenCalled();
     });
   });
 

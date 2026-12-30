@@ -39,6 +39,7 @@ import {
   clearWebGoogleLoginPending,
   isWebGoogleLoginPending,
 } from './services/auth/webGoogleLoginLoading';
+import logger from './utility/logger';
 initializeErrorReporting();
 initializePlatformSetup();
 
@@ -66,7 +67,9 @@ if (shouldShowWebGoogleLoginLoading) {
   webGoogleLoginLoadingTimeout = window.setTimeout(renderApp, 30_000);
 }
 
-void initializeGrowthBook(growthbook);
+void initializeGrowthBook(growthbook).catch((error) =>
+  logger.error('GrowthBook setup failed', error),
+);
 initializeNativeRuntime();
 
 bootstrapServicesAndRender(renderApp);
