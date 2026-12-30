@@ -3,6 +3,7 @@ import { Redirect, Route, RouteProps } from 'react-router-dom';
 
 import { PAGES } from './common/constants';
 import Loading from './components/Loading';
+import { store } from './redux/store';
 import { ServiceConfig } from './services/ServiceConfig';
 import { wasRespectLessonLaunchReceived } from './services/respect/RespectLessonLaunchService';
 import { logAuthDebug } from './utility/authDebug';
@@ -93,14 +94,13 @@ export default function ProtectedRoute({
         }, 400 * attempt);
         return;
       }
-      logAuthDebug('ProtectedRoute redirecting to login after auth error.', {
+      logAuthDebug('ProtectedRoute auth check failed.', {
         source: 'ProtectedRoute.checkAuth',
         reason: 'auth_check_exception',
         from_page: getAppPathname(),
-        to_page: PAGES.LOGIN,
       });
       if (lifecycle.cancelled) return;
-      setIsAuth(false);
+      setIsAuth(Boolean(store.getState().auth?.user?.id));
     }
   };
 

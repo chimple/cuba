@@ -1,6 +1,10 @@
+import { App } from '@capacitor/app';
+import logger from '../utility/logger';
 import { isNativePlatform } from './nativeRuntime';
 
 const RELOAD_KEY = 'web_chunk_reloaded';
+const CRASH_RELOAD_COUNT_KEY = 'reloads_after_crash';
+const MAX_CRASH_RELOADS = 3;
 const MAX_ROUTE_LOAD_ATTEMPTS = 3;
 const ROUTE_LOAD_TIMEOUT_MS = 8_000;
 
@@ -15,6 +19,22 @@ const reloadOnce = () => {
 
   window.location.reload();
   return true;
+};
+
+export const reloadOrCloseApp = (): void => {
+  try {
+    const reloads = Number(sessionStorage.getItem(CRASH_RELOAD_COUNT_KEY)) || 0;
+    if (reloads < MAX_CRASH_RELOADS) {
+      sessionStorage.setItem(CRASH_RELOAD_COUNT_KEY, String(reloads + 1));
+      window.location.reload();
+      return;
+    }
+  } catch (error) {
+    logger.error('Unable to count app reloads', error);
+  }
+  void App.exitApp().catch((error) =>
+    logger.error('Unable to close the app', error),
+  );
 };
 
 export const recoverRouteChunkFailure = () => {
