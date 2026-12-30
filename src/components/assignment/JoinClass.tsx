@@ -103,7 +103,13 @@ const JoinClass = (props: JoinClassProps) => {
       id="class-enrollment-voiceover-button"
       className="join-class-audio-button class-enrollment-voiceover-button"
       trackableId={TRACKABLE_IDS.CLASS_ENROLLMENT_VOICEOVER_REPLAY}
-      backgroundColor={props.notificationPrompt ? '#fffdee' : '#fffdef'}
+      backgroundColor={
+        props.prompt
+          ? 'transparent'
+          : props.notificationPrompt
+            ? '#fffdee'
+            : '#fffdef'
+      }
       onClick={() => playEnrollmentAudio('replay')}
       ariaLabel={String(t(shouldAutoPlay ? 'Replay audio' : 'Play audio'))}
     />
