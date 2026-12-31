@@ -79,12 +79,13 @@ const isRespectLessonLaunchPending = async (): Promise<boolean> => {
 const startNativeInit = async () => {
   try {
     await checkNativeVersionAndReset();
+  } catch (error) {
+    logger.error('Error in checkNativeVersionAndReset()', error);
+  }
+  try {
     await LiveUpdate.ready();
   } catch (error) {
-    logger.error(
-      'Error in checkNativeVersionAndReset() or LiveUpdate.ready()',
-      error,
-    );
+    logger.error('Error in LiveUpdate.ready()', error);
   }
 };
 

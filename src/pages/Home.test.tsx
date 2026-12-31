@@ -7,6 +7,7 @@ import {
   act,
 } from '@testing-library/react';
 import Home from './Home';
+import { getLearningPathSceneKey } from '../utility/learningPathSceneKey';
 import { ServiceConfig } from '../services/ServiceConfig';
 import { Util } from '../utility/util';
 import {
@@ -26,6 +27,25 @@ import { useFeatureIsOn, useFeatureValue } from '@growthbook/growthbook-react';
 import { getCachedHomeworkAssignments } from '../components/assignment/homeworkPathwayCacheStore';
 import { Capacitor } from '@capacitor/core';
 import { prepareActivationLesson } from '../utility/activationLessonPreparation';
+
+const mockLearningPath = JSON.stringify({
+  courses: {
+    currentCourseIndex: 0,
+    courseList: [
+      {
+        course_id: 'course',
+        path_id: 'path',
+        path: [{ lesson_id: 'lesson', isPlayed: false }],
+      },
+    ],
+  },
+});
+const makeReadyLearningSvg = () => {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.dataset.pathwayReady = 'true';
+  svg.dataset.pathwaySceneKey = getLearningPathSceneKey(mockLearningPath)!;
+  return svg;
+};
 
 const mockHistoryReplace = jest.fn();
 const mockHistoryPush = jest.fn();
@@ -171,6 +191,9 @@ describe('Home page (Home tab)', () => {
       language_id: 'lang-1',
       stars: 2,
     });
+    (Util.getLatestLearningPathByUpdatedAt as jest.Mock).mockReturnValue(
+      mockLearningPath,
+    );
     (Util.logDeviceInfo as jest.Mock).mockResolvedValue({});
     (Util.checkDownloadedLessonsFromLocal as jest.Mock).mockImplementation(
       () => {},
@@ -361,6 +384,7 @@ describe('Home page (Home tab)', () => {
       const live = document.createElement('div');
       live.dataset.pathwayKind = isHomework ? 'homework' : 'learning';
       live.dataset.pathwayUsable = 'false';
+      live.appendChild(makeReadyLearningSvg());
       await act(async () => {
         screenContent.append(cached, live);
       });
@@ -388,6 +412,7 @@ describe('Home page (Home tab)', () => {
     const live = document.createElement('div');
     live.dataset.pathwayKind = 'learning';
     live.dataset.pathwayUsable = 'true';
+    live.appendChild(makeReadyLearningSvg());
     await act(async () => {
       pathway.appendChild(live);
     });

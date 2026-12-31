@@ -162,14 +162,12 @@ export const useLidoPlayerController = () => {
   const previousAssessmentSkippedRef = useRef<boolean | null>(null);
   const resultFinalizationStartedRef = useRef(false);
   const assessmentLessonEndSettlingRef = useRef(false);
-
   const contextRef = useRef({
     classId: undefined as string | undefined,
     schoolId: undefined as string | undefined,
     chapterId: undefined as string | undefined,
     isStudentLinked: false,
   });
-
   const isExitingRef = useRef(false);
   const playerLoadFailureHandledRef = useRef(false);
   const {
@@ -205,7 +203,6 @@ export const useLidoPlayerController = () => {
     previousAssessmentSkippedRef,
     source,
   });
-
   const getLessonAnalyticsContext = (
     studentId: string,
     userId: string | undefined,
@@ -213,7 +210,6 @@ export const useLidoPlayerController = () => {
     ...getLessonEventContext(studentId, userId),
     source,
   });
-
   const logLessonStart = async (totalActivities: number): Promise<void> => {
     try {
       const { studentId, userId } = await resolveStudentContext();
@@ -237,7 +233,6 @@ export const useLidoPlayerController = () => {
     lessonStartLoggedRef.current = true;
     void logLessonStart(totalActivities);
   };
-
   const trackLessonActivityCompleted = ({
     activityIndex,
     activityScore,
@@ -260,7 +255,6 @@ export const useLidoPlayerController = () => {
       });
     }
   };
-
   const trackLessonExit = (
     studentId: string | undefined,
     userId: string | undefined,
@@ -278,17 +272,16 @@ export const useLidoPlayerController = () => {
     }
     return totalTimeSpent;
   };
-
   const onNextContainer = (e: any) => logger.info('Next', e);
   const gameCompleted = () => {
     if (popupConfig) {
       PopupManager.onGameComplete(popupConfig);
     }
   };
-
   const push = async (completedLesson = false) => {
     if (isExitingRef.current) return;
     isExitingRef.current = true;
+
     localStorage.removeItem(LIDO_SCORES_KEY);
 
     if (await returnToLauncherIfNeeded()) {
@@ -315,6 +308,7 @@ export const useLidoPlayerController = () => {
         Util.getCurrentStudent()?.id,
       );
     }
+
     let targetPath = fromPath;
     if (Capacitor.isNativePlatform() || !!urlParams.get('isReload')) {
       const separator = fromPath.includes('?') ? '&' : '?';
@@ -322,6 +316,7 @@ export const useLidoPlayerController = () => {
     }
 
     history.replace({ ...parsePath(targetPath), state: returnState });
+
     setIsLoading(false);
     setTimeout(() => {
       isExitingRef.current = false;

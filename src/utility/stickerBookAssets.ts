@@ -1,20 +1,27 @@
 import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import logger from './logger';
+import { PendingRead } from './pendingRead';
 import { runBackgroundWorkerTask } from '../workers/backgroundWorkerClient';
 
 const STICKER_BOOK_CACHE_DIR = 'stickerBookAssetCache';
 const STICKER_BOOK_CACHE_PREFIX = 'sb_';
+const pendingSvgReads = new PendingRead<string>();
+const CAPACITOR_FILE_URI_PREFIXES = [
+  'http://localhost/_capacitor_file_',
+  'https://localhost/_capacitor_file_',
+];
 const LOCAL_URI_PREFIXES = [
   'file://',
   'content://',
   'capacitor://',
-  'http://localhost/_capacitor_file_',
+  ...CAPACITOR_FILE_URI_PREFIXES,
 ];
 
 function toDisplayableLocalStickerBookUri(uri: string): string {
   if (!uri) return uri;
-  if (uri.startsWith('http://localhost/_capacitor_file_')) return uri;
+  if (CAPACITOR_FILE_URI_PREFIXES.some((prefix) => uri.startsWith(prefix)))
+    return uri;
   return Capacitor.convertFileSrc ? Capacitor.convertFileSrc(uri) : uri;
 }
 
@@ -167,16 +174,58 @@ export async function ensureLocalStickerBookSvgUri(
   return localUri ?? resolvedUrl;
 }
 
-export async function fetchStickerBookSvgText(url: string): Promise<string> {
+// Popup attempts own their request so cancelling one never aborts a shared read.
+// Native file reads cannot be aborted, but the caller can stop waiting for them.
+export async function fetchStickerBookPopupSvgText(
+  url: string,
+  signal: AbortSignal,
+): Promise<string> {
   const resolvedUrl = resolveStickerBookSvgUrl(url);
+  const read = async () => {
+    if (!isLocalStickerBookUri(resolvedUrl)) {
+      const cached = await readStickerBookAsset(resolvedUrl, 'text');
+      if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+      if (cached) return cached;
+    }
+    const fetchUrl = isLocalStickerBookUri(resolvedUrl)
+      ? toDisplayableLocalStickerBookUri(resolvedUrl)
+      : resolvedUrl;
+    const response = await fetch(fetchUrl, { signal });
+    if (!response.ok)
+      throw new Error(`Failed to fetch sticker book svg: ${response.status}`);
+    return response.text();
+  };
+  let onAbort: () => void = () => {};
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(new DOMException('Aborted', 'AbortError'));
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    if (signal.aborted) return await aborted;
+    return await Promise.race([read(), aborted]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
+export function fetchStickerBookSvgText(url: string): Promise<string> {
+  const resolvedUrl = resolveStickerBookSvgUrl(url);
+  // Raw artwork is independent of student progress. Share only pending reads;
+  // later requests, including retries after a failure, always read fresh.
+  return pendingSvgReads.run(resolvedUrl, () =>
+    readStickerBookSvgText(resolvedUrl),
+  );
+}
+
+async function readStickerBookSvgText(resolvedUrl: string): Promise<string> {
   let fetchUrl = resolvedUrl;
 
   if (Capacitor.isNativePlatform() && !isLocalStickerBookUri(resolvedUrl)) {
-    fetchUrl = await ensureLocalStickerBookSvgUri(url);
-  } else {
-    const cachedSvg = await readStickerBookAsset(url, 'text');
-    if (cachedSvg) return cachedSvg;
+    fetchUrl = await ensureLocalStickerBookSvgUri(resolvedUrl);
   }
+  // An already local URI points at the cached SVG itself. Do not hash it
+  // again or look for another cache entry under a different filename.
 
   fetchUrl = isLocalStickerBookUri(fetchUrl)
     ? toDisplayableLocalStickerBookUri(fetchUrl)

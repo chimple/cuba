@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { hasCompletedPathwayRewardContext } from './pathwayRewardContext';
+import { loadPathwaySceneMetadata } from './pathwaySceneMetadata';
 
+import { useCallback, useEffect, useRef } from 'react';
 import { ServiceConfig } from '../services/ServiceConfig';
 import {
   REWARD_LEARNING_PATH,
   COURSE_CHANGED,
+  CURRENT_STUDENT_CHANGED_EVENT,
   PATHWAY_COURSE_CHANGE_STARTED,
   IS_REWARD_FEATURE_ON,
   AUTO_OPEN_STICKER_PREVIEW_KEY,
@@ -34,9 +37,7 @@ import {
   PendingStickerReward,
   UsePathwaySVGParams,
 } from './usePathwaySVG.types';
-
 const PATH_SIZE = 5;
-
 export function usePathwaySVG({
   containerRef,
   setModalOpen,
@@ -61,6 +62,7 @@ export function usePathwaySVG({
 }: UsePathwaySVGParams) {
   const api = ServiceConfig.getI().apiHandler;
   const loadRequestRef = useRef(0);
+  const progressRevisionRef = useRef<string | null>(null);
   const pendingCourseIdRef = useRef<string | null>(null);
   const {
     isOffline,
@@ -71,7 +73,18 @@ export function usePathwaySVG({
   } = usePathwayStickerFeatureFlags();
   const loadSVG = useCallback(async () => {
     const requestId = ++loadRequestRef.current;
-    const isCurrentRequest = () => requestId === loadRequestRef.current;
+
+    let studentId: string | undefined;
+    let progressPath: string | null = null;
+    const isCurrentRequest = () => {
+      if (requestId !== loadRequestRef.current) return false;
+      if (!studentId) return true;
+      const student = Util.getCurrentStudent();
+      if (!student || student.id !== studentId) return false;
+      return (
+        Util.getLatestLearningPathByUpdatedAt(student, false) === progressPath
+      );
+    };
     const stopPathwayLoading = () => {
       if (isCurrentRequest()) setPathwayLoading?.(false);
     };
@@ -86,23 +99,19 @@ export function usePathwaySVG({
         stopPathwayLoading();
         return;
       }
-      const rewardLearningPath = sessionStorage.getItem(REWARD_LEARNING_PATH);
-      let learningPath: any;
-      if (pendingCourseIdRef.current && currentStudent.learning_path) {
-        // A course switch has already updated the student locally. Older
-        // reward or database snapshots must not redraw the previous course.
-        learningPath = JSON.parse(currentStudent.learning_path);
-      } else if (rewardLearningPath) {
-        learningPath = JSON.parse(rewardLearningPath);
-      } else if (currentStudent.learning_path) {
-        const pathToParse =
-          Util.getLatestLearningPathByUpdatedAt(currentStudent);
-        learningPath = pathToParse ? JSON.parse(pathToParse) : null;
-      } else {
+      studentId = currentStudent.id;
+      progressPath = Util.getLatestLearningPathByUpdatedAt(
+        currentStudent,
+        false,
+      );
+      progressRevisionRef.current = JSON.stringify([studentId, progressPath]);
+      if (!progressPath) {
         logger.warn('No learning path found for current student');
         stopPathwayLoading();
         return;
       }
+      // Reward snapshots belong to celebration UI, not playable node selection.
+      let learningPath = JSON.parse(progressPath);
       const currentClass = schoolUtil.getCurrentClass();
       let linkedClassId: string | undefined;
       const resolveNextLesson = async (course: CoursePath) => {
@@ -134,35 +143,44 @@ export function usePathwaySVG({
           coursePath: { path: course.path },
         });
       };
+
       const playablePathState = await ensurePlayableLearningPath({
         learningPath,
         getCachedLesson,
         resolveNextLesson,
-        options: rewardLearningPath
-          ? {
-              allowCourseSwitch: false,
-              allowReplacementLesson: false,
-            }
-          : undefined,
       });
       if (!isCurrentRequest()) return;
       learningPath = playablePathState.learningPath;
       if (playablePathState.updated) {
         const pathString = JSON.stringify(learningPath);
-        if (rewardLearningPath) {
-          sessionStorage.setItem(REWARD_LEARNING_PATH, pathString);
-        } else {
-          await api.updateLearningPath(currentStudent, pathString);
-          if (!isCurrentRequest()) return;
-          await Util.setCurrentStudent({
-            ...currentStudent,
-            learning_path: pathString,
-          });
-          if (!isCurrentRequest()) return;
-          window.dispatchEvent(new CustomEvent(COURSE_CHANGED));
-        }
+        const previousPath = progressPath;
+        const savedStudent = await api.updateLearningPath(
+          currentStudent,
+          pathString,
+        );
+        if (savedStudent.learning_path !== pathString)
+          throw new Error('Learning path repair save could not be confirmed');
+        const latestStudent = Util.getCurrentStudent();
+        const latestPath =
+          latestStudent &&
+          Util.getLatestLearningPathByUpdatedAt(latestStudent, false);
+        if (
+          requestId !== loadRequestRef.current ||
+          !latestStudent ||
+          latestStudent.id !== studentId ||
+          (latestPath !== previousPath && latestPath !== pathString)
+        )
+          return;
+        // SQLite publishes its cache during save; other backends publish here.
+        progressPath = pathString;
+        progressRevisionRef.current = JSON.stringify([studentId, progressPath]);
+        await Util.setCurrentStudent({
+          ...latestStudent,
+          learning_path: pathString,
+        });
+        if (!isCurrentRequest()) return;
+        window.dispatchEvent(new CustomEvent(COURSE_CHANGED));
       }
-
       const course = playablePathState.currentCourse;
       if (!course) {
         stopPathwayLoading();
@@ -182,32 +200,18 @@ export function usePathwaySVG({
       );
       const currentIndex =
         activeIndex === -1 ? course.path.length - 1 : activeIndex;
-
       const startIndex = Math.max(0, currentIndex - (PATH_SIZE - 1));
       const pathEndIndex = Math.min(
         Math.max(course.path.length - 1, 4),
         startIndex + PATH_SIZE - 1,
       );
-
-      let courseData: any = null;
-      let chapterData: any = null;
-      try {
-        [courseData, chapterData] = await Promise.all([
-          api.getCourse(course.course_id),
-          pathItem.chapter_id
-            ? api.getChapterById(pathItem.chapter_id)
-            : Promise.resolve(null),
-        ]);
-      } catch (err) {
-        logger.warn(
-          'Offline: Could not fetch Course/Chapter metadata. Using fallbacks.',
-          err,
-        );
-        courseData = { id: course.course_id, name: 'Course' };
-        chapterData = { id: pathItem.chapter_id, name: 'Chapter' };
-      }
-      if (!isCurrentRequest()) return;
-
+      // Metadata, reward reads, and visual assets are independent. Start them
+      // together and still wait for all of them before committing the scene.
+      const metadataPromise = loadPathwaySceneMetadata(
+        api,
+        course.course_id,
+        pathItem.chapter_id,
+      );
       let overrideParsed: any = null;
       let completionOverrideParsed: any = null;
       let pendingStickerRewardParsed: PendingStickerReward | null = null;
@@ -240,16 +244,10 @@ export function usePathwaySVG({
           }, 0);
         }
       }
-
       const shouldOpenCelebrationPopup =
         isStickerBookPreviewOn &&
         isStickerBookCelebrationPopupOn &&
         Boolean(overrideParsed);
-
-      if (shouldOpenCelebrationPopup) {
-        onPendingStickerPreviewDetected();
-      }
-
       if (overrideParsed && !shouldOpenCelebrationPopup) {
         sessionStorage.removeItem(AUTO_OPEN_STICKER_PREVIEW_KEY);
         const learningReward = parsePathwayStickerSession(
@@ -266,7 +264,6 @@ export function usePathwaySVG({
           }, 0);
         }
       }
-
       const rawCompletionPopup = sessionStorage.getItem(
         AUTO_OPEN_STICKER_COMPLETION_POPUP_KEY,
       );
@@ -277,7 +274,6 @@ export function usePathwaySVG({
       if (parsedCompletion?.studentId === currentStudent.id) {
         completionOverrideParsed = parsedCompletion;
       }
-
       const rawPendingStickerReward = sessionStorage.getItem(
         PENDING_PATHWAY_STICKER_REWARD_KEY,
       );
@@ -289,7 +285,6 @@ export function usePathwaySVG({
       if (parsedPendingReward?.studentId === currentStudent.id) {
         pendingStickerRewardParsed = parsedPendingReward;
       }
-
       const isRewardFeatureEnabled =
         localStorage.getItem(IS_REWARD_FEATURE_ON) === 'true';
       // Start this before the Home asset fan-out. The result is only used to
@@ -300,7 +295,6 @@ export function usePathwaySVG({
             return null;
           })
         : Promise.resolve(null);
-
       const stickerPreviewPromise = isStickerBookPreviewOn
         ? overrideParsed
           ? getPathwayStickerPreviewPayload(
@@ -317,7 +311,6 @@ export function usePathwaySVG({
             )
           : getPathwayStickerPreviewPayload(api)
         : Promise.resolve(null);
-
       const stickerCompletionPromise = isStickerBookCompletionPopupOn
         ? getPersistedPathwayStickerCompletionPayload(completionOverrideParsed)
           ? Promise.resolve(
@@ -327,32 +320,34 @@ export function usePathwaySVG({
             )
           : getPathwayStickerCompletionPayload(api)
         : Promise.resolve(null);
-      (window as any).__currentCourseForPathway__ = courseData;
-      (window as any).__currentChapterForPathway__ = chapterData;
-      setCurrentCourse(courseData);
-      setCurrentChapter(chapterData);
-
       const lessonsPromise = Promise.all(
         course.path
           .slice(startIndex, pathEndIndex + 1)
           .map((p: LessonNode) => getCachedLesson(p.lesson_id)),
       );
-
       const pathwayAssetsPromise = loadPathwaySceneAssets();
       const resolvedLessonImageUrlsPromise = lessonsPromise.then(
         resolvePathwayLessonImageUrls,
       );
-
-      const [
-        stickerPreviewPayload,
-        stickerCompletionPayload,
-        newRewardIdFromCheck,
-      ] = await Promise.all([
+      const rewardPayloadsPromise = Promise.all([
         stickerPreviewPromise,
         stickerCompletionPromise,
         rewardCheckPromise,
       ]);
+      const decorationImagesPromise = pathwayAssetsPromise.then((assets) =>
+        Promise.all([
+          typeof assets[7] === 'string' ? getCachedImageSrc(assets[7]) : null,
+          getCachedImageSrc('/pathwayAssets/touchpointer.svg'),
+        ]),
+      );
+      const stickerImagePromise = stickerPreviewPromise.then((payload) =>
+        typeof payload?.nextStickerImage === 'string'
+          ? getCachedImageSrc(payload.nextStickerImage)
+          : null,
+      );
+
       const [
+        [courseData, chapterData],
         lessons,
         [
           pathwaySVG,
@@ -365,15 +360,27 @@ export function usePathwaySVG({
           halo,
         ],
         resolvedLessonImageUrls,
+        [stickerPreviewPayload, stickerCompletionPayload, newRewardIdFromCheck],
+        [resolvedHaloSrc, resolvedPointerSrc],
+        resolvedStickerImageSrc,
       ] = await Promise.all([
+        metadataPromise,
         lessonsPromise,
         pathwayAssetsPromise,
         resolvedLessonImageUrlsPromise,
+        rewardPayloadsPromise,
+        decorationImagesPromise,
+        stickerImagePromise,
       ]);
+      if (!isCurrentRequest()) return;
+      window.__currentCourseForPathway__ = courseData;
+      window.__currentChapterForPathway__ = chapterData;
+      setCurrentCourse(courseData);
+      setCurrentChapter(chapterData);
 
+      if (shouldOpenCelebrationPopup) onPendingStickerPreviewDetected();
       const shouldWaitForRewardAnimationBeforeSticker =
         typeof newRewardIdFromCheck === 'string' && isRewardFeatureEnabled;
-
       let didScheduleStickerCompletionPopup = false;
       if (
         completionOverrideParsed?.studentId === currentStudent.id &&
@@ -391,18 +398,7 @@ export function usePathwaySVG({
         }
       }
 
-      // Finish the remaining scene assets before rendering Home.
-      const [resolvedHaloSrc, resolvedPointerSrc, resolvedStickerImageSrc] =
-        await Promise.all([
-          typeof halo === 'string' ? getCachedImageSrc(halo) : null,
-          getCachedImageSrc('/pathwayAssets/touchpointer.svg'),
-          typeof stickerPreviewPayload?.nextStickerImage === 'string'
-            ? getCachedImageSrc(stickerPreviewPayload.nextStickerImage)
-            : null,
-        ]);
-
       if (!isCurrentRequest()) return;
-
       // Keep the pre-#5143 ordering: wait for every Home asset, including the
       // final cached images, before starting the automatic sticker popup.
       if (
@@ -420,8 +416,10 @@ export function usePathwaySVG({
           0,
         );
       }
-
       renderPathwaySvgScene({
+        hasCompletedRewardContext: hasCompletedPathwayRewardContext(
+          currentStudent.id,
+        ),
         isCurrentRequest,
         activeIndex,
         assessmentId,
@@ -553,8 +551,20 @@ export function usePathwaySVG({
       pendingCourseIdRef.current =
         (event as CustomEvent<{ courseId?: string }>).detail?.courseId ?? null;
     };
+    const reloadUpdatedProgress = () => {
+      const student = Util.getCurrentStudent();
+      const revision = JSON.stringify([
+        student?.id,
+        student ? Util.getLatestLearningPathByUpdatedAt(student, false) : null,
+      ]);
+      if (revision !== progressRevisionRef.current) void loadSVG();
+    };
     window.addEventListener(PATHWAY_COURSE_CHANGE_STARTED, cancelPendingLoad);
-    (window as any).__triggerPathwayReload__ = loadSVG;
+    window.addEventListener(
+      CURRENT_STUDENT_CHANGED_EVENT,
+      reloadUpdatedProgress,
+    );
+    window.__triggerPathwayReload__ = loadSVG;
     loadSVG();
 
     return () => {
@@ -562,7 +572,11 @@ export function usePathwaySVG({
         PATHWAY_COURSE_CHANGE_STARTED,
         cancelPendingLoad,
       );
-      delete (window as any).__triggerPathwayReload__;
+      window.removeEventListener(
+        CURRENT_STUDENT_CHANGED_EVENT,
+        reloadUpdatedProgress,
+      );
+      delete window.__triggerPathwayReload__;
     };
   }, [loadSVG]);
 

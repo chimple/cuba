@@ -86,8 +86,12 @@ public class LessonBundlePlugin extends Plugin {
                         ? new File(folder).list()
                         : getContext().getAssets().list(folder);
 
+                if (names == null) {
+                    call.reject("Packaged lesson bundle directory could not be listed");
+                    return;
+                }
                 JSObject result = new JSObject();
-                result.put("names", names == null ? new JSArray() : new JSArray(names));
+                result.put("names", new JSArray(names));
                 call.resolve(result);
             } catch (Exception exception) {
                 call.reject("Unable to list packaged lesson bundles", exception);

@@ -4,6 +4,7 @@ import {
   SpeechSynthesisUtterance as WindowsSpeechSynthesisUtterance,
 } from '../utility/WindowsSpeech';
 import { initializeFireBase } from '../services/Firebase';
+import logger from '../utility/logger';
 import { isNativePlatform } from './nativeRuntime';
 
 type NavigatorWithUserAgentData = Navigator & {
@@ -24,9 +25,15 @@ declare global {
 }
 
 export const initializePlatformSetup = () => {
-  applyMobileWebBrowserClass();
-  initializeFireBase();
-  initializeSpeechPolyfills();
+  [
+    applyMobileWebBrowserClass,
+    initializeFireBase,
+    initializeSpeechPolyfills,
+  ].forEach((step) => {
+    void (async () => step())().catch((error) =>
+      logger.error(`${step.name} failed`, error),
+    );
+  });
 };
 
 const applyMobileWebBrowserClass = () => {

@@ -1,3 +1,4 @@
+import { mapInBatches } from '../utility/batch';
 import { CoursePath, LearningPath, LessonNode } from './useLearningPath';
 import { LIDO_ASSESSMENT } from '../common/constants';
 
@@ -51,12 +52,20 @@ export const sanitizeLearningPathCourse = async ({
 }> => {
   const validPath: LessonNode[] = [];
   let removedUnassignedAssessments = false;
-  for (const pathItem of course.path) {
+  // Validate independent catalog rows together, bounded for low-memory devices.
+  // Keep the original path order when applying the results below.
+  const lessons = await mapInBatches(course.path, 2, (pathItem) =>
+    pathItem?.lesson_id
+      ? getCachedLesson(pathItem.lesson_id)
+      : Promise.resolve(null),
+  );
+  for (let index = 0; index < course.path.length; index += 1) {
+    const pathItem = course.path[index];
     if (!pathItem?.lesson_id) {
       continue;
     }
 
-    const lesson = await getCachedLesson(pathItem.lesson_id);
+    const lesson = lessons[index];
     const isUnassignedAssessmentWithoutFramework =
       !course.framework_id &&
       !pathItem.assignment_id &&

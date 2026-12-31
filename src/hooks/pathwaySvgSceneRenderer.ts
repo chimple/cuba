@@ -1,3 +1,4 @@
+import { learningPathSceneKey } from '../utility/learningPathSceneKey';
 import { IS_REWARD_FEATURE_ON, EVENTS } from '../common/constants';
 import { TRACKABLE_ID_ATTRIBUTE, TRACKABLE_IDS } from '../analytics/trackable';
 import { Util } from '../utility/util';
@@ -6,10 +7,10 @@ import { createSVGImage, placeElement } from './pathwaySvgAssets';
 import { buildInactivePathwayNode } from './pathwaySvgInactiveNode';
 
 const PATH_SIZE = 5;
-
 export function renderPathwaySvgScene(params: any) {
   const {
     activeIndex,
+    hasCompletedRewardContext = false,
     assessmentId,
     containerRef,
     course,
@@ -69,7 +70,12 @@ export function renderPathwaySvgScene(params: any) {
     }
     svg.setAttribute(
       'data-pathway-scene-key',
-      JSON.stringify([course?.course_id, currentIndex, pathItem?.lesson_id]),
+      learningPathSceneKey(
+        course.course_id,
+        currentIndex,
+        pathItem.lesson_id,
+        course.path_id,
+      ),
     );
     svg.style.overflow = 'visible';
 
@@ -481,9 +487,12 @@ export function renderPathwaySvgScene(params: any) {
     svg.appendChild(fragment);
 
     // Setup chimple mascot initial position
-    const isFinalPathwayReward =
+    const isCompletedRenderedPath =
       activeIndex === -1 && currentIndex === pathEndIndex;
-    const completedLessonIndexForReward = isFinalPathwayReward
+    const isFinalPathwayReward =
+      isCompletedRenderedPath || hasCompletedRewardContext;
+    // Position against the live SVG; the snapshot only controls sequencing.
+    const completedLessonIndexForReward = isCompletedRenderedPath
       ? currentIndex
       : currentIndex - 1;
     const idx = lessons.findIndex(

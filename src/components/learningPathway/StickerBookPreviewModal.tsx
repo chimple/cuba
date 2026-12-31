@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import type { FC } from 'react';
+import type { StickerPopupLoadReporter } from '../../hooks/useStickerPreviewRecovery';
+import React, { useEffect, useMemo, useState, type FC } from 'react';
 import { t } from 'i18next';
 import './StickerBookPreviewModal.css';
 import StickerBookPreviewStage from './StickerBookPreviewStage';
@@ -36,6 +36,7 @@ interface StickerBookPreviewModalProps {
     endScale: number;
   } | null;
   onDragStickerShown?: () => void;
+  onLoadStatus?: StickerPopupLoadReporter;
 }
 const StickerBookPreviewModal: FC<StickerBookPreviewModalProps> = ({
   data,
@@ -45,6 +46,7 @@ const StickerBookPreviewModal: FC<StickerBookPreviewModalProps> = ({
   launchMotion = null,
   flyoutMotion = null,
   onDragStickerShown,
+  onLoadStatus,
 }) => {
   const [scale, setScale] = useState(1);
   const audioConfig = useMemo(
@@ -149,6 +151,7 @@ const StickerBookPreviewModal: FC<StickerBookPreviewModalProps> = ({
     variant,
     onClose,
     onDragStickerShown,
+    onLoadStatus,
     mode,
     scale,
   });

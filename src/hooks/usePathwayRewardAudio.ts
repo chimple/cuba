@@ -262,7 +262,11 @@ export const usePathwayRewardAudio = (ctx: any) => {
   );
 
   React.useEffect(() => {
+    let studentId = Util.getCurrentStudent()?.id;
     const handleStudentChanged = () => {
+      const nextStudentId = Util.getCurrentStudent()?.id;
+      if (nextStudentId === studentId) return;
+      studentId = nextStudentId;
       resetRewardAudioSequence();
       clearPendingPathwayStickerReward();
       resetStickerCelebrationState();

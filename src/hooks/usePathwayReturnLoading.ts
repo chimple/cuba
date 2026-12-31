@@ -6,6 +6,7 @@ export function usePathwayReturnLoading(
   isHomework: boolean,
   previousSceneKey: string | null,
   visitKey?: unknown,
+  expectedSceneKey?: string | null,
 ) {
   const baselineRef = useRef<{
     captured: boolean;
@@ -46,6 +47,7 @@ export function usePathwayReturnLoading(
     if (!enabled) return;
     if (!waiting || !contentRef.current) return;
     const content = contentRef.current;
+
     let frameId = 0;
     const readySelector = `[data-pathway-kind="${isHomework ? 'homework' : 'learning'}"][data-pathway-usable="true"]`;
     const isReady = () => {
@@ -56,6 +58,9 @@ export function usePathwayReturnLoading(
       const sceneKey = live
         .querySelector('svg[data-pathway-ready="true"]')
         ?.getAttribute('data-pathway-scene-key');
+      if (!isHomework && expectedSceneKey !== undefined) {
+        return Boolean(expectedSceneKey) && sceneKey === expectedSceneKey;
+      }
       return (
         !baselineKey ||
         (Boolean(sceneKey) && sceneKey !== baselineKey) ||
@@ -68,7 +73,9 @@ export function usePathwayReturnLoading(
       frameId = window.requestAnimationFrame(() => {
         frameId = window.requestAnimationFrame(() => {
           frameId = 0;
-          if (isReady()) setFinished({ visit: visitKey, done: true });
+          if (isReady()) {
+            setFinished({ visit: visitKey, done: true });
+          }
         });
       });
     };
@@ -84,17 +91,19 @@ export function usePathwayReturnLoading(
       ],
     });
     checkReady();
-    // Preserve access to the existing screen if loading fails to settle.
-    const timeout = window.setTimeout(
-      () => setFinished({ visit: visitKey, done: true }),
-      10000,
-    );
     return () => {
       observer.disconnect();
       window.cancelAnimationFrame(frameId);
-      window.clearTimeout(timeout);
     };
-  }, [contentRef, enabled, isHomework, baselineKey, waiting, visitKey]);
+  }, [
+    contentRef,
+    enabled,
+    isHomework,
+    baselineKey,
+    expectedSceneKey,
+    waiting,
+    visitKey,
+  ]);
 
   return waiting;
 }
