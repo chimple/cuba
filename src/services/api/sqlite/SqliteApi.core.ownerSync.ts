@@ -37,7 +37,8 @@ export class SqliteApiCoreOwnerSync extends SqliteApiCoreSync {
       // fail-fast queue shared by standard tables.
       return await this.syncDbNow([TABLES.Result]);
     }
-    await this.enqueuePushChange(tableName, mutateType, data);
+    const currentUser = await ServiceConfig.getI().authHandler.getCurrentUser();
+    await this.enqueuePushChange(tableName, mutateType, data, currentUser?.id);
     return await this.syncDbNow([tableName]);
   }
 
@@ -45,11 +46,12 @@ export class SqliteApiCoreOwnerSync extends SqliteApiCoreSync {
     tableName: TABLES,
     mutateType: MUTATE_TYPES,
     data: object,
+    ownerAuthId?: string,
   ) {
     await this.ensureInitialized();
     if (!this._db || tableName === TABLES.Result) return;
     const payload = { ...data, updated_at: new Date().toISOString() };
-    const currentAuthId = await this.getOwnerAuthId();
+    const currentAuthId = ownerAuthId ?? (await this.getOwnerAuthId());
     const stmt = `
       INSERT OR REPLACE INTO push_sync_info
         (id, table_name, change_type, data, owner_auth_id, status)

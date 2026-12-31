@@ -83,6 +83,7 @@ const makeWriter = (failInsert: boolean) => {
 const complete = (
   api: SqliteApiResultsResultUpdates,
   source = SOURCE.LEARNING_PATHWAY_HOME_NO_PAL,
+  userId?: string,
 ) =>
   api.updateResult(
     student,
@@ -109,7 +110,7 @@ const complete = (
     undefined,
     undefined,
     '[{"outcome":"outcome-1","score":82}]',
-    undefined,
+    userId,
     RESULT_STATUS.COMPLETED,
     source,
   );
@@ -151,6 +152,20 @@ describe('failed pathway result fallback', () => {
     await complete(api);
     expect(readFailedPathwayResults(student.id)).toEqual([]);
     expect(sync.mock.calls.some(([table]) => table === TABLES.Result)).toBe(
+      true,
+    );
+  });
+
+  it('saves a result without waiting for the owner lookup', async () => {
+    const { api, query } = makeWriter(false);
+    const getOwnerAuthId = jest.fn(() => new Promise<never>(() => {}));
+    Object.assign(api, { getOwnerAuthId });
+
+    const saved = await complete(api, undefined, 'user-1');
+
+    expect(saved.user_id).toBe('user-1');
+    expect(getOwnerAuthId).not.toHaveBeenCalled();
+    expect(query.mock.calls.some(([sql]) => sql.includes('INSERT INTO'))).toBe(
       true,
     );
   });

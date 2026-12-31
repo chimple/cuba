@@ -1,6 +1,7 @@
 import {
   ensureLocalStickerBookSvgUri,
   fetchStickerBookSvgText,
+  getStickerBookSvgUriAndCacheInBackground,
   resolveStickerBookSvgUrl,
 } from './stickerBookAssets';
 import { Capacitor } from '@capacitor/core';
@@ -119,6 +120,19 @@ describe('stickerBookAssets', () => {
       encoding: expect.any(String),
       recursive: true,
     });
+  });
+
+  test('does not wait for a download that gets no response', async () => {
+    (Capacitor.isNativePlatform as jest.Mock).mockReturnValue(true);
+    (Filesystem.stat as jest.Mock).mockRejectedValue(new Error('missing'));
+    global.fetch = jest.fn(() => new Promise<never>(() => {})) as jest.Mock;
+
+    await expect(
+      getStickerBookSvgUriAndCacheInBackground('books/slow.svg'),
+    ).resolves.toBe('/books/slow.svg');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(global.fetch).toHaveBeenCalledWith('/books/slow.svg');
   });
 
   test('uses a short cache filename', () => {

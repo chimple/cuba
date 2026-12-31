@@ -7,7 +7,10 @@ import {
   UserStickerProgress,
 } from '../../../interface/modelInterfaces';
 import logger from '../../../utility/logger';
-import { ensureLocalStickerBookSvgUri } from '../../../utility/stickerBookAssets';
+import {
+  ensureLocalStickerBookSvgUri,
+  getStickerBookSvgUriAndCacheInBackground,
+} from '../../../utility/stickerBookAssets';
 import { resolveStickerBookTitle } from '../../../utility/stickerBookTitle';
 import { ServiceConfig } from '../../ServiceConfig';
 import { SqliteApiRewards } from './SqliteApi.rewards';
@@ -406,7 +409,9 @@ export class SqliteApiSticker extends SqliteApiRewards {
     if (!book?.svg_url) return book;
 
     try {
-      const localSvgUri = await ensureLocalStickerBookSvgUri(book.svg_url);
+      const localSvgUri = await getStickerBookSvgUriAndCacheInBackground(
+        book.svg_url,
+      );
       return { ...book, svg_url: localSvgUri };
     } catch (error) {
       logger.warn(
