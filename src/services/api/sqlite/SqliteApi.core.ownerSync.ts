@@ -1,6 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
 import { MUTATE_TYPES, TABLES } from '../../../common/constants';
-import logger from '../../../utility/logger';
 import { ServiceConfig } from '../../ServiceConfig';
 import { SqliteApiCoreSync } from './SqliteApi.core.sync';
 
@@ -38,20 +37,9 @@ export class SqliteApiCoreOwnerSync extends SqliteApiCoreSync {
       // fail-fast queue shared by standard tables.
       return await this.syncDbNow([TABLES.Result]);
     }
-    await this.enqueuePushChange(tableName, mutateType, data);
-    return await this.syncDbNow([tableName]);
-  }
-
-  protected async queueAndSyncInBackground(
-    tableName: TABLES,
-    mutateType: MUTATE_TYPES,
-    data: object,
-  ) {
     const currentUser = await ServiceConfig.getI().authHandler.getCurrentUser();
     await this.enqueuePushChange(tableName, mutateType, data, currentUser?.id);
-    void this.syncDbNow([tableName]).catch((error: unknown) =>
-      logger.warn('Background sync failed', { tableName, error }),
-    );
+    return await this.syncDbNow([tableName]);
   }
 
   protected async enqueuePushChange(

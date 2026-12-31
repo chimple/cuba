@@ -255,7 +255,7 @@ export class SqliteApiSticker extends SqliteApiRewards {
           ],
         );
 
-        await this.queueAndSyncInBackground(
+        await this.updatePushChanges(
           TABLES.UserStickerBook,
           MUTATE_TYPES.INSERT,
           {
@@ -293,7 +293,7 @@ export class SqliteApiSticker extends SqliteApiRewards {
         [JSON.stringify(updated), status, 0, progress.id],
       );
 
-      await this.queueAndSyncInBackground(
+      await this.updatePushChanges(
         TABLES.UserStickerBook,
         MUTATE_TYPES.UPDATE,
         {

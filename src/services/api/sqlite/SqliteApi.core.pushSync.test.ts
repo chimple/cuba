@@ -380,7 +380,7 @@ describe('saving while the server is not responding', () => {
     (ServiceConfig.getI as jest.Mock).mockReturnValue({ authHandler });
     const { api, executeQuery } = createSyncHarness();
     Reflect.deleteProperty(api, 'getOwnerAuthId');
-    const syncDbNow = jest.fn(never);
+    const syncDbNow = jest.fn().mockResolvedValue(true);
     Object.assign(api, { syncDbNow });
     return { api: api as any, executeQuery, syncDbNow };
   };
@@ -397,18 +397,16 @@ describe('saving while the server is not responding', () => {
     await expect(api.getOwnerAuthId()).resolves.toBe('current-id');
   });
 
-  it('queues a change locally without asking or syncing the server', async () => {
+  it('queues a change locally without asking the server who the user is', async () => {
     const getUser = jest.fn(never);
     const { api, executeQuery, syncDbNow } = createOwnerHarness({
       getUser,
       getCurrentUser: jest.fn().mockResolvedValue({ id: 'current-id' }),
     });
 
-    await api.queueAndSyncInBackground(
-      TABLES.UserStickerBook,
-      MUTATE_TYPES.UPDATE,
-      { id: 'row-id' },
-    );
+    await api.updatePushChanges(TABLES.UserStickerBook, MUTATE_TYPES.UPDATE, {
+      id: 'row-id',
+    });
 
     expect(executeQuery).toHaveBeenCalledWith(
       expect.stringContaining('push_sync_info'),
