@@ -7,6 +7,7 @@ import { runBackgroundWorkerTask } from '../workers/backgroundWorkerClient';
 const STICKER_BOOK_CACHE_DIR = 'stickerBookAssetCache';
 const STICKER_BOOK_CACHE_PREFIX = 'sb_';
 const pendingSvgReads = new PendingRead<string>();
+const pendingSvgDownloads = new PendingRead<string>();
 const CAPACITOR_FILE_URI_PREFIXES = [
   'http://localhost/_capacitor_file_',
   'https://localhost/_capacitor_file_',
@@ -167,11 +168,32 @@ export async function ensureLocalStickerBookSvgUri(
     return resolvedUrl;
   }
 
-  const svgText = await downloadStickerBookSvgText(resolvedUrl);
-  await cacheStickerBookSvg(url, svgText);
+  return pendingSvgDownloads.run(resolvedUrl, async () => {
+    const svgText = await downloadStickerBookSvgText(resolvedUrl);
+    await cacheStickerBookSvg(url, svgText);
 
-  const localUri = await readStickerBookAsset(url, 'uri');
-  return localUri ?? resolvedUrl;
+    const localUri = await readStickerBookAsset(url, 'uri');
+    return localUri ?? resolvedUrl;
+  });
+}
+
+export async function getStickerBookSvgUriAndCacheInBackground(
+  url: string,
+): Promise<string> {
+  const resolvedUrl = resolveStickerBookSvgUrl(url);
+  if (!Capacitor.isNativePlatform()) return resolvedUrl;
+  if (isLocalStickerBookUri(resolvedUrl)) return resolvedUrl;
+
+  const cachedUri = await readStickerBookAsset(url, 'uri');
+  if (cachedUri) return cachedUri;
+
+  void ensureLocalStickerBookSvgUri(url).catch((error: unknown) =>
+    logger.warn('[StickerBook] Failed to cache sticker book svg', {
+      url: resolvedUrl,
+      error,
+    }),
+  );
+  return resolvedUrl;
 }
 
 // Popup attempts own their request so cancelling one never aborts a shared read.

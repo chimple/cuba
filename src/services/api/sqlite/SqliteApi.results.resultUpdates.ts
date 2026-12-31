@@ -57,7 +57,7 @@ export class SqliteApiResultsResultUpdates extends SqliteApiCourseMedia {
       : 0;
     let currentAuthId: string | null = null;
     try {
-      currentAuthId = await this.getOwnerAuthId();
+      if (!user_id) currentAuthId = await this.getOwnerAuthId();
     } catch {
       // Keep the result locally even if auth state is temporarily unavailable.
     }

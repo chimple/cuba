@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { MUTATE_TYPES, TABLES } from '../../../common/constants';
+import logger from '../../../utility/logger';
 import { ServiceConfig } from '../../ServiceConfig';
 import { SqliteApiCoreSync } from './SqliteApi.core.sync';
 
@@ -41,15 +42,28 @@ export class SqliteApiCoreOwnerSync extends SqliteApiCoreSync {
     return await this.syncDbNow([tableName]);
   }
 
-  protected async enqueuePushChange(
+  protected async queueAndSyncInBackground(
     tableName: TABLES,
     mutateType: MUTATE_TYPES,
     data: object,
   ) {
+    const currentUser = await ServiceConfig.getI().authHandler.getCurrentUser();
+    await this.enqueuePushChange(tableName, mutateType, data, currentUser?.id);
+    void this.syncDbNow([tableName]).catch((error: unknown) =>
+      logger.warn('Background sync failed', { tableName, error }),
+    );
+  }
+
+  protected async enqueuePushChange(
+    tableName: TABLES,
+    mutateType: MUTATE_TYPES,
+    data: object,
+    ownerAuthId?: string,
+  ) {
     await this.ensureInitialized();
     if (!this._db || tableName === TABLES.Result) return;
     const payload = { ...data, updated_at: new Date().toISOString() };
-    const currentAuthId = await this.getOwnerAuthId();
+    const currentAuthId = ownerAuthId ?? (await this.getOwnerAuthId());
     const stmt = `
       INSERT OR REPLACE INTO push_sync_info
         (id, table_name, change_type, data, owner_auth_id, status)

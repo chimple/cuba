@@ -1,4 +1,4 @@
-import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import logger from './logger';
 
 const MANIFEST_PATH = 'lesson-bundle-versions.json';
@@ -25,6 +25,7 @@ async function loadVersions(): Promise<Record<string, number | null>> {
       const file = await Filesystem.readFile({
         path: MANIFEST_PATH,
         directory: Directory.External,
+        encoding: Encoding.UTF8,
       });
       const manifest = JSON.parse(String(file.data)) as Partial<
         LessonBundleVersionManifestData
@@ -78,6 +79,7 @@ async function writeManifest(): Promise<void> {
     path: MANIFEST_PATH,
     directory: Directory.External,
     data: JSON.stringify(manifest),
+    encoding: Encoding.UTF8,
   });
 }
 

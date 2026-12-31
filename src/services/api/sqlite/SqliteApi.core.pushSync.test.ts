@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
-import { TABLES } from '../../../common/constants';
+import { MUTATE_TYPES, TABLES } from '../../../common/constants';
+import { ServiceConfig } from '../../ServiceConfig';
 import { SqliteApiCorePushSync } from './SqliteApi.core.pushSync';
 import {
   buildPendingLessonCheckStatements,
@@ -13,7 +14,9 @@ import {
 jest.mock('./SqliteApi.core.sync', () => ({
   SqliteApiCoreSync: class {},
 }));
-jest.mock('../../ServiceConfig', () => ({ ServiceConfig: {} }));
+jest.mock('../../ServiceConfig', () => ({
+  ServiceConfig: { getI: jest.fn() },
+}));
 jest.mock('../../../utility/util', () => ({ Util: {} }));
 jest.mock('@capacitor/filesystem', () => ({
   ...jest.requireActual('@capacitor/filesystem'),
@@ -367,6 +370,52 @@ describe('failed download from the server', () => {
         TABLES.Assignment,
       ]),
     ).rejects.toThrow('offline');
+  });
+});
+
+describe('saving while the server is not responding', () => {
+  const never = () => new Promise<never>(() => {});
+
+  const createOwnerHarness = (authHandler: Record<string, jest.Mock>) => {
+    (ServiceConfig.getI as jest.Mock).mockReturnValue({ authHandler });
+    const { api, executeQuery } = createSyncHarness();
+    Reflect.deleteProperty(api, 'getOwnerAuthId');
+    const syncDbNow = jest.fn(never);
+    Object.assign(api, { syncDbNow });
+    return { api: api as any, executeQuery, syncDbNow };
+  };
+
+  it('uses the current user when the server user lookup fails', async () => {
+    const { api } = createOwnerHarness({
+      getUser: jest.fn().mockResolvedValue({
+        data: { user: null },
+        error: new Error('AbortError'),
+      }),
+      getCurrentUser: jest.fn().mockResolvedValue({ id: 'current-id' }),
+    });
+
+    await expect(api.getOwnerAuthId()).resolves.toBe('current-id');
+  });
+
+  it('queues a change locally without asking or syncing the server', async () => {
+    const getUser = jest.fn(never);
+    const { api, executeQuery, syncDbNow } = createOwnerHarness({
+      getUser,
+      getCurrentUser: jest.fn().mockResolvedValue({ id: 'current-id' }),
+    });
+
+    await api.queueAndSyncInBackground(
+      TABLES.UserStickerBook,
+      MUTATE_TYPES.UPDATE,
+      { id: 'row-id' },
+    );
+
+    expect(executeQuery).toHaveBeenCalledWith(
+      expect.stringContaining('push_sync_info'),
+      expect.arrayContaining([TABLES.UserStickerBook, 'current-id']),
+    );
+    expect(syncDbNow).toHaveBeenCalledWith([TABLES.UserStickerBook]);
+    expect(getUser).not.toHaveBeenCalled();
   });
 });
 

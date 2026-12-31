@@ -85,7 +85,7 @@ export class SqliteApiRewards extends SqliteApiOpsLearningPath {
         0,
       ],
     );
-    await this.updatePushChanges(
+    await this.queueAndSyncInBackground(
       TABLES.UserBadgeProgress,
       existing ? MUTATE_TYPES.UPDATE : MUTATE_TYPES.INSERT,
       progress,
