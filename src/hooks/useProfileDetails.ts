@@ -37,6 +37,7 @@ import { getAppPathname, getAppSearchParams } from '../utility/routerLocation';
 import { schoolUtil } from '../utility/schoolUtil';
 import { getStudentLanguagePreference } from '../utility/studentSchoolLanguage';
 import { updateLocalAttributes, useGbContext } from '../growthbook/Growthbook';
+import { useProfileClassCode } from './useProfileClassCode';
 
 const getModeFromFeature = (variation: string) => {
   switch (variation) {
@@ -63,13 +64,21 @@ export const useProfileDetails = () => {
   const [parentHasStudent, setParentHasStudent] = useState<boolean>(false);
   const [className, setClassName] = useState<string>('');
   const [schoolName, setSchoolName] = useState<string>('');
+  const {
+    classCode,
+    classCodeError,
+    classCodeLoading,
+    classCodeResult,
+    handleClassCodeChange,
+    invalidClassCode,
+    linkStudentToClass,
+  } = useProfileClassCode();
 
   const isCreatingProfileRef = useRef(false);
   const parentHasStudentRef = useRef(false);
   const backRegistrationRef = useRef<(() => void) | null>(null);
   const isNavigatingBackRef = useRef(false);
 
-  // Sync State to Refs
   useEffect(() => {
     isCreatingProfileRef.current = isCreatingProfile;
   }, [isCreatingProfile]);
@@ -122,7 +131,7 @@ export const useProfileDetails = () => {
   const initialValues = useRef({
     fullName: isEdit ? (currentStudent?.name ?? '') : '',
     age: isEdit ? (currentStudent?.age ?? undefined) : undefined,
-    gender: isEdit ? (currentStudent?.gender as GENDER) : undefined,
+    gender: isEdit ? (currentStudent?.gender ?? undefined) : undefined,
     languageId:
       isEdit && currentStudent
         ? (getStudentLanguagePreference(currentStudent) ?? '')
@@ -134,7 +143,7 @@ export const useProfileDetails = () => {
       initialValues.current = {
         fullName: currentStudent?.name ?? '',
         age: currentStudent?.age ?? undefined,
-        gender: currentStudent?.gender as GENDER,
+        gender: currentStudent?.gender ?? undefined,
         languageId: currentStudent
           ? (getStudentLanguagePreference(currentStudent) ?? '')
           : '',
@@ -267,11 +276,9 @@ export const useProfileDetails = () => {
     isNavigatingBackRef.current = true;
 
     try {
-      // Determine Mode based on Live Pathname (Not State)
       const currentPath = getAppPathname();
       const isEditMode = currentPath.startsWith(PAGES.EDIT_STUDENT);
 
-      // EDIT MODE Logic
       if (isEditMode) {
         const state = history.location.state as any;
         if (state?.from) {
@@ -336,19 +343,32 @@ export const useProfileDetails = () => {
     };
   }, [location.pathname]);
 
+  const profileName = fullName ?? '';
+  const existingProfileName = isEdit
+    ? (currentStudent?.name?.trim() ?? '')
+    : '';
   const isFormComplete =
+    profileName.trim().length >= 3 || profileName === existingProfileName;
+
+  const isRequiredFormComplete =
     mode === FORM_MODES.ALL_REQUIRED
-      ? fullName && age && languageId && gender
+      ? isFormComplete && age && languageId && gender
       : mode === FORM_MODES.NAME_REQUIRED
-        ? fullName
+        ? isFormComplete
         : true;
 
   const shouldShowSkip = mode === FORM_MODES.ALL_OPTIONAL;
 
   const isSaveEnabled =
     mode === FORM_MODES.ALL_REQUIRED || mode === FORM_MODES.NAME_REQUIRED
-      ? isFormComplete && hasChanges
-      : hasChanges;
+      ? isRequiredFormComplete &&
+        (hasChanges || classCode.length > 0) &&
+        (classCode.length === 0 || !!classCodeResult) &&
+        !classCodeLoading
+      : isFormComplete &&
+        (hasChanges || classCode.length > 0) &&
+        (classCode.length === 0 || !!classCodeResult) &&
+        !classCodeLoading;
 
   const resolveLanguageCodeById = async (
     selectedLanguageId: string,
@@ -365,6 +385,7 @@ export const useProfileDetails = () => {
 
   const handleSave = async () => {
     if (isCreatingProfile) return;
+    if (classCode.length > 0 && !classCodeResult) return;
     const state = history.location.state as any;
     const tmpPath = state?.from ?? PAGES.HOME;
     const _studentName = fullName?.trim() ?? '';
@@ -407,6 +428,9 @@ export const useProfileDetails = () => {
         });
 
         await Util.setCurrentStudent(student, selectedLanguageCode, true, true);
+        if (classCodeResult) {
+          await linkStudentToClass(classCodeResult, student);
+        }
 
         history.replace(tmpPath);
         void Util.ensureLidoCommonAudioForStudent(student).catch((error) => {
@@ -452,14 +476,18 @@ export const useProfileDetails = () => {
         await resolveLanguageCodeById(resolvedLanguageId);
 
       await Util.setCurrentStudent(student, resolvedLanguageCode, true);
-      await schoolUtil.setCurrentClass(undefined);
-      // A newly created child starts without class linkage, so clear school targeting.
-      updateLocalAttributes({
-        student_id: student.id,
-        age: student.age ?? null,
-        grade_id: student.grade_id ?? null,
-        school_ids: [],
-      });
+      if (classCodeResult) {
+        await linkStudentToClass(classCodeResult, student);
+      } else {
+        await schoolUtil.setCurrentClass(undefined);
+        // A newly created child starts without class linkage, so clear school targeting.
+        updateLocalAttributes({
+          student_id: student.id,
+          age: student.age ?? null,
+          grade_id: student.grade_id ?? null,
+          school_ids: [],
+        });
+      }
       setGbUpdated(true);
 
       await Util.ensureLidoCommonAudioForStudent(student);
@@ -538,15 +566,22 @@ export const useProfileDetails = () => {
     age,
     avatar,
     className,
+    classCode,
+    classCodeError,
+    classCodeLoading,
+    classCodeResult,
+    invalidClassCode,
     currentStudent,
     fullName,
     gender,
+    handleClassCodeChange,
     handleSave,
     handleSkip,
     history,
     isCreatingProfile,
     isEdit,
     isSaveEnabled,
+    isNameValid: isFormComplete,
     labelRef,
     languageId,
     languages,

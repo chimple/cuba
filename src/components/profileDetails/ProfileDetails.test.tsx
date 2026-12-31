@@ -344,8 +344,6 @@ describe('ProfileDetails Component', () => {
 
 describe('ProfileDetails Component - additional coverage', () => {
   const nameRequiredEnableCases = [
-    'A',
-    'AB',
     'John',
     'Alice',
     'Maria',
@@ -435,10 +433,6 @@ describe('ProfileDetails Component - additional coverage', () => {
     { typed: '   Zara Khan', expected: 'Zara Khan' },
     { typed: 'Leo Park   ', expected: 'Leo Park' },
     { typed: '  Nora  Kim ', expected: 'Nora  Kim' },
-    { typed: '   ', expected: '' },
-    { typed: '    A', expected: 'A' },
-    { typed: 'B    ', expected: 'B' },
-    { typed: '  C  ', expected: 'C' },
     { typed: '  D E  ', expected: 'D E' },
   ];
 
@@ -473,6 +467,28 @@ describe('ProfileDetails Component - additional coverage', () => {
         DEFAULT_LANGUAGE_ID_EN,
         0,
       );
+    },
+  );
+
+  const invalidNameCases = ['   ', '    A', 'B    ', '  C  '];
+
+  test.each(invalidNameCases)(
+    'keeps save disabled for invalid name input "%s"',
+    async (name) => {
+      mockProfileFeatureValues(PROFILE_DETAILS_GROWTHBOOK_VARIATION.VARIANT_2);
+
+      render(
+        <MemoryRouter>
+          <ProfileDetails />
+        </MemoryRouter>,
+      );
+
+      const input = screen.getByPlaceholderText(/Name Surname/i);
+      await userEvent.type(input, name);
+
+      await waitFor(() => {
+        expect(screen.getByText('SAVE')).toBeDisabled();
+      });
     },
   );
 });
