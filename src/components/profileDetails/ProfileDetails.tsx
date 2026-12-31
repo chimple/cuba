@@ -1,5 +1,6 @@
 import './ProfileDetails.css';
 import { useProfileDetails } from '../../hooks/useProfileDetails';
+import ProfileClassCodeField from './ProfileClassCodeField';
 
 const ProfileDetails = () => {
   const {
@@ -13,15 +14,22 @@ const ProfileDetails = () => {
     Util,
     age,
     avatar,
+    classCode,
+    classCodeError,
+    classCodeLoading,
+    classCodeResult,
     className,
     currentStudent,
     fullName,
     gender,
+    handleClassCodeChange,
     handleSave,
     handleSkip,
     history,
     isCreatingProfile,
     isEdit,
+    isNameValid,
+    invalidClassCode,
     isSaveEnabled,
     labelRef,
     languageId,
@@ -38,11 +46,14 @@ const ProfileDetails = () => {
     shouldShowSkip,
     t,
   } = useProfileDetails();
+  const isEnrolled = isEdit && !!(className || schoolName);
 
   return (
     <div
       ref={profileRef}
+      id="profiledetails-container"
       className="profiledetails-container"
+      data-trackable-id="profiledetails-container"
       onClick={(e) => {
         logProfileClick(e).catch((err) =>
           logger.error('Error in logProfileClick', err),
@@ -51,7 +62,8 @@ const ProfileDetails = () => {
     >
       {parentHasStudent && (
         <button
-          className="profiledetails-back-button"
+          className="profiledetails-back-button click_on_profile_details_back_button"
+          data-trackable-id="click_on_profile_details_back_button"
           onClick={() => {
             const state = history.location.state as any;
             const tmpPath = state?.from ?? PAGES.HOME;
@@ -104,12 +116,6 @@ const ProfileDetails = () => {
             </div>
           )}
 
-          {/* {mode !== FORM_MODES.ALL_OPTIONAL && (
-            <div className="profiledetails-required-indicator">
-              {`* ${t("Indicates Required Information")}`}
-            </div>
-          )} */}
-
           <div className="profiledetails-full-name">
             <InputWithIcons
               id="click_on_profile_details_full_name"
@@ -118,10 +124,18 @@ const ProfileDetails = () => {
               value={fullName ?? ''}
               setValue={setFullName}
               icon="/assets/icons/BusinessCard.svg"
-              // required={
-              //   mode === FORM_MODES.ALL_REQUIRED ||
-              //   mode === FORM_MODES.NAME_REQUIRED
-              // }
+              statusIcon={
+                fullName ? (
+                  <img
+                    src={
+                      isNameValid
+                        ? '/assets/icons/CheckTickIcon.svg'
+                        : '/assets/icons/Vector.svg'
+                    }
+                    alt={isNameValid ? 'Valid name' : 'Invalid name'}
+                  />
+                ) : null
+              }
             />
           </div>
 
@@ -159,7 +173,7 @@ const ProfileDetails = () => {
                 label={t('Language')}
                 value={languageId}
                 setValue={setLanguageId}
-                icon="/assets/icons/language.svg"
+                icon="/assets/icons/GlobeHemisphereWest.svg"
                 optionId={
                   `click_on_profile_details_language_option_` +
                   (languageId || '')
@@ -173,56 +187,90 @@ const ProfileDetails = () => {
             </div>
           </div>
 
-          <fieldset className="profiledetails-form-group profiledetails-gender-fieldset">
-            <legend className="profiledetails-gender-label">
-              <div className="profiledetails-gender-label-text" ref={labelRef}>
-                {t('Gender')}
-                {/* {mode === FORM_MODES.ALL_REQUIRED && (
-                  <span className="profiledetails-required">*</span>
-                )} */}
+          {!isEnrolled && (
+            <div className="profiledetails-row-group profiledetails-enrollment-row">
+              <div className="profiledetails-flex-item profiledetails-gender-select">
+                <SelectWithIcons
+                  id="click_on_profile_details_gender"
+                  label={t('Gender')}
+                  value={gender ?? ''}
+                  setValue={(value) => setGender(value as typeof gender)}
+                  icon="/assets/icons/Baby.svg"
+                  optionId="click_on_profile_details_gender_option"
+                  options={[
+                    { value: GENDER.GIRL, label: t('GIRL') },
+                    { value: GENDER.BOY, label: t('BOY') },
+                    { value: GENDER.OTHER, label: t('UNSPECIFIED') },
+                  ]}
+                />
               </div>
-            </legend>
-            <div className="profiledetails-gender-buttons">
-              {[
-                { label: t('GIRL'), value: GENDER.GIRL, name: 'GIRL' },
-                { label: t('BOY'), value: GENDER.BOY, name: 'BOY' },
-                {
-                  label: t('UNSPECIFIED'),
-                  value: GENDER.OTHER,
-                  name: 'UNSPECIFIED',
-                },
-              ].map(({ label, value, name }) => {
-                const isSelected = gender === value;
-                const iconName = isSelected
-                  ? `${name.toLowerCase()}Selected`
-                  : name.toLowerCase();
 
-                return (
-                  <button
-                    key={label}
-                    id={`click_on_profile_details_gender_${label.toLowerCase()}`}
-                    type="button"
-                    className={`profiledetails-gender-btn ${
-                      isSelected ? 'selected' : ''
-                    }`}
-                    onClick={() => setGender(value)}
-                  >
-                    <img
-                      src={`/assets/icons/${iconName}.svg`}
-                      alt={`${label} icon`}
-                    />
-                    {t(label)}
-                  </button>
-                );
-              })}
+              <ProfileClassCodeField
+                classCode={classCode}
+                classCodeError={classCodeError}
+                classCodeLoading={classCodeLoading}
+                classCodeResult={classCodeResult}
+                handleClassCodeChange={handleClassCodeChange}
+                invalidClassCode={invalidClassCode}
+              />
             </div>
-          </fieldset>
+          )}
+
+          {isEnrolled && (
+            <fieldset className="profiledetails-form-group profiledetails-gender-fieldset">
+              <legend className="profiledetails-gender-label">
+                <div
+                  className="profiledetails-gender-label-text"
+                  ref={labelRef}
+                >
+                  {t('Gender')}
+                </div>
+              </legend>
+              <div className="profiledetails-gender-buttons">
+                {[
+                  { label: t('GIRL'), value: GENDER.GIRL, name: 'GIRL' },
+                  { label: t('BOY'), value: GENDER.BOY, name: 'BOY' },
+                  {
+                    label: t('UNSPECIFIED'),
+                    value: GENDER.OTHER,
+                    name: 'UNSPECIFIED',
+                  },
+                ].map(({ label, value, name }) => {
+                  const isSelected = gender === value;
+                  const iconName = isSelected
+                    ? `${name.toLowerCase()}Selected`
+                    : name.toLowerCase();
+                  const genderButtonId = `click_on_profile_details_gender_${label.toLowerCase()}`;
+
+                  return (
+                    <button
+                      key={label}
+                      id={genderButtonId}
+                      type="button"
+                      className={`profiledetails-gender-btn ${genderButtonId} ${
+                        isSelected ? 'selected' : ''
+                      }`}
+                      data-trackable-id={genderButtonId}
+                      onClick={() => setGender(value)}
+                    >
+                      <img
+                        src={`/assets/icons/${iconName}.svg`}
+                        alt={`${label} icon`}
+                      />
+                      {t(label)}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+          )}
 
           <div className="profiledetails-button-group">
             {shouldShowSkip && (
               <button
                 id="click_on_profile_details_skip"
-                className="profiledetails-skip-button"
+                className="profiledetails-skip-button click_on_profile_details_skip"
+                data-trackable-id="click_on_profile_details_skip"
                 onClick={handleSkip}
               >
                 {t('SKIP FOR NOW')}
@@ -230,7 +278,8 @@ const ProfileDetails = () => {
             )}
             <button
               id="click_on_profile_details_save"
-              className="profiledetails-save-button"
+              className="profiledetails-save-button click_on_profile_details_save"
+              data-trackable-id="click_on_profile_details_save"
               disabled={!isSaveEnabled || isCreatingProfile}
               onClick={handleSave}
             >

@@ -14,6 +14,7 @@ type InputProps = {
   required?: boolean;
   id?: string;
   labelOffsetClass?: string;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode'];
 };
 
 const InputWithIcons: FC<InputProps> = ({
@@ -29,6 +30,7 @@ const InputWithIcons: FC<InputProps> = ({
   required,
   id,
   labelOffsetClass = '',
+  inputMode,
 }) => {
   const labelRef = useRef<HTMLDivElement>(null);
   const [labelWidth, setLabelWidth] = useState(0);
@@ -74,6 +76,7 @@ const InputWithIcons: FC<InputProps> = ({
             }
           }}
           readOnly={readOnly}
+          inputMode={inputMode}
           className="with-icon-text-input"
           placeholder={placeholder}
         />

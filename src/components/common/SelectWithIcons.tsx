@@ -67,7 +67,8 @@ const SelectWithIcons: React.FC<SelectWithIconsProps> = ({
       </div>
       <div
         id={id}
-        className="select-with-icon-input-box"
+        className={`select-with-icon-input-box ${id}`}
+        data-trackable-id={id}
         onClick={() => setIsOpen(!isOpen)}
       >
         <div className="select-with-icon-icon-area">
